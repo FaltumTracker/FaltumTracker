@@ -2,171 +2,546 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YM12EOwZQJjf/htYSZDosxws68E/KeH37mIOx9RqXpg='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101418">
-<title>VB Tracker</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>FaltumTracker</title>
 <style>
+  /* Aufbau nach Apples Human Interface Guidelines: Systemschrift, gruppierte Listen,
+     Tab-Leiste unten, große Titel, Sheets von unten, Mindestgröße 44 px für alles Antippbare. */
   :root {
-    --bg: #101418; --card: #1a2027; --line: #2a323c; --text: #e8edf2; --dim: #8b98a6;
-    --acc: #ffb020; --ok: #3ecf8e; --bad: #ff5d5d;
+    --bg: #000000; --card: #1c1c1e; --card2: #2c2c2e; --line: #38383a; --text: #ffffff; --dim: #8e8e93;
+    --acc: #ffffff; --acc-ink: #000000; --acc2: #ffffff; --ok: #30d158; --bad: #ff453a; --orange: #ff9f0a;
+    --warnbg: rgba(255,69,58,.14); --warnfg: #ff8a80; --bar: rgba(22,22,24,.82);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
   }
-  * { box-sizing: border-box; }
+  :root.light {
+    --bg: #f2f2f7; --card: #ffffff; --card2: #f2f2f7; --line: #d1d1d6; --text: #000000; --dim: #6c6c70;
+    --ok: #34c759; --bad: #ff3b30; --orange: #ff9500; --warnbg: rgba(255,59,48,.10); --warnfg: #c4261d; --bar: rgba(249,249,249,.88);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body { padding: 12px 12px 40px; max-width: 900px; margin: 0 auto; }
-  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
-  h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
-  h2 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 14px 0 8px; text-transform: uppercase; letter-spacing: .8px; }
-  section > h2:first-child { margin-top: 0; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
-  button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 12px 16px;
-    background: var(--acc); color: #1a1200; min-height: 48px; cursor: pointer; }
-  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
-  button.small { min-height: 36px; padding: 6px 10px; font-size: 14px; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.35 var(--font); -webkit-font-smoothing: antialiased; }
+  body { max-width: 700px; margin: 0 auto; }
+  .page { padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
+
+  /* Navigationsleiste und großer Titel */
+  .nav { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; min-height: 52px;
+    padding: calc(4px + env(safe-area-inset-top)) 0 4px; background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+  .nav .grow { flex: 1; }
+  h1.large { font-size: 34px; font-weight: 700; letter-spacing: .01em; line-height: 1.2; margin: 2px 0 12px; }
+  .subtitle { color: var(--dim); font-size: 15px; margin: -8px 0 14px; }
+  .navback, .navbtn { background: none; color: var(--acc); font-size: 17px; font-weight: 400; padding: 0 4px; min-height: 44px; border: 0;
+    display: inline-flex; align-items: center; gap: 2px; box-shadow: none; }
+  .navbtn.destr { color: var(--bad); font-weight: 600; }
+  .navback svg { width: 12px; height: 20px; }
+  .battw { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .spill { white-space: nowrap; }
+  .nav .spill { padding: 0 8px; gap: 4px; }
+  .nav .spill .bars { margin-right: 0; }
+  @media (max-width: 400px) { .nav .spill .bars { display: none; } }
+  .battw.stale { opacity: .45; }
+  .battw.low { color: var(--orange); } .battw.crit { color: var(--bad); }
+  .batt { width: 22px; height: 11px; flex: none; }
+  .battnote { display: flex; align-items: center; gap: 6px; color: var(--orange); font-size: 15px; margin: -4px 0 14px; }
+  .slot .sbatt { margin-top: 4px; font-size: 13px; color: var(--dim); min-height: 18px; }
+  .slot .sbatt .battw { margin-left: 2px; }
+  .spill { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; border-radius: 16px; border: 0;
+    background: var(--card); color: var(--text); font: 600 13px var(--font); box-shadow: none; }
+
+  /* Überschriften über Gruppen (wie in Einstellungen auf dem iPhone) */
+  h2 { font-size: 13px; font-weight: 400; color: var(--dim); text-transform: uppercase; letter-spacing: .02em; margin: 24px 16px 7px; }
+  .foot { color: var(--dim); font-size: 13px; margin: 7px 16px 0; line-height: 1.35; }
+
+  /* gruppierte Liste */
+  .group { background: var(--card); border-radius: 12px; overflow: hidden; }
+  .group.pad { padding: 14px 16px; }
+  .group + .group { margin-top: 20px; }
+  .cell { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 11px 16px; background: var(--card); color: var(--text);
+    border: 0; border-radius: 0; font: 17px var(--font); text-align: left; box-shadow: none; position: relative; }
+  .cell + .cell::before, .swrow + .swrow::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before {
+    content: ""; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: var(--line); z-index: 1; }
+  .cell.tint { color: var(--acc); }
+  a.cell { text-decoration: none; }
+  .cell.destr { color: var(--bad); }
+  .cell .grow { flex: 1; min-width: 0; }
+  .cell .chev { width: 8px; height: 14px; flex: none; stroke: var(--dim); }
+  .cell .val2 { color: var(--dim); }
+  .cell:active { background: var(--card2); }
+
+  /* Knöpfe */
+  button { font: 600 17px var(--font); border: 0; border-radius: 12px; padding: 0 20px; min-height: 50px; background: var(--acc); color: var(--acc-ink);
+    cursor: pointer; letter-spacing: -.01em; }
+  button:active { opacity: .7; }
+  button:disabled { opacity: .3; }
+  button.ghost, button.tinted { background: var(--card2); color: var(--acc); }
+  :root.light button.ghost, :root.light button.tinted { background: rgba(120,120,128,.12); }
+  button.small { min-height: 36px; padding: 0 14px; font-size: 15px; border-radius: 9px; }
   button.stop { background: var(--bad); color: #fff; }
-  button:disabled { opacity: .4; }
+  button.wide, .wide-btn { width: 100%; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .warn { background: #3a1d1d; border: 1px solid var(--bad); color: #ffd6d6; border-radius: 10px; padding: 10px; margin-bottom: 12px; }
-  .banner { background: #2a2414; border: 1px solid var(--acc); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
-  .banner span { flex: 1; }
-  .sensor { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-  .sensor:first-of-type { border-top: 0; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--dim); flex: none; }
-  .dot.on { background: var(--ok); } .dot.wait { background: var(--acc); } .dot.off { background: var(--bad); }
-  .sensor .name { font-weight: 600; }
-  .info { color: var(--dim); font-size: 14px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+
+  .warn { background: var(--warnbg); color: var(--warnfg); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; font-size: 15px; }
+  .info { color: var(--dim); font-size: 15px; }
+  .empty { color: var(--dim); font-size: 15px; padding: 14px 16px; }
   .grow { flex: 1; }
-  .last { text-align: center; padding: 6px 0 8px; }
-  .last .num { font-size: 72px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-  .last .unit { font-size: 24px; color: var(--dim); }
-  .last .sub { color: var(--dim); margin-top: 6px; }
-  .flash { animation: flash .6s ease-out; }
-  @keyframes flash { from { color: var(--acc); transform: scale(1.06); } to { color: var(--text); transform: none; } }
-  .typebtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 6px; }
-  .typebtns button { min-height: 40px; padding: 6px 12px; font-size: 14px; background: transparent; color: var(--text); border: 2px solid var(--line); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; display: inline-block; }
+  .dot.on { background: var(--ok); } .dot.wait { background: var(--orange); } .dot.off { background: var(--bad); }
+
+  /* Training */
+  .hero { padding: 22px 16px 16px; text-align: center; }
+  .hero p { margin: 0 0 18px; }
+  .runbar { display: flex; align-items: flex-end; gap: 24px; margin: 0 4px 14px; }
+  .runbar .cap { color: var(--dim); font-size: 13px; }
+  .runbar span { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .runbar button { margin-left: auto; }
+  .last { text-align: center; padding: 18px 12px 12px; }
+  .last .num { font-size: 96px; font-weight: 700; line-height: .95; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .last .unit { font-size: 28px; font-weight: 600; color: var(--dim); }
+  .last .sub { color: var(--dim); margin-top: 10px; font-size: 15px; }
+  .flash { animation: flash .7s ease-out; }
+  @keyframes flash { from { color: var(--acc2); transform: scale(1.05); } to { color: var(--text); transform: none; } }
+  .typebtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 4px 0 6px; }
+  .typebtns button { min-height: 36px; padding: 0 14px; font-size: 15px; border-radius: 18px; background: transparent; color: var(--text); border: 1.5px solid var(--line); }
   .typebtns button.pred { border-style: dashed; }
-  .typebtns button.sel { color: #111; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-  .tile { background: var(--bg); border-radius: 10px; padding: 10px; }
-  .tile .lbl { color: var(--dim); font-size: 13px; }
-  .tile .val { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .tile .hint { color: var(--dim); font-size: 12px; }
-  canvas { width: 100%; height: 170px; display: block; background: var(--bg); border-radius: 10px; }
-  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin: 6px 2px 0; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); white-space: nowrap; }
-  th { color: var(--dim); font-weight: 600; border-top: 0; }
+  .typebtns button.sel { color: #000; border-color: transparent; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--card); border-radius: 12px; padding: 12px 14px; position: relative; }
+  .tile .lbl { color: var(--dim); font-size: 13px; font-weight: 500; padding-right: 30px; }
+  .tile .val { font-size: 28px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .hint { color: var(--dim); font-size: 13px; }
+  .ib { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 22px; background: none;
+    color: var(--acc); display: grid; place-items: center; }
+  .ib::before { content: "i"; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid currentColor; font: italic 700 13px/19px Georgia, serif; text-align: center; }
+  .ib { font-size: 0; }
+  #stats > h2:first-child { margin-top: 24px; }
+  details.more { margin-top: 12px; }
+  details.more > summary, details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 44px;
+    padding: 0 16px; background: var(--card); border-radius: 12px; color: var(--acc); font-size: 17px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details.more > summary::after, details.fold > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim);
+    transform: rotate(-45deg); transition: transform .2s; }
+  details[open] > summary::after { transform: rotate(45deg); }
+  details.fold { margin-top: 20px; }
+  details[open] > summary { margin-bottom: 10px; }
+
+  canvas { width: 100%; height: 170px; display: block; }
+  .chartbox { background: var(--card); border-radius: 12px; padding: 10px 8px 10px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin: 8px 6px 0; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 9px 8px; border-top: .5px solid var(--line); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 500; font-size: 13px; border-top: 0; }
   th.l, td.l { text-align: left; }
-  td select { font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
-  .tablewrap { max-height: 340px; overflow: auto; }
-  .note { background: var(--bg); border-radius: 10px; padding: 10px; font-size: 15px; }
+  td select { font: inherit; background: var(--card2); color: var(--text); border: 0; border-radius: 8px; padding: 4px 6px; }
+  .tablewrap { max-height: 360px; overflow: auto; background: var(--card); border-radius: 12px; padding: 0 6px; }
+  .note { background: var(--card); border-radius: 12px; padding: 14px 16px; font-size: 15px; }
   .note p { margin: 0 0 8px; } .note p:last-child { margin: 0; }
-  #sessTime { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-left: auto; }
-  .hist { padding: 10px 0; border-top: 1px solid var(--line); }
-  .hist:first-of-type { border-top: 0; }
-  .empty { color: var(--dim); font-size: 14px; }
-  label.field { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
-  label.field input { font: inherit; width: 90px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+
+  /* Verlauf: Wischen zum Löschen */
+  .swrow { position: relative; overflow: hidden; }
+  .swdel { position: absolute; inset: 0 0 0 auto; width: 88px; display: flex; }
+  .swdel button { flex: 1; border-radius: 0; background: var(--bad); color: #fff; font-size: 15px; min-height: 0; padding: 0; }
+  .swfront { position: relative; z-index: 2; transition: transform .25s; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .swfront.drag { transition: none; }
+  .hist .name { font-weight: 400; }
+  .hist .info { font-size: 13px; margin-top: 2px; }
+
+  /* Formulare als Zellen */
+  label.field { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 16px; position: relative; background: var(--card); margin: 0; }
+  label.field > span:first-child { flex: 1; min-width: 0; }
+  label.field input, label.field select, label.field textarea { font: 17px var(--font); width: 120px; background: none; color: var(--text); border: 0; text-align: right; padding: 6px 0; }
+  label.field input:focus, label.field select:focus, label.field textarea:focus { outline: none; }
+  label.field input.wide, label.field textarea, label.field select { width: auto; flex: 1.4; min-width: 0; }
+  label.field textarea { text-align: left; resize: none; }
+  label.field .unit { color: var(--dim); }
+  .ferr { color: var(--bad); font-size: 13px; padding: 0 16px 8px; background: var(--card); }
+  .group .row.pad { padding: 10px 16px 14px; }
+
+  /* Farbschema */
+  .themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 12px 10px; }
+  .th { background: none; color: var(--text); border-radius: 12px; min-height: 0; padding: 8px 2px; display: flex; flex-direction: column;
+    align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+  .th .sw { width: 40px; height: 40px; border-radius: 50%; position: relative; box-shadow: 0 0 0 .5px rgba(128,128,128,.5); }
+  .th .sw i { position: absolute; inset: 13px; border-radius: 50%; }
+  .th[aria-pressed="true"] .sw { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--acc2); }
+
+  /* Vollbild-Ansichten */
+  .full { position: fixed; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column; overflow-y: auto;
+    padding: calc(8px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); max-width: 700px; margin: 0 auto; }
+  .full .top { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 4px; }
+  .full .top h1 { flex: 1; font-size: 17px; font-weight: 600; text-align: center; margin: 0; }
+  .full .spacer { flex: 1; }
+  .full .bottom { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+
+  /* Einstieg */
+  .ostep { display: flex; flex-direction: column; flex: 1; }
+  .ostep .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .ostep h1.large { text-align: left; }
+  .ostep p { margin: 0 0 14px; color: var(--dim); font-size: 17px; }
+  .brandmark svg { height: 22px; width: auto; fill: var(--text); }
+  .demojump { background: var(--card); border-radius: 16px; padding: 18px; text-align: center; margin: 24px 0; }
+  .demojump .num { font-size: 72px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+  .demojump .num small { font-size: 24px; color: var(--dim); font-weight: 600; }
+  .demojump .info { margin-top: 6px; }
+  .bticon { width: 64px; height: 64px; border-radius: 16px; background: var(--card); display: grid; place-items: center; margin-bottom: 20px; }
+  .bticon svg { width: 30px; height: 30px; stroke: var(--acc2); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Verbinden */
+  #connect .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .slot { background: var(--card); border-radius: 16px; padding: 20px 12px; text-align: center; border: 2px solid transparent; transition: border-color .3s; }
+  .slot .big { font-size: 44px; font-weight: 700; line-height: 1; }
+  .slot .st { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 36px; }
+  .slot.on { border-color: var(--ok); }
+  .slot .dot { margin-right: 6px; }
+  .sensor { display: flex; align-items: center; gap: 10px; padding: 11px 16px; position: relative; }
+  .sensor + .sensor::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: var(--line); }
+  .sensor { flex-wrap: wrap; }
+  .sensor .grow { min-width: 55%; }
+  .sensor .name { font-weight: 400; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; vertical-align: -1px; margin-right: 4px; }
+  .bars i { width: 3px; background: var(--line); border-radius: 1px; }
+  .bars i:nth-child(1) { height: 4px; } .bars i:nth-child(2) { height: 7px; } .bars i:nth-child(3) { height: 10px; } .bars i:nth-child(4) { height: 13px; }
+  .bars.q4 i, .bars.q3 i:nth-child(-n+3), .bars.q2 i:nth-child(-n+2), .bars.q1 i:nth-child(1) { background: var(--ok); }
+  .bars.q1 i:nth-child(1) { background: var(--orange); }
+
+  /* Sheets von unten und Aktionsblatt */
+  .sheetbg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 8; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: var(--bg); border-radius: 14px 14px 0 0; width: 100%; max-width: 700px; max-height: 88vh; overflow-y: auto;
+    padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); }
+  :root:not(.light) .sheet { background: #1c1c1e; }
+  :root:not(.light) .sheet .group, :root:not(.light) .sheet .cell, :root:not(.light) .sheet .sensor, :root:not(.light) .sheet .mine { background: #2c2c2e; }
+  .sheet::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 12px; }
+  .sheet .shead { display: flex; align-items: center; min-height: 44px; margin-bottom: 6px; }
+  .sheet .shead h3 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; text-align: center; }
+  .sheet { position: relative; }
+  .sheet .shead .navbtn { position: absolute; right: 12px; }
+  .sheet h3 { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+  .sheet p { margin: 0 0 12px; }
+  .sheet .mine { background: var(--card); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
+  .sheet .mine b { font-size: 24px; }
+  .sheet ul { margin: 0 0 12px; padding-left: 20px; } .sheet li { margin-bottom: 6px; }
+  .sheet .src { color: var(--dim); font-size: 13px; }
+  .asheet { width: 100%; max-width: 700px; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .asheet .agroup { background: var(--bar); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 14px; overflow: hidden; margin-bottom: 8px; }
+  :root:not(.light) .asheet .agroup { background: rgba(40,40,42,.96); }
+  .asheet .atitle { color: var(--dim); font-size: 13px; text-align: center; padding: 14px 16px; }
+  .asheet button { width: 100%; min-height: 57px; border-radius: 0; background: none; color: var(--acc2); font-size: 20px; font-weight: 400; border-top: .5px solid var(--line); }
+  .asheet button.destr { color: var(--bad); }
+  .asheet button.cancel { font-weight: 600; border-top: 0; background: var(--card); border-radius: 14px; }
+  textarea.export { width: 100%; height: 40vh; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--card); color: var(--text);
+    border: 0; border-radius: 12px; padding: 12px; resize: vertical; }
+
+  /* Tab-Leiste */
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; justify-content: center; background: var(--bar);
+    backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: .5px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  .tabbar .in { display: flex; width: 100%; max-width: 700px; }
+  .tabbar button { flex: 1; background: none; color: var(--dim); border-radius: 0; min-height: 50px; padding: 6px 0 4px; display: flex; flex-direction: column;
+    align-items: center; gap: 2px; font-size: 10px; font-weight: 500; letter-spacing: .01em; }
+  .tabbar button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar button[aria-selected="true"] { color: var(--acc2); }
+
   /* Lernmodus */
-  #learn { position: fixed; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column;
-    padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); max-width: 900px; margin: 0 auto; overflow-y: auto; }
-  #learn .top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-  #learn .top h1 { flex: 1; }
-  #learn .sdots { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; }
-  #learn .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; margin-bottom: 10px; }
-  #learn .card .num { font-size: 64px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
-  #learn .card .num.wait { font-size: 22px; font-weight: 600; color: var(--dim); padding: 22px 0; }
+  #learn .sdots { display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 13px; }
+  #learn .card { background: var(--card); border-radius: 16px; padding: 16px; text-align: center; margin-bottom: 10px; }
+  #learn .card .num { font-size: 72px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  #learn .card .num.wait { font-size: 20px; font-weight: 600; letter-spacing: 0; color: var(--dim); padding: 22px 0; }
   #learn .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-  #learn .grid button { min-height: 86px; font-size: 20px; background: var(--card); color: var(--text); border: 3px solid var(--line); }
-  #learn .grid button.pred { border-style: dashed; }
-  #learn .grid button.wide { grid-column: 1 / -1; min-height: 56px; font-size: 16px; }
+  #learn .grid button { min-height: 88px; font-size: 19px; border-radius: 16px; background: var(--card); color: var(--text); border: 3px solid transparent; }
+  #learn .grid button.pred { border: 3px dashed var(--line); }
+  #learn .grid button.wide { grid-column: 1 / -1; min-height: 52px; font-size: 15px; }
   #learn .grid button:disabled { opacity: .3; }
-  #learn .start { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; text-align: center; }
-  #learn .start button { min-height: 72px; font-size: 20px; }
-  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #000c; color: #fff;
-    padding: 10px 14px; border-radius: 10px; font-size: 14px; display: none; max-width: 90vw; z-index: 10; }
+  #learn .start { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; text-align: center; }
+
+  /* Profile */
+  .prof { display: flex; align-items: center; gap: 12px; padding: 10px 16px; position: relative; background: var(--card); }
+  .prof + .prof::before { content: ""; position: absolute; top: 0; left: 72px; right: 0; height: .5px; background: var(--line); }
+  .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--acc2); color: var(--bg); font-weight: 600; font-size: 17px; flex: none; }
+  .prof .name { font-size: 17px; }
+  .prof.active .name::after { content: " ✓"; color: var(--acc2); font-weight: 600; }
+  .prof button.small { min-height: 32px; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(60,60,62,.94); color: #fff;
+    padding: 11px 18px; border-radius: 22px; font-size: 15px; display: none; max-width: 90vw; z-index: 10; text-align: center; backdrop-filter: blur(10px); }
+  @media (max-width: 380px) { .last .num { font-size: 80px; } .themes { grid-template-columns: repeat(3, minmax(0, 1fr)); } h1.large { font-size: 30px; } }
 </style>
 </head>
 <body>
-
-<header>
-  <h1>VB Tracker</h1>
-  <span class="empty">v0.4</span>
-</header>
-
-<div id="warn" class="warn" hidden></div>
-
-<section>
-  <h2>Sensoren</h2>
-  <div id="sensorList"><div class="empty">Noch kein Sensor verbunden.</div></div>
-  <div class="row" style="margin-top:10px">
-    <button id="btnConnect">Sensor verbinden</button>
-    <button id="btnDemo" class="ghost">Demo-Sensoren</button>
+<!-- ================= Tab: Training ================= -->
+<div id="tabTrain" class="page">
+  <div class="nav">
+    <button id="btnBack" class="navback" hidden><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Verlauf</button>
+    <span class="grow"></span>
+    <button id="pillL" class="spill" aria-label="Linker Sensor"></button>
+    <button id="pillR" class="spill" aria-label="Rechter Sensor"></button>
+    <button id="btnSession" class="navbtn destr" hidden>Beenden</button>
   </div>
-</section>
+  <h1 id="trainTitle" class="large">Training</h1>
+  <div id="viewBanner" class="subtitle" hidden><span id="viewTitle"></span></div>
+  <div id="battWarn"></div>
 
-<section>
-  <div id="viewBanner" class="banner" hidden><span id="viewTitle"></span><button id="btnBack" class="small">Zurück zum Live-Training</button></div>
-  <div class="row" style="margin-bottom:8px" id="liveCtrl">
-    <button id="btnSession">Training starten</button>
-    <button id="btnLearn" class="ghost">Lernmodus</button>
-    <span id="sessTime">00:00</span>
+  <div id="idle">
+    <div class="group hero">
+      <p class="info">Wenn du ohne Start springst, beginnt das Training von selbst.</p>
+      <div class="stack">
+        <button id="btnStart" class="wide">Training starten</button>
+        <button id="btnLearn" class="tinted wide">Mit Lernmodus starten</button>
+      </div>
+    </div>
+    <div id="lastSess"></div>
   </div>
 
-  <div class="last">
-    <div><span id="lastH" class="num">–</span> <span class="unit">cm</span></div>
-    <div id="lastSub" class="sub">Letzter Sprung</div>
+  <div id="live" hidden>
+    <div id="liveCtrl" class="runbar">
+      <div><div class="cap">Zeit</div><span id="sessTime">00:00</span></div>
+      <div><div class="cap">Sprünge</div><span id="sessCount">0</span></div>
+      <button id="btnLearn2" class="tinted small">Lernmodus</button>
+    </div>
+
+    <div class="group last">
+      <div><span id="lastH" class="num">–</span> <span class="unit">cm</span></div>
+      <div id="lastSub" class="sub">Letzter Sprung</div>
+      <div id="typeBtns" class="typebtns"></div>
+      <div id="clfInfo" class="info"></div>
+    </div>
+
+    <h2>Sprunghöhen</h2>
+    <div class="chartbox"><canvas id="chartH"></canvas><div id="legend" class="legend"></div></div>
+
+    <div id="stats"></div>
+
+    <h2>Sprünge pro 5 Minuten</h2>
+    <div class="chartbox"><canvas id="chartF" style="height:120px"></canvas></div>
+
+    <h2>Nach Sprungart</h2>
+    <div class="tablewrap"><table id="typeTable"></table></div>
+
+    <h2>Was noch drin ist</h2>
+    <div id="insight" class="note"></div>
+
+    <details class="fold">
+      <summary>Alle Sprünge</summary>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th class="l">Zeit</th><th class="l">Art</th><th class="l">Fuß</th><th>Höhe</th><th>Anlauf</th><th>Rhythmus (ms)</th><th>Kontakt</th><th>RSI</th><th>Landung</th></tr></thead>
+          <tbody id="jumpRows"></tbody>
+        </table>
+      </div>
+    </details>
+
+    <div id="viewActions" hidden>
+      <h2>Exportieren</h2>
+      <div class="group">
+        <button id="btnCsv" class="cell tint">Als CSV-Datei sichern</button>
+      </div>
+    </div>
   </div>
-  <div id="typeBtns" class="typebtns"></div>
-  <div id="clfInfo" class="info" style="text-align:center;margin-bottom:6px"></div>
+</div>
 
-  <div id="stats"></div>
+<!-- ================= Tab: Verlauf ================= -->
+<div id="tabHist" class="page" hidden>
+  <div class="nav"></div>
+  <h1 class="large">Verlauf</h1>
+  <div id="histList" class="group"><div class="empty">Noch keine Trainings.</div></div>
+  <p id="histFoot" class="foot">Zum Löschen nach links wischen.</p>
 
+  <h2>Trainingsplan mit KI</h2>
+  <div class="group">
+    <button id="btnExport" class="cell tint">Daten für KI teilen</button>
+  </div>
+  <p class="foot">Gibt deine Trainings der letzten 4 Wochen als Text mit einem fertigen Prompt aus. Den schickst du an die KI, die du sowieso nutzt. Position und Ziel trägst du in den Einstellungen ein.</p>
+
+  <h2>Sichern</h2>
+  <div class="group">
+    <button id="btnBackup" class="cell tint">Alle Trainings als JSON-Datei sichern</button>
+  </div>
+</div>
+
+<!-- ================= Tab: Einstellungen ================= -->
+<div id="tabSet" class="page" hidden>
+  <div class="nav"></div>
+  <h1 class="large">Einstellungen</h1>
+
+  <div class="group">
+    <button id="btnProfile" class="cell"><span id="profAv" class="av"></span><span class="grow"><span id="profName"></span><br><span class="info">Profil wechseln oder neu anlegen</span></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div class="group">
+    <button id="btnSensors" class="cell"><span class="grow">Sensoren</span><span id="sensSum" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+
+  <h2>Profil</h2>
+  <div class="group">
+    <label class="field"><span>Name</span><input id="inName" class="wide" type="text" maxlength="30"></label>
+    <label class="field"><span>Körpergewicht</span><input id="inMass" type="number" min="30" max="200" step="0.5" inputmode="decimal"><span class="unit">kg</span></label>
+    <label class="field"><span>Körpergröße</span><input id="inHeight" type="number" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
+  </div>
+  <p class="foot">Das Gewicht braucht die App für Absprungkraft und Leistung, die Größe für den Startwert der Schrittlänge.</p>
+
+  <h2>Für den KI-Trainingsplan</h2>
+  <div class="group">
+    <label class="field"><span>Position</span>
+      <select id="inPos"><option value="">keine Angabe</option><option>Außenangriff</option><option>Diagonal</option><option>Mittelblock</option><option>Zuspiel</option><option>Libero</option></select></label>
+    <label class="field"><span>Ziel</span><textarea id="inGoal" rows="2" maxlength="300" placeholder="z. B. höher springen"></textarea></label>
+    <label class="field"><span>Trainingstage</span><input id="inDays" class="wide" type="text" maxlength="80" placeholder="z. B. Mo, Mi, Sa Spiel"></label>
+  </div>
+  <p class="foot">Diese Angaben stehen im Text für die KI. Die App selbst schickt nichts weg.</p>
+
+  <h2>Schritte</h2>
+  <div class="group">
+    <label class="field"><span>Schrittlänge</span><input id="inStep" type="number" min="0.2" max="2" step="0.01" inputmode="decimal"><span class="unit">m</span></label>
+    <button id="btnCalib" class="cell tint">Schrittlänge messen</button>
+  </div>
+  <p class="foot">Zum Messen: antippen, eine bekannte Strecke laufen (z. B. 18 m, einmal die Feldlänge), dann „Fertig“ tippen und die Strecke eingeben. Gemessen ist genauer als der Wert aus der Körpergröße.</p>
+
+  <h2>Sprunghöhe</h2>
+  <div class="group">
+    <label class="field"><span>Landung tiefer als Absprung</span><input id="inDrop" type="number" min="0" max="20" step="0.5" inputmode="decimal"><span class="unit">cm</span></label>
+  </div>
+  <p class="foot">Gleicht aus, dass man mit leicht gebeugten Beinen landet und die Flugzeit dadurch länger wird. 5 cm ist der Mittelwert aus einer Messung mit 27 Personen (Yamashita u. a. 2020). 0 = keine Korrektur.</p>
+
+  <h2>Farbschema</h2>
+  <div class="group"><div id="themes" class="themes"></div></div>
+  <p class="foot">Die Farben der FaltumTracker-Gehäuse. Jedes Profil merkt sich sein eigenes Schema.</p>
+
+  <h2>Datenschutz</h2>
+  <div class="group">
+    <a class="cell tint" href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
+    <a class="cell tint" href="https://faltumtracker.de/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
+  </div>
+  <p class="foot">Profile, Trainings und Einstellungen bleiben nur in diesem Browser auf diesem Gerät. Die App schickt nichts an einen Server. Auf einem geteilten Gerät (z. B. Team-Tablet) sieht jeder, der die App öffnet, alle Profile. Wer den Browserverlauf oder die Websitedaten löscht, löscht auch die Trainings. Sichern kannst du sie im Tab „Verlauf“ als JSON-Datei.</p>
+
+  <p class="foot" style="text-align:center;margin-top:28px">FaltumTracker <span class="ver">v0.16</span></p>
+</div>
+
+<!-- ================= Tab-Leiste ================= -->
+<nav class="tabbar" role="tablist"><div class="in">
+  <button data-tab="train" role="tab" aria-selected="true"><svg viewBox="0 0 26 26"><path d="M3 20h4l3-9 4 12 3-8 2 5h4"/><path d="M13 3v4M10.5 5.5 13 3l2.5 2.5"/></svg>Training</button>
+  <button data-tab="hist" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10"/><path d="M13 7v6l4 3"/></svg>Verlauf</button>
+  <button data-tab="set" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="3.2"/><path d="M13 2.5v3M13 20.5v3M2.5 13h3M20.5 13h3M5.6 5.6l2.1 2.1M18.3 18.3l2.1 2.1M5.6 20.4l2.1-2.1M18.3 7.7l2.1-2.1"/></svg>Einstellungen</button>
+</div></nav>
+
+<!-- ================= Einstieg beim ersten Öffnen ================= -->
+<div id="onb" class="full" hidden>
+  <div id="onb1" class="ostep">
+    <div class="mid">
+      <div class="brandmark"><svg viewBox="0 -760 7405 790" aria-label="FaltumTracker" role="img"><path d="M519 -702V-565H233V-417H447V-284H233V0H62V-702ZM821 -566Q880 -566 924.5 -542.0Q969 -518 993 -479V-558H1164V0H993V-79Q968 -40 923.5 -16.0Q879 8 820 8Q752 8 696.0 -27.5Q640 -63 607.5 -128.5Q575 -194 575 -280Q575 -366 607.5 -431.0Q640 -496 696.0 -531.0Q752 -566 821 -566ZM871 -417Q820 -417 784.5 -380.5Q749 -344 749 -280Q749 -216 784.5 -178.5Q820 -141 871 -141Q922 -141 957.5 -178.0Q993 -215 993 -279Q993 -343 957.5 -380.0Q922 -417 871 -417ZM1459 -740V0H1288V-740ZM1894 -145V0H1807Q1714 0 1662.0 -45.5Q1610 -91 1610 -194V-416H1542V-558H1610V-694H1781V-558H1893V-416H1781V-192Q1781 -167 1793.0 -156.0Q1805 -145 1833 -145ZM2540 -558V0H2369V-76Q2343 -39 2298.5 -16.5Q2254 6 2200 6Q2136 6 2087.0 -22.5Q2038 -51 2011.0 -105.0Q1984 -159 1984 -232V-558H2154V-255Q2154 -199 2183.0 -168.0Q2212 -137 2261 -137Q2311 -137 2340.0 -168.0Q2369 -199 2369 -255V-558ZM3602 -326V0H3432V-303Q3432 -357 3403.5 -386.5Q3375 -416 3325 -416Q3275 -416 3246.5 -386.5Q3218 -357 3218 -303V0H3048V-303Q3048 -357 3019.5 -386.5Q2991 -416 2941 -416Q2891 -416 2862.5 -386.5Q2834 -357 2834 -303V0H2663V-558H2834V-488Q2860 -523 2902.0 -543.5Q2944 -564 2997 -564Q3060 -564 3109.5 -537.0Q3159 -510 3187 -460Q3216 -506 3266.0 -535.0Q3316 -564 3375 -564Q3479 -564 3540.5 -501.0Q3602 -438 3602 -326Z"/><path d="M4206 -697V-623H4016V0H3925V-623H3734V-697ZM4586 -558V-464H4562Q4409 -464 4409 -298V0H4318V-548H4409V-459Q4433 -506 4477.5 -532.0Q4522 -558 4586 -558ZM4917 -557Q4989 -557 5042.0 -526.0Q5095 -495 5121 -448V-548H5213V0H5121V-102Q5094 -54 5040.5 -22.5Q4987 9 4916 9Q4843 9 4784.0 -27.0Q4725 -63 4691.0 -128.0Q4657 -193 4657 -276Q4657 -360 4691.0 -423.5Q4725 -487 4784.5 -522.0Q4844 -557 4917 -557ZM4935 -478Q4884 -478 4842.0 -454.0Q4800 -430 4775.0 -384.0Q4750 -338 4750 -276Q4750 -213 4775.0 -166.5Q4800 -120 4842.0 -95.5Q4884 -71 4935 -71Q4986 -71 5028.5 -95.5Q5071 -120 5096.0 -166.5Q5121 -213 5121 -275Q5121 -337 5096.0 -383.0Q5071 -429 5028.5 -453.5Q4986 -478 4935 -478ZM5600 -557Q5701 -557 5766.5 -508.0Q5832 -459 5853 -372H5755Q5741 -422 5700.5 -451.0Q5660 -480 5600 -480Q5522 -480 5474.0 -426.5Q5426 -373 5426 -275Q5426 -176 5474.0 -122.0Q5522 -68 5600 -68Q5660 -68 5700.0 -96.0Q5740 -124 5755 -176H5853Q5831 -92 5765.0 -41.5Q5699 9 5600 9Q5522 9 5461.5 -26.0Q5401 -61 5367.0 -125.0Q5333 -189 5333 -275Q5333 -360 5367.0 -423.5Q5401 -487 5461.5 -522.0Q5522 -557 5600 -557ZM6280 0 6065 -242V0H5974V-740H6065V-305L6276 -548H6403L6145 -275L6404 0ZM6986 -240H6548Q6553 -159 6603.5 -113.5Q6654 -68 6726 -68Q6785 -68 6824.5 -95.5Q6864 -123 6880 -169H6978Q6956 -90 6890.0 -40.5Q6824 9 6726 9Q6648 9 6586.5 -26.0Q6525 -61 6490.0 -125.5Q6455 -190 6455 -275Q6455 -360 6489.0 -424.0Q6523 -488 6584.5 -522.5Q6646 -557 6726 -557Q6804 -557 6864.0 -523.0Q6924 -489 6956.5 -429.5Q6989 -370 6989 -295Q6989 -269 6986 -240ZM6722 -480Q6653 -480 6604.5 -436.0Q6556 -392 6549 -314H6895Q6895 -366 6872.0 -403.5Q6849 -441 6809.5 -460.5Q6770 -480 6722 -480ZM7377 -558V-464H7353Q7200 -464 7200 -298V0H7109V-548H7200V-459Q7224 -506 7268.5 -532.0Q7313 -558 7377 -558Z"/></svg></div>
+      <h1 class="large" style="margin-top:18px">Jeder Sprung. Gezählt.</h1>
+      <p>Zwei Sensoren an den Schuhen messen jeden Absprung: Höhe, Sprungart, Anlauf und Landung.</p>
+      <div class="demojump">
+        <div class="num">47 <small>cm</small></div>
+        <div class="info">Angriff · 3 Anlaufschritte · Kontakt 180 ms</div>
+      </div>
+      <p class="foot" style="margin:0;text-align:center">Beispiel, so sieht ein Sprung in der App aus.</p>
+    </div>
+    <div class="bottom"><button id="oGo1" class="wide">Los geht's</button></div>
+  </div>
+
+  <div id="onb2" class="ostep" hidden>
+    <div class="top"><button id="oBack2" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+    <h1 class="large">Dein Profil</h1>
+    <div class="group">
+      <label class="field"><span>Name</span><input id="oName" class="wide" type="text" maxlength="30" autocomplete="given-name" placeholder="Pflicht"></label>
+      <div id="oNameErr" class="ferr" hidden></div>
+      <label class="field"><span>Körpergewicht</span><input id="oMass" type="number" min="30" max="200" step="0.5" inputmode="decimal" placeholder="75"><span class="unit">kg</span></label>
+      <div id="oMassErr" class="ferr" hidden></div>
+      <label class="field"><span>Körpergröße</span><input id="oHeight" type="number" min="120" max="230" step="1" inputmode="numeric" placeholder="185"><span class="unit">cm</span></label>
+      <div id="oHeightErr" class="ferr" hidden></div>
+    </div>
+    <p class="foot">Gewicht und Größe braucht die App, um Absprungkraft und Laufstrecke zu berechnen. Alles bleibt auf diesem Handy.</p>
+    <span class="spacer"></span>
+    <div class="bottom"><button id="oGo2" class="wide" disabled>Weiter</button></div>
+  </div>
+
+  <div id="onb3" class="ostep" hidden>
+    <div class="top"><button id="oBack3" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+    <div class="mid">
+      <div class="bticon"><svg viewBox="0 0 30 30"><path d="M9 9l12 12-6 5V4l6 5L9 21"/></svg></div>
+      <h1 class="large">Sensoren per Bluetooth</h1>
+      <p>Die Sensoren funken ihre Messungen per Bluetooth an dein Handy. Die App verbindet sich nur mit FaltumTracker-Sensoren.</p>
+      <p>Nach dem Tippen öffnet Chrome eine Liste. Wähl dort VB-Schuh-L oder VB-Schuh-R. Den zweiten Sensor verbindest du gleich danach.</p>
+      <div id="oBtWarn" class="warn" hidden></div>
+    </div>
+    <div class="bottom">
+      <button id="oBt" class="wide">Bluetooth erlauben</button>
+      <button id="oDemo" class="tinted wide">Erst mit Demo-Sensoren ansehen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= Sensoren verbinden ================= -->
+<div id="connect" class="full" hidden>
+  <div class="top"><span class="spacer"></span><button id="cDetails" class="navbtn">Details</button></div>
+  <h1 class="large">Sensoren</h1>
+  <div id="warn" class="warn" hidden></div>
+  <div id="cBattWarn"></div>
+  <div class="slots">
+    <div id="slotL" class="slot"></div>
+    <div id="slotR" class="slot"></div>
+  </div>
+  <div id="cAuto" class="info" style="text-align:center;margin:0 0 14px"></div>
+  <div id="cShake" class="foot" style="text-align:center;margin:0 0 14px" hidden>Nichts gefunden? Sensor kurz schütteln, dann wacht er auf.</div>
+  <span class="spacer"></span>
+  <div class="bottom">
+    <button id="btnConnect" class="wide">Sensor verbinden</button>
+    <button id="btnDemo" class="tinted wide">Demo-Sensoren</button>
+    <button id="cGo" class="navbtn" style="align-self:center">Weiter ohne Sensoren</button>
+  </div>
+</div>
+
+<div id="detBg" class="sheetbg" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Sensor-Details">
+    <div class="shead"><h3>Sensor-Details</h3><button id="detClose" class="navbtn" style="font-weight:600">Fertig</button></div>
+    <div class="group"><div id="sensorList"><div class="empty">Noch kein Sensor verbunden.</div></div></div>
+    <h2>Zeitabgleich prüfen</h2>
+    <div class="group">
+      <button id="btnSyncTest" class="cell tint">Test starten</button>
+      <button id="btnSyncApply" class="cell tint" hidden>Versatz übernehmen</button>
+    </div>
+    <p class="foot">Beide Sensoren in die Hände nehmen und fünfmal kräftig mit den Gehäusen aneinanderschlagen, mit etwa einer Sekunde Pause. Beide spüren den Schlag im selben Moment, die App zeigt, wie weit ihre Zeiten auseinanderliegen.</p>
+    <p id="syncOut" class="foot"></p>
+    <h2>Akku</h2>
+    <div class="group"><button id="btnBattLog" class="cell tint">Akku-Verlauf als CSV sichern</button></div>
+    <p class="foot">Die App schreibt bei verbundenem Sensor jede Minute die Akkuspannung mit. Damit lässt sich die Umrechnung in Prozent an deinen Akku anpassen.</p>
+    <h2>Automatisch verbinden</h2>
+    <p id="autoHint" class="foot" style="margin-top:0">Damit sich die Sensoren beim Öffnen der App von selbst verbinden, in Chrome chrome://flags öffnen und diese zwei Einträge auf „Enabled“ stellen: „Experimental Web Platform features“ und „Use the new permissions backend for Web Bluetooth“. Danach Chrome neu starten und die Sensoren einmal per Knopf verbinden.</p>
+  </div>
+</div>
+
+<!-- ================= Training beenden: Aktionsblatt ================= -->
+<div id="endBg" class="sheetbg" hidden>
+  <div class="asheet" role="dialog" aria-modal="true">
+    <div class="agroup">
+      <div id="endTitle" class="atitle">Training beenden und speichern?</div>
+      <button id="endYes" class="destr">Training beenden</button>
+    </div>
+    <div class="agroup"><button id="endNo" class="cancel">Weiter trainieren</button></div>
+  </div>
+</div>
+
+<!-- ================= Zusammenfassung nach dem Training ================= -->
+<div id="sum" class="full" hidden>
+  <div class="top"><span class="spacer"></span><button id="sumDone" class="navbtn" style="font-weight:600">Fertig</button></div>
+  <h1 class="large">Training gespeichert</h1>
+  <div id="sumDate" class="subtitle"></div>
+  <div id="sumTiles" class="tiles"></div>
   <h2>Sprunghöhen</h2>
-  <canvas id="chartH"></canvas>
-  <div id="legend" class="legend"></div>
-
-  <h2>Sprünge pro 5 Minuten</h2>
-  <canvas id="chartF" style="height:120px"></canvas>
-
-  <h2>Nach Sprungart</h2>
-  <div class="tablewrap"><table id="typeTable"></table></div>
-
-  <h2>Was noch drin ist</h2>
-  <div id="insight" class="note"></div>
-
-  <h2>Alle Sprünge</h2>
-  <div class="tablewrap">
-    <table>
-      <thead><tr><th class="l">Zeit</th><th class="l">Art</th><th class="l">Fuß</th><th>Höhe</th><th>Anlauf</th><th>Rhythmus (ms)</th><th>Kontakt</th><th>Landung</th></tr></thead>
-      <tbody id="jumpRows"></tbody>
-    </table>
+  <div class="chartbox"><canvas id="sumChart"></canvas></div>
+  <span class="spacer"></span>
+  <div class="bottom">
+    <button id="sumKi" class="tinted wide">Daten für KI teilen</button>
+    <button id="sumView" class="navbtn" style="align-self:center">Alle Werte ansehen</button>
   </div>
-</section>
+</div>
 
-<section>
-  <h2>Einstellungen</h2>
-  <label class="field">Körpergewicht <input id="inMass" type="number" min="30" max="200" step="0.5"> kg</label>
-  <label class="field">Schrittlänge <input id="inStep" type="number" min="0.2" max="2" step="0.01"> m</label>
-  <div class="row" style="margin-top:6px">
-    <button id="btnCalib" class="ghost small">Schrittlänge messen</button>
-  </div>
-  <div class="info" style="margin-top:6px">Zum Messen: Knopf drücken, eine bekannte Strecke laufen (z. B. 18 m, einmal die Feldlänge), dann „Fertig“ drücken und die Strecke eingeben.</div>
-</section>
-
-<section>
-  <h2>Gespeicherte Trainings</h2>
-  <div id="histList"><div class="empty">Noch keine.</div></div>
-  <div class="row" style="margin-top:10px">
-    <button id="btnBackup" class="ghost small">Alles als JSON sichern</button>
-  </div>
-</section>
-
-<div id="learn" hidden>
+<div id="learn" class="full" hidden>
   <div class="top">
-    <h1>Lernmodus</h1>
+    <h1 style="text-align:left">Lernmodus</h1>
     <div id="lDots" class="sdots"></div>
     <span id="lTime" style="font-weight:700;font-variant-numeric:tabular-nums"></span>
     <button id="lClose" class="ghost small">Schließen</button>
@@ -198,7 +573,43 @@
   </div>
 </div>
 
+<div id="profiles" class="full" hidden>
+  <div class="top"><span class="spacer"></span><button id="pClose" class="navbtn" style="font-weight:600">Fertig</button></div>
+  <h1 class="large">Profile</h1>
+  <p id="pIntro" class="foot" style="margin:-4px 0 14px"></p>
+  <div class="group"><div id="pList"></div></div>
+  <h2>Neues Profil</h2>
+  <div class="group">
+    <label class="field"><span>Name</span><input id="pNewName" class="wide" type="text" maxlength="30" autocomplete="off"></label>
+    <label class="field"><span>Körpergewicht</span><input id="pNewMass" type="number" min="30" max="200" step="0.5" inputmode="decimal"><span class="unit">kg</span></label>
+    <label class="field"><span>Körpergröße</span><input id="pNewHeight" type="number" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
+    <button id="pCreate" class="cell tint">Profil anlegen</button>
+  </div>
+</div>
+
+<div id="infoBg" class="sheetbg" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div id="infoBody"></div>
+    <button id="infoClose" class="tinted wide" style="margin-top:6px">Schließen</button>
+  </div>
+</div>
+
+<div id="exportBg" class="sheetbg" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="shead"><h3>Daten für deine KI</h3></div>
+    <p class="foot" style="margin:0 0 10px">Kopier den Text und füg ihn in einen Chat mit einer KI deiner Wahl ein. Den Prompt am Anfang kannst du vorher anpassen.</p>
+    <p class="foot" style="margin:0 0 10px">Was du einfügst, geht an den Anbieter dieser KI und wird dort nach dessen Regeln gespeichert. Dein Name steht nicht im Text. Gewicht, Größe, Position und Ziel schon, die kannst du vorher löschen.</p>
+    <textarea id="exportText" class="export" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="exportShare" style="flex:1" hidden>Teilen</button>
+      <button id="exportCopy" class="tinted" style="flex:1">Kopieren</button>
+      <button id="exportClose" class="tinted">Schließen</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
+
 
 <script>
 'use strict';
@@ -219,6 +630,15 @@ const TYPES = ['Angriff', 'Block', 'Aufschlag', 'Andere'];   // Zuspiel kommt mi
 const TYPE_COL = { Angriff: '#ffb020', Block: '#4da3ff', Aufschlag: '#3ecf8e', Andere: '#8b98a6', '?': '#4a5560' };
 const FAKE = '__fake';
 const FEET_TXT = { L: 'links', R: 'rechts', B: 'beide', '?': '?' };
+
+// Farbschemata nach den Gehäusefarben: Gehäuse = Akzent, Logo = zweite Farbe
+const THEMES = {
+  onyx:   { name: 'Onyx',   body: '#161617', logo: '#ffffff', acc: '#ffffff', ink: '#0a0a0b', acc2: '#ffffff', light: false },
+  kreide: { name: 'Kreide', body: '#f1f0eb', logo: '#111111', acc: '#111111', ink: '#ffffff', acc2: '#111111', light: true },
+  signal: { name: 'Signal', body: '#d62a30', logo: '#3ad6c8', acc: '#e0353b', ink: '#ffffff', acc2: '#3ad6c8', light: false },
+  court:  { name: 'Court',  body: '#1f45b5', logo: '#ff8a1e', acc: '#3f6dff', ink: '#ffffff', acc2: '#ff8a1e', light: false },
+  volt:   { name: 'Volt',   body: '#e3f23b', logo: '#5b2ca3', acc: '#e3f23b', ink: '#0a0a0b', acc2: '#9b6bff', light: false }
+};
 
 // Schritt (kompakt gespeichert): [zeit, seite(0=L,1=R,2=?), aufprall_g, schwung_ms, gyroX, gyroY, gyroZ, accX, accY, accZ, anschlag]
 const S_T = 0, S_SIDE = 1, S_IMP = 2, S_SWING = 3, S_G = 4, S_A = 7, S_CLIP = 10;
@@ -271,7 +691,13 @@ const dbGetKV = k => idb('kv', 'readonly', st => st.get(k));
 // ======================================================================
 // Zustand
 // ======================================================================
-const settings = Object.assign({ mass: 75, stepLen: 0.6 }, loadLS('vb_settings', {}));
+// Profile: jedes Profil hat eigene Trainings, Einstellungen, Erkennung und Farbschema
+let profiles = loadLS('vb_profiles', []);
+let profile = null;
+let settings = { mass: 75, stepLen: 0.6, landDrop: 5 };   // zeigt auf das aktive Profil
+let allSaved = [];                                          // Trainings aller Profile
+const saveProfiles = () => saveLS('vb_profiles', profiles);
+const curKey = () => 'current:' + (profile ? profile.id : 'none');
 const sensors = new Map();
 let session = null;         // laufendes Training
 let viewed = null;          // angesehenes gespeichertes Training (null = live)
@@ -296,18 +722,43 @@ function sideOf(name) {
 
 function newSensor(key, name, demo) {
   const s = { key, name, side: sideOf(name), status: 'neu', demo, proto: 0, stats: null,
-              lastT: null, offs: [], offset: 0, retry: 0, manual: false, device: null, ctrl: null };
+              lastT: null, offs: [], offset: 0, retry: 0, manual: false, device: null, ctrl: null,
+              seen: new Set(), contigT: 0, needReplay: false, replaying: false, lastSyncNow: null, early: null,
+              lastPkt: 0, syncTimes: [], rssi: null, seqSet: new Set(), seqContig: null, gapSeen: 0, recovered: 0 };
   s.onJumpV1 = e => onJumpV1(s, e.target.value);
   s.onEvent  = e => onEvent(s, e.target.value);
   s.onStats  = e => onStatsData(s, e.target.value);
   return s;
 }
 
+// Beim Start mit Sensoren verbinden, die schon einmal erlaubt wurden (ohne Antippen).
+// Braucht navigator.bluetooth.getDevices(); in Chrome je nach Version hinter zwei Schaltern unter chrome://flags.
+async function autoConnect() {
+  const hint = $('autoHint');
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) { if (hint && navigator.bluetooth) hint.hidden = false; return; }
+  let devs = [];
+  try { devs = await navigator.bluetooth.getDevices(); } catch { return; }
+  for (const device of devs) {
+    if (!/^VB-/.test(device.name || '') || sensors.has(device.id)) continue;
+    const s = newSensor(device.id, device.name, false);
+    s.device = device;
+    device.addEventListener('gattserverdisconnected', () => onDisconnect(s));
+    sensors.set(s.key, s);
+    s.status = 'suche';
+    if (device.watchAdvertisements) {
+      // erst verbinden, wenn der Sensor in Reichweite ist und funkt
+      device.addEventListener('advertisementreceived', () => { if (s.status === 'suche') connectGatt(s); });
+      try { await device.watchAdvertisements(); } catch { connectGatt(s); }
+    } else connectGatt(s);
+  }
+  renderSensors();
+}
+
 async function connectNew() {
   try {
     const device = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'VB-' }, { services: [SVC_UUID] }],
-      optionalServices: [SVC_UUID]
+      optionalServices: [SVC_UUID, 'battery_service']
     });
     let s = sensors.get(device.id);
     if (!s) {
@@ -347,7 +798,16 @@ async function connectGatt(s) {
       await sc.startNotifications();
       onStatsData(s, await sc.readValue());
     } catch {}
+    // Akku (Firmware ab v3.4): Standard-Batteriedienst. Fehlt er, wird einfach nichts angezeigt.
+    try {
+      const bs = await server.getPrimaryService('battery_service');
+      const bl = await bs.getCharacteristic('battery_level');
+      bl.addEventListener('characteristicvaluechanged', e => onBattLevel(s, e.target.value.getUint8(0)));
+      await bl.startNotifications();
+      onBattLevel(s, (await bl.readValue()).getUint8(0));
+    } catch {}
     s.status = 'verbunden'; s.retry = 0; s.offs = [];
+    s.needReplay = true; s.replaying = false; s.liveMax = 0; s.lastPkt = Date.now(); s.syncTimes = [];   // Firmware v3: nach dem ersten Zeitsignal Verpasstes abholen
     toast(s.name + ' verbunden' + (s.proto === 1 ? ' (alte Firmware: keine Schritte)' : ''));
   } catch (e) {
     s.status = 'getrennt';
@@ -358,7 +818,7 @@ async function connectGatt(s) {
 
 function onDisconnect(s) {
   if (s.status === 'getrennt' || s.status === 'warte') return;
-  s.status = 'getrennt'; renderSensors();
+  s.status = 'getrennt'; s.replaying = false; renderSensors();
   if (!s.manual) { toast(s.name + ' getrennt – verbinde neu …'); scheduleReconnect(s); }
 }
 
@@ -397,8 +857,202 @@ function syncClock(s, sendT) {
   return sensorT => sensorT + s.offset;
 }
 
+// ---------- Firmware v3: Ereignisse mit eigener Sensorzeit, Puffer im Sensor ----------
 function onEvent(s, dv) {
   if (dv.byteLength < 5) return;
+  const type = dv.getUint8(0);
+  s.lastPkt = Date.now();
+  if (type === 1 || type === 2) return onEventV2(s, dv);
+  if (type === 7) {
+    s.syncTimes.push(Date.now()); while (s.syncTimes.length > 20) s.syncTimes.shift();
+    if (dv.byteLength >= 8) { const r = dv.getInt8(7); s.rssi = r < 0 ? r : null; }
+    if (dv.byteLength >= 12) onBattSync(s, dv.getUint8(8), dv.getUint8(9), dv.getUint16(10, true));
+    return onSync(s, dv.getUint32(1, true), dv.byteLength >= 7 ? dv.getUint16(5, true) : null);
+  }
+  if (!s.offs.length) { (s.early ||= []).push(dv); return; }   // erst Zeitsignal abwarten
+  const evT = dv.getUint32(1, true);
+  if (type === 8) return onReplayEnd(s, evT);
+  const flags = dv.getUint8(dv.byteLength - 1), replay = !!(flags & 0x80);
+  const key = type + ':' + evT;
+  // laufende Nummer (ab Firmware v3.1): Schritt 15 Byte, Sprung 16 Byte, Nummer vor dem Flag-Byte
+  if ((type === 5 && dv.byteLength >= 15) || (type === 6 && dv.byteLength >= 16)) noteSeq(s, dv.getUint16(dv.byteLength - 3, true));
+  if (s.seen.has(key)) return;                                 // schon da (live oder früher nachgeliefert)
+  s.seen.add(key);
+  if (replay) { s.contigT = Math.max(s.contigT, evT); s.replayN++; }
+  else if (s.replaying || s.needReplay) s.liveMax = Math.max(s.liveMax || 0, evT);   // Live-Ereignis vor/während dem Nachladen: Lücke davor bleibt offen
+  else s.contigT = Math.max(s.contigT, evT);
+  const at = Math.round(evT + s.offset + (s.side === 'R' ? (settings.syncBias || 0) : 0));
+  if (type === 5 && dv.byteLength >= 13) {
+    addStep([at, s.side === 'L' ? 0 : s.side === 'R' ? 1 : 2,
+             dv.getUint16(5, true) / 100, dv.getUint16(7, true),
+             dv.getUint8(9) * 10, dv.getUint8(10) * 10, dv.getUint8(11) * 10, 0, 0, 0, flags & 1]);
+  } else if (type === 6 && dv.byteLength >= 14) {
+    if (session && at < session.start - 5000) return;
+    const ev = { sensor: s.name, side: s.side, at, flight: dv.getUint16(5, true), h: dv.getUint16(7, true) / 10,
+                 peak: dv.getUint16(9, true) / 100, contact: dv.getUint16(11, true), clipped: !!(flags & 1), v2: true };
+    if (replay) commitSingle(ev); else footEvent(ev);
+  }
+}
+
+// ======================================================================
+// Akku: Prozent aus dem Batteriedienst 0x180F, Lade-Flag und Spannung aus dem Zeitsignal (v3.4).
+// Der letzte bekannte Stand jedes Sensors wird gemerkt, damit er auch ohne Verbindung sichtbar bleibt.
+// ======================================================================
+let battStore = loadLS('vb_batt', {});              // { 'VB-Schuh-L': { pct, chg, mv, at } }
+const battKey = s => (s.demo ? 'demo:' : '') + s.name;   // Demo-Werte nicht als echte Sensorwerte merken
+function battSave(s, patch) {
+  const k = battKey(s);
+  const b = battStore[k] = Object.assign(battStore[k] || {}, patch, { at: Date.now() });
+  s.batt = b;
+  if (!s.demo) { clearTimeout(battSave.t); battSave.t = setTimeout(() => saveLS('vb_batt', Object.fromEntries(Object.entries(battStore).filter(([k]) => !k.startsWith('demo:')))), 500); }
+  battCheckWarn(s);
+}
+function onBattLevel(s, pct) {
+  if (!Number.isInteger(pct) || pct < 0 || pct > 100) return;   // unplausible Werte vom Sensor verwerfen
+  s.hasBatt = true;
+  battSave(s, { pct });
+  renderSensors();
+}
+function onBattSync(s, flags, pct, mv) {
+  s.hasBatt = true;
+  const patch = { chg: !!(flags & 1) };
+  if ((flags & 2) && (pct > 100 || mv < 2500 || mv > 4500)) flags &= ~2;   // unplausible Akkuwerte nicht übernehmen
+  if (flags & 2) { patch.pct = pct; patch.mv = mv; }
+  const prev = Object.assign({}, battStore[battKey(s)]);
+  battSave(s, patch);
+  if (s.demo) return;
+  // Verlauf der Spannung für den Akkutest (neuer Wert kommt etwa einmal pro Minute)
+  if ((flags & 2) && mv && (mv !== prev.mv || Date.now() - (prev.logAt || 0) > 55000)) {
+    battStore[battKey(s)].logAt = Date.now();
+    const key = 'vb_battlog_' + s.name, log = loadLS(key, []);
+    log.push([Date.now(), mv, pct, flags & 1]);
+    while (log.length > 3000) log.shift();         // reicht für gut 2 Tage Laufzeit
+    saveLS(key, log);
+  }
+}
+// Akkustand einer Seite: vom verbundenen Sensor oder der zuletzt gemerkte Wert
+function battOf(side) {
+  const s = sensorFor(side);
+  const b = battStore[s ? battKey(s) : 'VB-Schuh-' + side];
+  if (!b || b.pct == null && !b.chg) return null;
+  const live = !!(s && s.hasBatt && linkState(s).cls === 'on');
+  return { pct: b.pct, chg: !!b.chg && live, at: b.at, live, mv: b.mv };
+}
+const battLevel = p => p == null ? 'ok' : p < 10 ? 'crit' : p < 20 ? 'low' : 'ok';
+function battIcon(b) {
+  const p = b.pct ?? 0, w = Math.max(1.5, Math.round(16 * p / 100 * 10) / 10);
+  const col = b.chg ? 'var(--ok)' : battLevel(b.pct) === 'crit' ? 'var(--bad)' : battLevel(b.pct) === 'low' ? 'var(--orange)' : 'currentColor';
+  return `<svg class="batt" viewBox="0 0 25 12" aria-hidden="true"><rect x=".75" y=".75" width="20.5" height="10.5" rx="3" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/>` +
+    `<rect x="22.6" y="4" width="1.6" height="4" rx=".8" fill="currentColor" fill-opacity=".45"/>` +
+    (b.chg ? `<path d="M12.2 1.8 7.6 6.6h3.1l-1.4 3.6 4.6-4.8h-3.1z" fill="currentColor"/>` : `<rect x="2.5" y="2.5" width="${w}" height="7" rx="1.5" fill="${col}"/>`) + `</svg>`;
+}
+function battText(b) { return b.chg ? 'lädt' : b.pct + ' %'; }
+function agoText(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : `vor ${Math.round(m / 1440)} Tagen`;
+}
+function battHtml(side, long = false) {
+  const b = battOf(side);
+  if (!b) return '';
+  const cls = 'battw' + (b.live ? '' : ' stale') + (b.chg ? '' : ' ' + battLevel(b.pct));
+  return `<span class="${cls}" aria-label="Akku ${b.chg ? 'lädt' : b.pct + ' %'}">${battIcon(b)}${b.chg ? '' : esc(b.pct + ' %')}` +
+    (long && !b.live ? ` · ${agoText(b.at)}` : '') + `</span>`;
+}
+// Warnung beim Unterschreiten von 10 % einmal als Meldung, sonst als Hinweis im Training
+const battWarned = {};
+function battCheckWarn(s) {
+  const b = s.batt; if (!b || b.chg || b.pct == null) return;
+  if (b.pct < 10 && !battWarned[s.name]) { battWarned[s.name] = true; toast(`Akku ${s.side === 'L' ? 'links' : 'rechts'} fast leer (${b.pct} %). Bald aufladen.`, 5000); }
+  if (b.pct >= 15) battWarned[s.name] = false;
+}
+function renderBattWarn() {
+  const out = [];
+  for (const side of ['L', 'R']) {
+    const b = battOf(side);
+    if (!b || b.chg || b.pct == null || b.pct >= 20) continue;
+    if (!b.live && Date.now() - b.at > 30 * 60000) continue;   // alte Werte nicht anmahnen
+    out.push({ side, pct: b.pct, crit: b.pct < 10 });
+  }
+  const html = out.map(o => o.crit
+    ? `<div class="warn">Akku ${o.side === 'L' ? 'links' : 'rechts'} fast leer (${o.pct} %). Bald aufladen, sonst hört der Sensor mitten im Training auf zu messen.</div>`
+    : `<div class="battnote">${battIcon({ pct: o.pct })} Akku ${o.side === 'L' ? 'links' : 'rechts'} fast leer (${o.pct} %)</div>`).join('');
+  for (const id of ['battWarn', 'cBattWarn']) { const el = $(id); if (el && el.innerHTML !== html) el.innerHTML = html; }
+}
+function exportBattLog() {
+  const lines = ['zeit;sensor;spannung_mv;prozent;laedt'];
+  for (const name of ['VB-Schuh-L', 'VB-Schuh-R', ...Object.keys(battStore)].filter((v, i, a) => a.indexOf(v) === i && !v.startsWith('demo:')))
+    for (const [t, mv, pct, chg] of loadLS('vb_battlog_' + name, [])) lines.push([new Date(t).toISOString(), name, mv, pct, chg ? 'ja' : 'nein'].join(';'));
+  if (lines.length < 2) { toast('Noch keine Akkuwerte aufgezeichnet (ab Firmware v3.4).'); return; }
+  download('akku-verlauf.csv', '\ufeff' + lines.join('\r\n'), 'text/csv');
+}
+
+function noteSeq(s, seq) {
+  if (!seq) return;
+  s.seqSet.add(seq);
+  if (s.seqContig == null) s.seqContig = seq;
+  while (s.seqSet.has(s.seqContig + 1)) s.seqContig++;
+  if (s.seqSet.size > 20000) s.seqSet = new Set([...s.seqSet].filter(x => x > s.seqContig - 100));
+}
+
+function onSync(s, now, lastSeq) {
+  if (s.lastSyncNow != null && now + 2000 < s.lastSyncNow) {   // Sensoruhr ist zurückgesprungen: Sensor wurde neu gestartet
+    s.offs = []; s.contigT = 0; s.seen.clear(); s.seqSet.clear(); s.seqContig = null;
+  }
+  // Lücke in den laufenden Nummern, obwohl die Verbindung steht (einzelne Meldung bei schwachem Signal verloren)?
+  // Erst nachfordern, wenn sie bei zwei Zeitsignalen hintereinander noch offen ist.
+  if (lastSeq && s.seqContig != null && lastSeq > s.seqContig && !s.replaying && !s.needReplay && session && s.ctrl) {
+    if (++s.gapSeen >= 2) { s.gapSeen = 0; requestSeqReplay(s, s.seqContig + 1); }
+  } else s.gapSeen = 0;
+  s.lastSyncNow = now; s.proto = 3;
+  syncClock(s, now);
+  if (s.early) { const e = s.early; s.early = null; e.forEach(d => onEvent(s, d)); }
+  if (s.needReplay) {
+    s.needReplay = false;
+    if (session) {
+      const fromSession = Math.max(0, Math.round(session.start - s.offset) - 5000);
+      requestReplay(s, s.contigT ? Math.max(s.contigT + 1, fromSession) : fromSession);
+    } else s.contigT = Math.max(s.contigT, now, s.liveMax || 0);   // ohne Training nichts Altes holen
+    renderSensors();
+  }
+}
+
+async function requestSeqReplay(s, fromSeq) {
+  s.replaying = true; s.replayN = 0; s.replayFromAt = Date.now() - 120000; s.replayStart = Date.now();
+  const b = new Uint8Array(3); b[0] = 4;
+  new DataView(b.buffer).setUint16(1, fromSeq, true);
+  try { await s.ctrl.writeValue(b); } catch { s.replaying = false; }
+  renderSensors();
+}
+
+async function requestReplay(s, fromT) {
+  if (!s.ctrl) return;
+  s.replaying = true; s.replayN = 0; s.replayFromAt = fromT + s.offset; s.replayStart = Date.now();
+  const b = new Uint8Array(5); b[0] = 2;
+  new DataView(b.buffer).setUint32(1, fromT, true);
+  try { await s.ctrl.writeValue(b); } catch { s.replaying = false; s.needReplay = true; }
+  renderSensors();
+}
+
+function onReplayEnd(s, endT) {
+  s.replaying = false;
+  s.contigT = Math.max(s.contigT, endT, s.liveMax || 0);
+  if (s.replayN) s.recovered = (s.recovered || 0) + s.replayN;
+  if (session && s.replayN) {
+    // Sprünge im nachgeladenen Zeitraum neu auswerten: ihre Anlaufschritte können erst jetzt vollständig sein
+    for (const j of session.jumps) if (j.at >= s.replayFromAt - 3000) {
+      j.app = (j.v2 || session.v2) ? analyzeApproach(session.steps, j.to) : null;
+      if (!j.label) j.pred = classify(j);
+      checkSingle(j);
+    }
+    markDirty(true);
+    toast(`${s.name}: ${s.replayN} verpasste Ereignisse nachgeladen`);
+  }
+  renderSensors(); renderAll();
+}
+const anyReplaying = () => [...sensors.values()].some(s => s.replaying);
+
+// ---------- Firmware v2 ----------
+function onEventV2(s, dv) {
   const type = dv.getUint8(0), sendT = dv.getUint32(1, true);
   const toPhone = syncClock(s, sendT);
   if (type === 1 && dv.byteLength >= 18) {
@@ -432,11 +1086,23 @@ function onJumpV1(s, dv) {
 // ======================================================================
 // Schritte und Sprünge
 // ======================================================================
+// in eine nach Zeit sortierte Liste einfügen (nachgelieferte Ereignisse sind älter)
+function insertSorted(arr, item, key) {
+  const t = key(item);
+  if (!arr.length || key(arr[arr.length - 1]) <= t) { arr.push(item); return; }
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (key(arr[mid]) <= t) lo = mid + 1; else hi = mid; }
+  arr.splice(lo, 0, item);
+}
+
 function addStep(st) {
-  stepBuf.push(st);
   const cut = Date.now() - 10000;
-  while (stepBuf.length && stepBuf[0][S_T] < cut) stepBuf.shift();
-  if (session) { session.steps.push(st); session.v2 = true; markDirty(); }
+  if (st[S_T] >= cut) {
+    insertSorted(stepBuf, st, x => x[S_T]);
+    while (stepBuf.length && stepBuf[0][S_T] < cut) stepBuf.shift();
+  }
+  if (session && st[S_T] >= session.start - 5000) { insertSorted(session.steps, st, x => x[S_T]); session.v2 = true; markDirty(); }
+  syncTestStep(st);
   if (calib) { calib.count++; calib.sides.add(st[S_SIDE]); $('btnCalib').textContent = `Fertig (${calib.count} Schritte)`; }
 }
 
@@ -444,12 +1110,7 @@ function footEvent(ev) {
   if (pending && pending.ev.sensor !== ev.sensor && Math.abs(ev.at - pending.ev.at) <= PAIR_MS) {
     clearTimeout(pending.timer);
     const a = pending.ev; pending = null;
-    const L = a.side === 'L' ? a : ev, R = a.side === 'L' ? ev : a;
-    const cs = [a.contact, ev.contact].filter(c => c > 0);
-    commitJump({ at: Math.min(a.at, ev.at), feet: 'B', h: (a.h + ev.h) / 2,
-                 flight: Math.round((a.flight + ev.flight) / 2), peak: Math.max(a.peak, ev.peak),
-                 hL: L.h, hR: R.h, peakL: L.peak, peakR: R.peak,
-                 contact: cs.length ? Math.round(mean(cs)) : 0, clipped: a.clipped || ev.clipped, v2: a.v2 || ev.v2 });
+    commitJump(buildPair(a, ev));
     return;
   }
   if (pending) { clearTimeout(pending.timer); commitSingle(pending.ev); }
@@ -457,23 +1118,134 @@ function footEvent(ev) {
   pending = { ev, timer: setTimeout(() => { const p = pending; pending = null; commitSingle(p.ev); }, PAIR_MS + 150) };
 }
 
+function buildPair(a, ev) {
+  const L = a.side === 'L' ? a : ev, R = a.side === 'L' ? ev : a;
+  const cs = [a.contact, ev.contact].filter(c => c > 0);
+  // Der Fuß, der zuletzt aufsetzt, hat den kürzeren Kontakt und macht den eigentlichen Absprung.
+  const toL = L.at - L.flight, toR = R.at - R.flight;
+  return { at: Math.min(a.at, ev.at), feet: 'B', h: (a.h + ev.h) / 2, toL, toR,
+           flight: Math.round((a.flight + ev.flight) / 2), peak: Math.max(a.peak, ev.peak),
+           hL: L.h, hR: R.h, peakL: L.peak, peakR: R.peak,
+           contact: cs.length ? Math.min(...cs) : 0, contactL: L.contact || null, contactR: R.contact || null,
+           clipped: a.clipped || ev.clipped, v2: a.v2 || ev.v2, sensors: [a.sensor, ev.sensor] };
+}
+
 function commitSingle(ev) {
-  commitJump({ at: ev.at, feet: ev.side, h: ev.h, flight: ev.flight, peak: ev.peak,
+  // Gibt es schon einen Einzelfuß-Sprung vom anderen Schuh zur selben Zeit? Dann zusammenführen.
+  // (passiert, wenn ein Schuh live gemeldet hat und der andere erst nachliefert)
+  if (session) {
+    for (let i = session.jumps.length - 1; i >= 0; i--) {
+      const j = session.jumps[i];
+      if (j.at < ev.at - PAIR_MS - 2000) break;
+      if (j.sensors && j.sensors.length === 1 && j.sensors[0] !== ev.sensor && (j.feet === 'L' || j.feet === 'R')
+          && j.feet !== ev.side && Math.abs(j.at - ev.at) <= PAIR_MS) { mergeInto(j, ev); return; }
+    }
+  }
+  const j = commitJump({ at: ev.at, feet: ev.side, h: ev.h, flight: ev.flight, peak: ev.peak,
                hL: ev.side === 'L' ? ev.h : null, hR: ev.side === 'R' ? ev.h : null,
                peakL: ev.side === 'L' ? ev.peak : null, peakR: ev.side === 'R' ? ev.peak : null,
-               contact: ev.contact, clipped: ev.clipped, v2: ev.v2 });
+               contact: ev.contact, clipped: ev.clipped, v2: ev.v2, sensors: [ev.sensor] });
+  // Die Landung des anderen Fußes kann noch unterwegs sein: kurz warten, dann prüfen.
+  if (!anyReplaying()) setTimeout(() => { if (checkSingle(j)) { markDirty(true); renderAll(); } }, 900);
+}
+
+// ---------- Einbeiniger Sprung oder nur ein Bein angehoben? ----------
+// Bei einem echten Sprung ist der ganze Körper in der Luft: Der andere Fuß berührt während der
+// Flugphase den Boden nicht und kommt um die Landung herum ebenfalls auf. Hebt man nur ein Bein,
+// steht der andere Fuß die ganze Zeit (keine Landung) oder macht währenddessen einen Schritt.
+// Geprüft wird nur, wenn der andere Schuh im Training überhaupt Daten liefert.
+const OTHER_CODE = { L: 1, R: 0 };
+function checkSingle(j) {
+  if (!session || !j || !session.jumps.includes(j)) return false;
+  if (j.feet !== 'L' && j.feet !== 'R') return false;
+  if (j.manual) return false;                         // von Hand markiert: nichts überschreiben
+  const oc = OTHER_CODE[j.feet], otherFeet = j.feet === 'L' ? 'R' : 'L';
+  const S = session.steps;
+  const active = S.some(s => s[S_SIDE] === oc && Math.abs(s[S_T] - j.at) < 30000)
+              || session.jumps.some(o => o !== j && (o.feet === 'B' || o.feet === otherFeet) && Math.abs(o.at - j.at) < 30000);
+  let bad = false;
+  if (active) {
+    const to = j.at - j.flight;
+    const during = S.some(s => s[S_SIDE] === oc && s[S_T] > to + 50 && s[S_T] < j.at - 50);
+    const landed = S.some(s => s[S_SIDE] === oc && s[S_T] >= j.at - 200 && s[S_T] <= j.at + 250);
+    bad = during || !landed;
+  }
+  const before = !!j.autoFake;
+  if (bad) { j.fake = true; j.autoFake = true; }
+  else if (j.autoFake) { j.fake = false; j.autoFake = false; }
+  return before !== !!j.autoFake;
+}
+
+function mergeInto(j, ev) {
+  const a = { sensor: j.sensors[0], side: j.feet, at: j.at, flight: j.flight, h: j.hRaw ?? j.h,
+              peak: j.peak, contact: j.contact, clipped: j.clipped, v2: j.v2 };
+  Object.assign(j, buildPair(a, ev), { hRaw: null, hLRaw: null, hRRaw: null });
+  if (j.autoFake) { j.fake = false; j.autoFake = false; }   // beide Füße waren in der Luft
+  correctHeight(j);
+  j.to = j.at - j.flight;
+  j.app = (j.v2 || session.v2) ? analyzeApproach(session.steps, j.to) : null;
+  if (!j.label) j.pred = classify(j);
+  session.jumps.sort((x, y) => x.at - y.at);
+  markDirty(true);
+  if (!viewed && !anyReplaying()) renderAll();
+}
+
+// ---------- Stemmschritt: wie weit setzen die zwei Füße vor dem Absprung nacheinander auf? ----------
+// Beim Angriff setzt erst der eine Fuß auf, der andere einen Tick später (Stemmschritt).
+// Beim Block stehen oder landen beide Füße fast gleichzeitig.
+// Aufsetzen = Absprung minus Kontaktzeit. Die Kontaktzeit misst jeder Sensor mit seiner eigenen Uhr,
+// nur der Unterschied der Absprungzeiten hängt vom Uhrenabgleich zwischen den Schuhen ab.
+// Ergebnis in ms: positiv = rechts hat später aufgesetzt, negativ = links später, null = unbekannt.
+function plantGapOf(j) {
+  if (j.feet === 'B' && j.contactL > 0 && j.contactR > 0) {
+    const toL = j.toL ?? j.to, toR = j.toR ?? j.to;
+    return Math.round((toR - j.contactR) - (toL - j.contactL));
+  }
+  return j.app && j.app.stepGapLR != null ? j.app.stepGapLR : null;
+}
+const STAGGER_MS = 60;     // ab diesem Abstand zählt es als Stemmschritt (Startwert, wird mit Markierungen gelernt)
+
+// ---------- Höhe korrigieren: Landung mit leicht gebeugten Beinen ----------
+// Landet der Körperschwerpunkt um d tiefer, als er beim Absprung war, ist die Flugzeit
+//   t = sqrt(2h/g) + sqrt(2(h+d)/g).
+// Nach h aufgelöst (q = t / sqrt(2/g), u = sqrt(h)):  u = (q² − d) / (2q)
+function heightFromFlight(flightMs) {
+  const q = (flightMs / 1000) / Math.sqrt(2 / G), d = (settings.landDrop || 0) / 100;
+  const u = (q * q - d) / (2 * q);
+  return u > 0 ? u * u * 100 : 0;          // cm
+}
+function correctHeight(j) {
+  if (j.hRaw == null) { j.hRaw = j.h; j.hLRaw = j.hL; j.hRRaw = j.hR; }   // Sensorwerte aufheben
+  const h = heightFromFlight(j.flight), off = j.hRaw - h;
+  j.h = h;
+  j.hL = j.hLRaw != null ? Math.max(0, j.hLRaw - off) : null;
+  j.hR = j.hRRaw != null ? Math.max(0, j.hRRaw - off) : null;
+}
+const v0Of = j => Math.sqrt(2 * G * j.h / 100);
+const rsiOf = j => j.contact >= 50 && j.contact <= 1000 ? (j.h / 100) / (j.contact / 1000) : null;   // Höhe [m] / Kontaktzeit [s]   // Absprunggeschwindigkeit aus der korrigierten Höhe
+
+async function recorrectAll() {
+  for (const ses of [...saved, session].filter(Boolean)) {
+    ses.jumps.forEach(correctHeight);
+    if (ses !== session) await dbPutSession(ses);
+  }
+  if (session) markDirty(true);
+  renderAll();
 }
 
 function commitJump(j) {
+  correctHeight(j);
   if (!session) startSession(true);
   j.to = j.at - j.flight;                  // Zeitpunkt des Absprungs
   j.app = (j.v2 || session.v2) ? analyzeApproach(session.steps, j.to) : null;
   j.label = null;
   j.pred = classify(j);
-  session.jumps.push(j);
+  insertSorted(session.jumps, j, x => x.at);
   markDirty(true);
+  if (anyReplaying()) return j;              // beim Nachladen erst am Ende neu zeichnen
   if (!viewed) renderAll(true);
   if (learnOpen) { renderLearn(); try { navigator.vibrate && navigator.vibrate(60); } catch {} }
+  return j;
 }
 
 // ---------- Anlauf: Schritte vor dem Absprung rückwärts verfolgen ----------
@@ -505,15 +1277,21 @@ function analyzeApproach(steps, to) {
   const rest = prevT == null ? 30000 : startT - prevT;
   const gaps = [];
   for (let i = 1; i < n; i++) gaps.push(chain[i][S_T] - chain[i - 1][S_T]);
-  const lats = [], rots = [];
-  for (const st of chain) {
+  const lats = [], latsPre = [], rots = [];
+  chain.forEach((st, i) => {
     const g = [st[S_G], st[S_G + 1], st[S_G + 2]], sum = g[0] + g[1] + g[2];
-    if (sum < 100) continue;                        // kaum Bewegung -> keine Aussage
-    lats.push(1 - g[pitchAxis(steps, st[S_SIDE])] / sum);
-    rots.push(sum);
-  }
+    if (sum < 100) return;                          // kaum Bewegung -> keine Aussage
+    const l = 1 - g[pitchAxis(steps, st[S_SIDE])] / sum;
+    lats.push(l); rots.push(sum);
+    if (i < n - 2) latsPre.push(l);                 // die letzten zwei sind der Stemmschritt, da dreht der Fuß ein
+  });
+  // letztes Aufsetzen je Fuß kurz vor dem Absprung (Ersatz, wenn die Sprungmeldung keine Kontaktzeit hat)
+  let lastL = null, lastR = null;
+  for (const st of chain) { if (to - st[S_T] > 700) continue; if (st[S_SIDE] === 0) lastL = st[S_T]; else if (st[S_SIDE] === 1) lastR = st[S_T]; }
   return { n, gaps, lastGap: gaps.length ? gaps[gaps.length - 1] : null, meanGap: gaps.length ? mean(gaps) : null,
-           dur: n ? to - chain[0][S_T] : 0, rest, lat: lats.length ? mean(lats) : null, rot: rots.length ? mean(rots) : null };
+           dur: n ? to - chain[0][S_T] : 0, rest, lat: lats.length ? mean(lats) : null, rot: rots.length ? mean(rots) : null,
+           latPre: latsPre.length ? mean(latsPre) : null,
+           stepGapLR: lastL != null && lastR != null ? Math.round(lastR - lastL) : null };
 }
 
 // Die Achse, um die sich der Fuß beim normalen Vorwärtsschritt am stärksten dreht (Abrollen).
@@ -538,18 +1316,25 @@ function pitchAxis(steps, side) {
 function features(j) {
   const a = j.app;
   if (!a) return null;
-  return [Math.min(a.n, 6), a.lastGap ?? 800, a.meanGap ?? 800, a.lat ?? 0.5, (a.rot ?? 0) / 100,
-          j.contact || 0, Math.min(a.dur, 4000), j.feet === 'B' ? 1 : 0, Math.min(a.rest ?? 2000, 15000)];
+  const pg = plantGapOf(j);
+  return [Math.min(a.n, 6), a.lastGap ?? 800, a.meanGap ?? 800, a.latPre ?? a.lat ?? 0.5, (a.rot ?? 0) / 100,
+          j.contact || 0, Math.min(a.dur, 4000), j.feet === 'B' ? 1 : 0, Math.min(a.rest ?? 2000, 15000),
+          pg == null ? 0 : Math.min(Math.abs(pg), 400), pg == null ? 0 : Math.max(-400, Math.min(400, pg))];
 }
 
 function ruleClassify(j) {
   const a = j.app;
   if (!a) return null;
-  const sideways = a.lat != null && a.lat >= 0.5;
+  // seitlich nur nach den Schritten vor dem Stemmschritt beurteilen: beim Stemmschritt dreht der Fuß immer ein
+  const latV = a.latPre ?? (a.n >= 4 ? a.lat : null);
+  const sideways = latV != null && latV >= 0.5;
+  const pg = plantGapOf(j), stagger = pg != null && Math.abs(pg) >= STAGGER_MS;
   if (a.n >= 2 && !sideways && (a.rest ?? 0) >= 3000) return 'Aufschlag';   // erst Stillstand, dann Anlauf
-  if (a.n >= 3 && !sideways) return 'Angriff';
-  if (a.n <= 1 || sideways) return 'Block';
-  return 'Angriff';
+  if (j.feet !== 'B' && a.n >= 2) return 'Angriff';                         // einbeinig mit Anlauf (z. B. Schuss am Netz)
+  if (pg != null) return stagger && (a.n >= 2 || !sideways) ? 'Angriff' : 'Block';
+  // ohne Stemmschritt-Messung: Anlauf nach vorne = Angriff
+  if (a.n >= 2 && !sideways) return 'Angriff';
+  return 'Block';
 }
 
 function trainingSet() {
@@ -594,6 +1379,7 @@ function setLabel(ses, idx, label) {
   if (!j) return;
   j.fake = label === FAKE;
   j.label = (label && label !== FAKE) ? label : null;
+  j.manual = true; j.autoFake = false;
   trainCache = null;
   for (const o of ses.jumps) if (!o.label) o.pred = classify(o);   // neu Gelerntes sofort anwenden
   if (ses === session) markDirty(true); else dbPutSession(ses);
@@ -641,14 +1427,15 @@ function analyze(ses) {
   const withC = J.filter(j => j.contact >= 50 && j.contact <= 1000);
   const m = settings.mass;
   r.contact = withC.length ? mean(withC.map(j => j.contact)) : null;
-  r.rsi = withC.length ? mean(withC.map(j => (j.h / 100) / (j.contact / 1000))) : null;
-  r.v0 = r.n ? mean(J.map(j => G * j.flight / 2000)) : null;
-  r.v0Best = r.n ? G * Math.max(...J.map(j => j.flight)) / 2000 : null;
+  r.rsi = withC.length ? mean(withC.map(rsiOf)) : null;
+  r.rsiBest = withC.length ? Math.max(...withC.map(rsiOf)) : null;
+  r.v0 = r.n ? mean(J.map(v0Of)) : null;
+  r.v0Best = r.n ? Math.max(...J.map(v0Of)) : null;
   // Leistung nach Sayers (1999): P = 60,7·h[cm] + 45,3·m[kg] − 2055
   r.powerAvg = r.n ? 60.7 * r.avg + 45.3 * m - 2055 : null;
   r.powerBest = r.n ? 60.7 * r.best + 45.3 * m - 2055 : null;
   // mittlere Kraft im letzten Bodenkontakt: F = m·(v0/t + g)
-  r.force = withC.length ? mean(withC.map(j => m * ((G * j.flight / 2000) / (j.contact / 1000) + G))) : null;
+  r.force = withC.length ? mean(withC.map(j => m * (v0Of(j) / (j.contact / 1000) + G))) : null;
 
   // Landung
   if (r.n) {
@@ -721,7 +1508,7 @@ function insight(ses) {
 // ======================================================================
 function startSession(auto = false) {
   viewed = null;
-  session = { id: Date.now(), start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
+  session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
   if (auto) toast('Training automatisch gestartet');
   requestWakeLock();
   markDirty(true); renderAll();
@@ -733,15 +1520,15 @@ async function stopSession() {
   session.end = Date.now();
   const s = session; session = null;
   if (s.jumps.length) {
-    await dbPutSession(s); saved.unshift(s);
-    toast('Training gespeichert: ' + s.jumps.length + ' Sprünge');
+    await dbPutSession(s); saved.unshift(s); allSaved.unshift(s);
   } else toast('Keine Sprünge – nicht gespeichert');
-  await dbSetKV('current', null);
+  await dbSetKV(curKey(), null);
   trainCache = null;
   releaseWakeLock();
   if (learnOpen) { learnOpen = false; $('learn').hidden = true; }
   learnUndo = [];
   renderAll();
+  return s.jumps.length ? s : null;
 }
 
 function markDirty(now = false) {
@@ -751,7 +1538,7 @@ function markDirty(now = false) {
 async function saveCurrent() {
   if (!db || !dirty) return;
   dirty = false; lastSave = Date.now();
-  try { await dbSetKV('current', session); } catch { toast('Speichern fehlgeschlagen'); }
+  try { await dbSetKV(curKey(), session); } catch { toast('Speichern fehlgeschlagen'); }
 }
 
 async function requestWakeLock() {
@@ -766,18 +1553,211 @@ document.addEventListener('visibilitychange', () => {
 // ======================================================================
 // Anzeige
 // ======================================================================
+// Verbindung: "Daten kommen" heißt, es kam in den letzten Sekunden wirklich etwas an.
+// Ab Firmware v3 schickt der Sensor jede Sekunde ein Zeitsignal, ab v3.3 mit Signalstärke.
+function linkState(s) {
+  if (s.status !== 'verbunden') return { cls: s.status === 'getrennt' ? 'off' : 'wait', text: s.status, q: 0 };
+  const age = s.lastPkt ? (Date.now() - s.lastPkt) / 1000 : Infinity;
+  const recent = s.syncTimes.filter(t => Date.now() - t < 10000).length;   // erwartet: 10 in 10 s
+  let q;
+  if (s.rssi != null) q = s.rssi >= -65 ? 4 : s.rssi >= -75 ? 3 : s.rssi >= -85 ? 2 : 1;
+  else q = s.proto >= 3 ? Math.max(1, Math.round(recent / 10 * 4)) : 0;
+  if (s.proto >= 3 && age > 3) return { cls: 'wait', text: `verbunden, aber seit ${Math.round(age)} s keine Daten`, q: 0 };
+  if (s.proto >= 3 && recent < 7) q = Math.min(q, 1);
+  return { cls: 'on', text: s.proto >= 3 ? 'Daten kommen' : 'verbunden', q, age };
+}
+function barsHtml(q) { return `<span class="bars q${q}"><i></i><i></i><i></i><i></i></span>`; }
+
+// Verbunden, aber stumm: Verbindung neu aufbauen
+function watchdog() {
+  for (const s of sensors.values()) {
+    if (s.replaying && s.replayStart && Date.now() - s.replayStart > 20000) s.replaying = false;   // Ende nie angekommen
+    if (s.demo || s.status !== 'verbunden' || s.proto < 3 || !s.lastPkt) continue;
+    if (Date.now() - s.lastPkt > 8000 && s.device && s.device.gatt.connected) {
+      toast(s.name + ': keine Daten, verbinde neu …');
+      s.lastPkt = Date.now();
+      try { s.device.gatt.disconnect(); } catch {}
+    }
+  }
+}
+
+// ---------- Verbinden-Bildschirm und Kurzanzeige ----------
+let connectOpen = false, connectAuto = false, connectDoneTimer = null;
+function sensorFor(side) { return [...sensors.values()].find(s => s.side === side && s.status !== 'neu') || null; }
+function sideState(side) { const s = sensorFor(side); return s ? linkState(s) : { cls: 'none', text: 'nicht verbunden', q: 0 }; }
+
+function openConnect(auto = false) {
+  connectOpen = true; connectAuto = auto; $('connect').hidden = false; document.body.style.overflow = 'hidden';
+  $('cShake').hidden = true; clearTimeout(openConnect.t);
+  openConnect.t = setTimeout(() => { if (connectOpen && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) $('cShake').hidden = false; }, 10000);
+  renderConnect();
+}
+function closeConnect() {
+  connectOpen = false; clearTimeout(connectDoneTimer); connectDoneTimer = null;
+  $('connect').hidden = true; document.body.style.overflow = ''; renderAll();
+}
+
+function renderConnect() {
+  if (!connectOpen) return;
+  for (const side of ['L', 'R']) {
+    const st = sideState(side), el = $('slot' + side);
+    el.className = 'slot' + (st.cls === 'on' ? ' on' : '');
+    el.innerHTML = `<div class="big">${side}</div><div class="info">${side === 'L' ? 'Linker Schuh' : 'Rechter Schuh'}</div>
+      <div class="st"><span class="dot ${st.cls === 'none' ? '' : st.cls}"></span>${st.cls === 'on' && st.q ? barsHtml(st.q) : ''}${esc(st.text)}</div>
+      <div class="sbatt">${battHtml(side, true)}</div>`;
+  }
+  const both = sideState('L').cls === 'on' && sideState('R').cls === 'on';
+  const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
+  $('cGo').textContent = both ? 'Weiter' : nOn ? 'Mit einem Sensor weiter' : 'Weiter ohne Sensoren';
+  if (both) $('cShake').hidden = true;
+  if (both && connectAuto && !connectDoneTimer) {
+    $('cAuto').textContent = 'Beide Sensoren liefern Daten.';
+    try { navigator.vibrate && navigator.vibrate(40); } catch {}
+    connectDoneTimer = setTimeout(() => { if (connectOpen) closeConnect(); }, 1000);
+  } else if (!both) $('cAuto').textContent = sensors.size ? '' : 'Schuhe anziehen, Sensoren kurz bewegen, dann verbinden.';
+}
+
+function renderSensorBar() {
+  for (const side of ['L', 'R']) {
+    const st = sideState(side);
+    const b = battOf(side);
+    $('pill' + side).innerHTML = `<span class="dot ${st.cls === 'none' ? '' : st.cls}"></span>${side}${st.cls === 'on' && st.q ? ' ' + barsHtml(st.q) : ''}${battHtml(side)}`;
+    $('pill' + side).title = (side === 'L' ? 'Linker Schuh: ' : 'Rechter Schuh: ') + st.text +
+      (b ? ', Akku ' + battText(b) + (b.live ? '' : ' (' + agoText(b.at) + ')') : '');
+  }
+  renderBattWarn();
+}
+
+// ---------- Daten für die eigene KI ----------
+function buildExport() {
+  const DAY = 86400000, since = Date.now() - 28 * DAY;
+  const all = [...saved]; if (session && !saved.includes(session)) all.push(session);
+  const list = all.filter(x => x.start >= since && jumpsOf(x).length).sort((a, b) => a.start - b.start);
+  const p = profile || {};
+  const L = [];
+  L.push('Du bist Athletiktrainer für Volleyball. Unten stehen meine Trainingsdaten der letzten 4 Wochen. Gemessen wurden sie mit Sensoren an beiden Schuhen (FaltumTracker).');
+  L.push('Erstelle mir daraus einen Trainingsplan für die nächsten 2 Wochen, zusätzlich zum Volleyballtraining.');
+  L.push('Achte dabei auf Folgendes:');
+  L.push('- Die Sprungbelastung pro Woche nicht sprunghaft erhöhen und Ruhetage einplanen, besonders vor Spielen.');
+  L.push('- Begründe jede Empfehlung kurz mit den Werten unten.');
+  L.push('- Wenn dir Angaben fehlen (Alter, Verletzungen, Ausstattung), frag erst nach.');
+  L.push('- Weise darauf hin, den Plan mit meinem Trainer abzusprechen.');
+  L.push('');
+  L.push('ÜBER MICH');
+  L.push(`Körpergewicht ${nf(p.mass, 0)} kg` + (p.height ? `, Größe ${p.height} cm` : '') + (p.pos ? `, Position: ${p.pos}` : ''));
+  if (p.goal) L.push('Ziel: ' + p.goal);
+  if (p.days) L.push('Trainings und Spiele: ' + p.days);
+  L.push('');
+  L.push('SO SIND DIE WERTE ZU LESEN');
+  L.push('- Sprunghöhe: aus der Flugzeit berechnet und für die Landehaltung korrigiert. Für Vergleiche untereinander gut, absolut noch nicht gegen eine Referenzmessung geprüft.');
+  L.push('- Landung in g: Aufprall am Schuh, deutlich höher als am Körper, nur untereinander vergleichbar. Landebelastung = Summe aller Landespitzen.');
+  L.push('- RSI = Sprunghöhe in m geteilt durch die Kontaktzeit des letzten Fußes in s. Höher = explosiver.');
+  L.push('- Ermüdung = Höhe der letzten 10 Sprünge gegenüber den ersten 10.');
+  L.push('- Sprungart (Angriff, Block, Aufschlag) erkennt die App aus dem Anlauf und kann sich irren.');
+  L.push('');
+  if (!list.length) { L.push('TRAININGS: In den letzten 4 Wochen wurden keine Trainings aufgezeichnet.'); return L.join('\n'); }
+  L.push('TRAININGS');
+  const weeks = {};
+  for (const ses of list) {
+    const r = analyze(ses), J = jumpsOf(ses), d = new Date(ses.start);
+    const types = {};
+    for (const j of J) { const t = typeOf(j); (types[t] ||= []).push(j.h); }
+    const tt = Object.entries(types).map(([t, hs]) => `${t === '?' ? 'unbekannt' : t} ${hs.length} (Ø ${nf(mean(hs))} cm)`).join(', ');
+    L.push(`${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${fmtDur((ses.end || Date.now()) - ses.start)}: ` +
+      `${r.n} Sprünge` + (r.jpm ? `, ${nf(r.jpm)}/min` : '') + `, bester ${nf(r.best)} cm, Ø ${nf(r.avg)} cm` +
+      (r.fatigue != null ? `, Ermüdung ${nf(r.fatigue, 0)} %` : '') +
+      (r.rsi ? `, RSI Ø ${nf(r.rsi, 2)}` : '') + (r.contact ? `, Kontakt Ø ${nf(r.contact, 0)} ms` : '') +
+      `, Landung Ø ${nf(r.peakAvg)} g, Belastung ${nf(r.load, 0)}` +
+      (ses.v2 ? `, ca. ${nf(r.dist / 1000, 1)} km` : '') + (tt ? ` | ${tt}` : ''));
+    const wk = Math.floor((Date.now() - ses.start) / (7 * DAY));
+    const w = weeks[wk] ||= { n: 0, load: 0, hs: [], count: 0 };
+    w.n += r.n; w.load += r.load; w.hs.push(...J.map(j => j.h)); w.count++;
+  }
+  L.push('');
+  L.push('PRO WOCHE (älteste zuerst)');
+  for (const k of Object.keys(weeks).map(Number).sort((a, b) => b - a)) {
+    const w = weeks[k];
+    L.push(`${k === 0 ? 'Diese Woche' : `Vor ${k} ${k === 1 ? 'Woche' : 'Wochen'}`}: ${w.count} ${w.count === 1 ? 'Training' : 'Trainings'}, ${w.n} Sprünge, Ø ${nf(mean(w.hs))} cm, bester ${nf(Math.max(...w.hs))} cm, Belastung ${nf(w.load, 0)}`);
+  }
+  return L.join('\n');
+}
+
+function openExport() {
+  $('exportText').value = buildExport();
+  $('exportShare').hidden = !navigator.share;
+  $('exportBg').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeExport() { $('exportBg').hidden = true; document.body.style.overflow = ''; }
+async function copyExport() {
+  const t = $('exportText').value;
+  try { await navigator.clipboard.writeText(t); toast('Kopiert. Jetzt in deine KI einfügen.'); }
+  catch { $('exportText').select(); document.execCommand && document.execCommand('copy'); toast('Text markiert. Falls nötig, lange drücken und kopieren.'); }
+}
+
+// ---------- Zeit-Test: beide Sensoren aneinanderschlagen ----------
+let syncTest = null;
+function startSyncTest() {
+  const L = sensorFor('L'), R = sensorFor('R');
+  if (!L || !R || L.proto < 3 || R.proto < 3) { toast('Erst beide Sensoren verbinden (Firmware v3).'); return; }
+  syncTest = { L: [], R: [], hits: [] };
+  $('btnSyncApply').hidden = true; $('btnSyncTest').textContent = 'Test läuft …';
+  renderSyncTest();
+  clearTimeout(startSyncTest.t); startSyncTest.t = setTimeout(() => { if (syncTest) { finishSyncTest(); } }, 30000);
+}
+function syncTestStep(st) {
+  if (!syncTest) return;
+  const k = st[S_SIDE] === 0 ? 'L' : st[S_SIDE] === 1 ? 'R' : null;
+  if (!k) return;
+  syncTest[k].push(st[S_T]);
+  // Paare suchen: je ein Schlag links und rechts innerhalb von 300 ms
+  for (const tl of syncTest.L) {
+    const i = syncTest.R.findIndex(tr => Math.abs(tr - tl) <= 300);
+    if (i >= 0) { syncTest.hits.push(syncTest.R[i] - tl); syncTest.R.splice(i, 1); syncTest.L = syncTest.L.filter(x => x !== tl); break; }
+  }
+  const cut = st[S_T] - 1500;
+  syncTest.L = syncTest.L.filter(x => x > cut); syncTest.R = syncTest.R.filter(x => x > cut);
+  renderSyncTest();
+  if (syncTest.hits.length >= 5) finishSyncTest();
+}
+function renderSyncTest() {
+  const h = syncTest ? syncTest.hits : [];
+  $('syncOut').textContent = syncTest ? `${h.length} von 5 Schlägen erkannt` + (h.length ? `: ${h.map(x => (x > 0 ? '+' : '') + x).join(', ')} ms` : '') : '';
+}
+function finishSyncTest() {
+  const t = syncTest; syncTest = null; clearTimeout(startSyncTest.t);
+  $('btnSyncTest').textContent = 'Test starten';
+  if (!t || t.hits.length < 3) { $('syncOut').textContent = 'Zu wenige Schläge erkannt. Fester aneinanderschlagen und nochmal versuchen.'; return; }
+  const m = Math.round(median(t.hits)), spread = Math.round(Math.max(...t.hits) - Math.min(...t.hits));
+  const verdict = Math.abs(m) <= 15 && spread <= 30 ? 'Das reicht, um den Stemmschritt (meist über 60 ms) sicher zu erkennen.'
+                : Math.abs(m) > 15 && spread <= 30 ? 'Die Uhren liegen gleichmäßig versetzt. Mit „Versatz übernehmen“ gleicht die App das aus.'
+                : 'Die Werte schwanken stark. Nochmal testen, Handy näher an die Sensoren.';
+  $('syncOut').textContent = `Rechts liegt im Mittel ${m > 0 ? '+' : ''}${m} ms neben links, Schwankung ${spread} ms (${t.hits.map(x => (x > 0 ? '+' : '') + x).join(', ')} ms). ${verdict}` +
+    (settings.syncBias ? ` Bisher eingestellter Ausgleich: ${settings.syncBias} ms.` : '');
+  syncTest = null; finishSyncTest.m = m;
+  $('btnSyncApply').hidden = Math.abs(m) <= 5;
+}
+function applySyncBias() {
+  settings.syncBias = Math.round((settings.syncBias || 0) - (finishSyncTest.m || 0));
+  saveProfiles(); $('btnSyncApply').hidden = true;
+  toast(`Ausgleich gespeichert: rechts ${settings.syncBias > 0 ? '+' : ''}${settings.syncBias} ms`);
+}
+
 function renderSensors() {
-  renderLearn();
+  renderLearn(); renderConnect(); renderSensorBar();
+  const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
+  $('sensSum').textContent = nOn === 2 ? 'beide verbunden' : nOn === 1 ? '1 von 2 verbunden' : 'nicht verbunden';
   const list = $('sensorList');
   if (!sensors.size) { list.innerHTML = '<div class="empty">Noch kein Sensor verbunden.</div>'; return; }
   list.innerHTML = '';
   for (const s of sensors.values()) {
     const row = document.createElement('div'); row.className = 'sensor';
-    const cls = s.status === 'verbunden' ? 'on' : (s.status === 'getrennt' ? 'off' : 'wait');
-    const info = [s.status, s.proto === 1 ? 'Firmware v1' : s.proto === 2 ? 'Firmware v2' : '',
-                  s.stats ? `zählt ${s.stats.count} Sprünge` : ''].filter(Boolean).join(' · ');
+    const L = linkState(s), cls = L.cls;
+    const bb = s.batt;
+    const info = [L.text, s.rssi != null && L.cls === 'on' ? s.rssi + ' dBm' : '',
+                  bb ? 'Akku ' + (bb.chg ? 'lädt' : bb.pct + ' %') + (bb.mv ? ` (${nf(bb.mv / 1000, 2)} V)` : '') : '', s.replaying ? 'lädt Verpasstes nach …' : '',
+                  s.recovered ? `${s.recovered} nachgeholt` : '', s.proto ? 'Firmware v' + s.proto : ''].filter(Boolean).join(' · ');
     row.innerHTML = `<span class="dot ${cls}"></span>
-      <div class="grow"><div class="name">${esc(s.name)}${s.demo ? ' (Demo)' : ''}</div><div class="info">${esc(info)}</div></div>
+      <div class="grow"><div class="name">${L.cls === 'on' && L.q ? barsHtml(L.q) : ''}${esc(s.name)}${s.demo ? ' (Demo)' : ''}</div><div class="info">${esc(info)}</div></div>
       ${s.ctrl ? '<button class="ghost small" data-a="reset">Zähler 0</button>' : ''}
       <button class="ghost small" data-a="off">Trennen</button>`;
     row.querySelector('[data-a=off]').onclick = () => disconnectSensor(s);
@@ -786,43 +1766,157 @@ function renderSensors() {
   }
 }
 
-function tile(label, val, hint) {
-  return `<div class="tile"><div class="lbl">${label}</div><div class="val">${val}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+function tile(label, val, hint, key) {
+  return `<div class="tile">${key ? `<button class="ib" data-k="${key}" aria-label="Info zu ${label}">i</button>` : ''}<div class="lbl">${label}</div><div class="val">${val}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
 }
+let moreOpen = false;
 
 function renderStats(ses) {
   const r = ses ? analyze(ses) : { n: 0, feet: { L: 0, R: 0, B: 0 } };
   const no = !ses || !ses.v2;
   const step = no ? 'braucht Firmware v2' : '';
   $('stats').innerHTML =
+    `<div class="tiles">` +
+      tile('Sprünge', r.n, '', 'n') +
+      tile('Sprünge pro Minute', nf(r.jpm), r.jpmActive ? `${nf(r.jpmActive)} in aktiver Zeit` : 'über die ganze Zeit', 'jpm') +
+      tile('Bester', r.n ? nf(r.best) + ' cm' : '–', '', 'best') +
+      tile('Schnitt', r.n ? nf(r.avg) + ' cm' : '–', r.sd ? `± ${nf(r.sd)} cm Streuung` : '', 'avg') +
+      tile('Explosivität (RSI)', r.rsi ? nf(r.rsi, 2) : '–', step || (r.rsiBest ? `beste ${nf(r.rsiBest, 2)}` : ''), 'rsi') +
+      tile('Strecke', no ? '–' : nf(r.dist / 1000, 2) + ' km', no ? step : 'grob geschätzt', 'dist') +
+    `</div>` +
+    `<details class="more"${moreOpen ? ' open' : ''}><summary>Weitere Werte</summary>` +
     `<h2>Sprünge</h2><div class="tiles">` +
-      tile('Sprünge', r.n) +
-      tile('Sprünge pro Minute', nf(r.jpm), r.jpmActive ? `${nf(r.jpmActive)} in aktiver Zeit` : 'über die ganze Zeit') +
-      tile('Bester', r.n ? nf(r.best) + ' cm' : '–') +
-      tile('Schnitt', r.n ? nf(r.avg) + ' cm' : '–', r.sd ? `± ${nf(r.sd)} cm Streuung` : '') +
-      tile('Ermüdung', r.fatigue != null ? nf(r.fatigue, 0) + ' %' : '–', 'letzte 10 gegen erste 10') +
-      tile('Links / Rechts / Beide', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, 'Landung auf') +
+      tile('Ermüdung', r.fatigue != null ? nf(r.fatigue, 0) + ' %' : '–', 'letzte 10 gegen erste 10', 'fatigue') +
+      tile('Links / Rechts / Beide', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, 'Landung auf', 'feet') +
     `</div>` +
     `<h2>Absprung</h2><div class="tiles">` +
-      tile('Absprung­geschwindigkeit', r.v0 ? nf(r.v0, 2) + ' m/s' : '–', r.v0Best ? `beste ${nf(r.v0Best, 2)} m/s` : '') +
-      tile('Kontaktzeit vor dem Absprung', r.contact ? nf(r.contact, 0) + ' ms' : '–', step || 'letzter Bodenkontakt') +
-      tile('Reaktivkraft (RSI)', r.rsi ? nf(r.rsi, 2) : '–', step || 'Höhe in m ÷ Kontaktzeit in s') +
-      tile('Absprungkraft', r.force ? nf(r.force, 0) + ' N' : '–', r.force ? `${nf(r.force / (settings.mass * G), 1)}-faches Körpergewicht, grob` : step) +
-      tile('Leistung', r.n ? nf(r.powerAvg, 0) + ' W' : '–', r.n ? `beste ${nf(r.powerBest, 0)} W, Richtwert` : '') +
+      tile('Absprung­geschwindigkeit', r.v0 ? nf(r.v0, 2) + ' m/s' : '–', r.v0Best ? `beste ${nf(r.v0Best, 2)} m/s` : '', 'v0') +
+      tile('Kontaktzeit vor dem Absprung', r.contact ? nf(r.contact, 0) + ' ms' : '–', step || 'letzter Fuß am Boden', 'contact') +
+      tile('Absprungkraft', r.force ? nf(r.force, 0) + ' N' : '–', r.force ? `${nf(r.force / (settings.mass * G), 1)}-faches Körpergewicht, grob` : step, 'force') +
+      tile('Leistung', r.n ? nf(r.powerAvg, 0) + ' W' : '–', r.n ? `beste ${nf(r.powerBest, 0)} W, Richtwert` : '', 'power') +
     `</div>` +
     `<h2>Laufen</h2><div class="tiles">` +
-      tile('Schritte', no ? '–' : r.steps, no ? step : (r.oneSided ? 'nur ein Schuh, hochgerechnet' : '')) +
-      tile('Strecke', no ? '–' : nf(r.dist / 1000, 2) + ' km', no ? step : `grob, ${nf(settings.stepLen, 2)} m pro Schritt`) +
-      tile('Schnellste Schrittfolge', r.cadMax ? nf(r.cadMax) + ' /s' : '–', no ? step : 'Schritte pro Sekunde, über 3 s') +
-      tile('Aktive Zeit', r.activeMin ? fmtDur(r.activeMin * 60000) : '–', 'ohne Pausen über 5 s') +
+      tile('Schritte', no ? '–' : r.steps, no ? step : (r.oneSided ? 'nur ein Schuh, hochgerechnet' : ''), 'steps') +
+      tile('Schnellste Schrittfolge', r.cadMax ? nf(r.cadMax) + ' /s' : '–', no ? step : 'Schritte pro Sekunde, über 3 s', 'cad') +
+      tile('Aktive Zeit', r.activeMin ? fmtDur(r.activeMin * 60000) : '–', 'ohne Pausen über 5 s', 'active') +
     `</div>` +
     `<h2>Landung</h2><div class="tiles">` +
-      tile('Härteste Landung', r.n ? nf(r.peakMax) + ' g' : '–', r.clipped ? `${r.clipped}× Sensor am Anschlag` : 'gemessen am Schuh') +
-      tile('Schnitt Landung', r.n ? nf(r.peakAvg) + ' g' : '–') +
-      tile('Landebelastung', r.n ? nf(r.load, 0) : '–', 'Summe aller Landespitzen in g') +
-      tile('Seitenunterschied', r.asym != null ? nf(Math.abs(r.asym), 0) + ' % ' + (r.asym > 0 ? 'links' : 'rechts') : '–', 'härter landender Fuß') +
-    `</div>`;
+      tile('Härteste Landung', r.n ? nf(r.peakMax) + ' g' : '–', r.clipped ? `${r.clipped}× Sensor am Anschlag` : 'gemessen am Schuh', 'peakMax') +
+      tile('Schnitt Landung', r.n ? nf(r.peakAvg) + ' g' : '–', '', 'peakAvg') +
+      tile('Landebelastung', r.n ? nf(r.load, 0) : '–', 'Summe aller Landespitzen in g', 'load') +
+      tile('Seitenunterschied', r.asym != null ? nf(Math.abs(r.asym), 0) + ' % ' + (r.asym > 0 ? 'links' : 'rechts') : '–', 'härter landender Fuß', 'asym') +
+    `</div></details>`;
+  const d = $('stats').querySelector('details.more');
+  d.addEventListener('toggle', () => { moreOpen = d.open; });
 }
+
+// ======================================================================
+// Info zu jedem Wert: Erklärung, eigener Schnitt, Vergleichswerte
+// ======================================================================
+// get: Wert aus analyze() für den eigenen Schnitt; fmt: Anzeige
+const INFO = {
+  n: { t: 'Sprünge', get: r => r.n, fmt: v => nf(v, 0) + ' pro Training',
+    what: 'Alle erkannten Sprünge in diesem Training. Ein beidbeiniger Sprung zählt einmal.',
+    ref: ['Profis: 54–90 Sprünge pro Spiel und 45–128 Sprünge pro Trainingsstunde.',
+          'Zuspieler springen auf internationalem Niveau 18–22-mal pro Satz, Mittelblocker 18–23-mal.'],
+    src: 'Bahr & Bahr 2014; Sheppard u. a. 2009; Esper 2013 (zitiert in Lima u. a. 2019, Retos 36, und Lima u. a. 2019, J. Hum. Kinet.)' },
+  jpm: { t: 'Sprünge pro Minute', get: r => r.jpm, fmt: v => nf(v),
+    what: 'Sprünge geteilt durch die Trainingsdauer. Der kleine Wert darunter rechnet Pausen über 5 Sekunden heraus.',
+    ref: ['Profis der ersten portugiesischen Liga im Training: im Schnitt etwa 1,0 bis 1,3 Sprünge pro Minute, je nach Abstand zum Spieltag.'],
+    src: 'Lima u. a. 2023, Scientific Reports' },
+  best: { t: 'Bester Sprung', get: r => r.best, fmt: v => nf(v) + ' cm',
+    what: 'Der höchste Sprung im Training, aus der Flugzeit berechnet und für die Landehaltung korrigiert.',
+    ref: ['Angriffssprung, Profis der ersten slowenischen Liga: 64,4 cm im Schnitt, zweite Liga: 60,7 cm.',
+          'Blocksprung, gleiche Studie: 49,1 cm (erste Liga), 46,9 cm (zweite Liga).',
+          'Frauen, erste portugiesische Liga (beste Gruppe): Angriffssprung 43 cm, Blocksprung 36 cm.',
+          'Profis im Maximaltest mit Anlauf, gemessen mit VERT an der Hüfte: Männer 92,5 cm, Frauen 70,4 cm.'],
+    note: 'Die Studien messen mit verschiedenen Methoden. VERT lag in einer Prüfung im Schnitt 5,5 cm daneben. Die Zahlen sind deshalb nur grob mit deinen vergleichbar.',
+    src: 'Sattler u. a. (zitiert in Pawlik & Mroczek 2023, Scientific Reports); Studie zu Spielerinnen in Portugal (PMC7052714); Biology of Sport 43/2026; Skazalski u. a. 2018' },
+  avg: { t: 'Schnitt der Sprunghöhe', get: r => r.avg, fmt: v => nf(v) + ' cm',
+    what: 'Durchschnitt aller Sprünge in diesem Training, egal ob Angriff, Block oder Aufschlag.',
+    ref: ['Profis im Spiel, alle Sprünge zusammen (VERT an der Hüfte): Männer 57,2 cm, Frauen 41,7 cm.'],
+    note: 'Im Training springt man oft nicht voll. Der Schnitt liegt deshalb meist deutlich unter dem besten Sprung.',
+    src: 'Biology of Sport 43/2026 (Saison 2024/25, 24 Profis)' },
+  rsi: { t: 'Explosivität (RSI)', get: r => r.rsi, fmt: v => nf(v, 2),
+    what: 'Sprunghöhe in Metern geteilt durch die Kontaktzeit des letzten Fußes in Sekunden. Hoch ist er, wenn du kurz am Boden bist und trotzdem hoch springst.',
+    ref: ['Für Anlaufsprünge im Volleyball habe ich keine veröffentlichten Vergleichswerte gefunden. Die bekannten RSI-Normen stammen aus Niedersprüngen von einer Kiste und sind nicht vergleichbar.'],
+    note: 'Am aussagekräftigsten ist der Vergleich mit deinem eigenen Schnitt über die Wochen.' },
+  dist: { t: 'Strecke', get: r => r.dist / 1000, fmt: v => nf(v, 2) + ' km',
+    what: 'Schritte mal Schrittlänge. Weil kleine und große Schritte gleich zählen, ist das eine grobe Schätzung. Messe die Schrittlänge in den Einstellungen, dann wird sie genauer.',
+    ref: ['Spieler legen im Spiel im Schnitt 1221 m zurück (3 Sätze) und 1757 m (4 Sätze). Am meisten laufen die Zuspieler, am wenigsten die Mittelblocker.'],
+    src: 'Januszkiewicz u. a., Messung von Spielern in Spielen' },
+  fatigue: { t: 'Ermüdung', get: r => r.fatigue, fmt: v => nf(v, 0) + ' %',
+    what: 'Wie viel höher oder niedriger deine letzten 10 Sprünge im Vergleich zu deinen ersten 10 waren. Negativ heißt: am Ende niedriger.',
+    ref: ['Bei Profi-Männern nehmen Angriffs-, Block- und Aufschlagsprünge von Satz zu Satz ab, bei Frauen fand dieselbe Studie das Gegenteil.'],
+    src: 'Pawlik & Mroczek 2023, Scientific Reports' },
+  feet: { t: 'Links / Rechts / Beide', get: null,
+    what: 'Auf welchem Fuß du gelandet bist. „Beide“ heißt, beide Schuhe haben innerhalb von 0,25 Sekunden aufgesetzt.',
+    ref: ['Vergleichswerte dazu habe ich nicht gefunden.'] },
+  v0: { t: 'Absprunggeschwindigkeit', get: r => r.v0, fmt: v => nf(v, 2) + ' m/s',
+    what: 'Wie schnell du beim Abheben nach oben unterwegs bist, berechnet aus der Sprunghöhe.',
+    ref: ['Umgerechnet aus den Angriffssprüngen der ersten slowenischen Liga (64,4 cm): etwa 3,55 m/s. Bei 49,1 cm Blocksprung: etwa 3,10 m/s.'],
+    note: 'Das ist meine Umrechnung mit derselben Formel, die die App nutzt, keine eigene Messung der Studie.' },
+  contact: { t: 'Kontaktzeit vor dem Absprung', get: r => r.contact, fmt: v => nf(v, 0) + ' ms',
+    what: 'Wie lange der letzte Fuß beim Absprung am Boden steht, vom Aufsetzen bis zum Abheben.',
+    ref: ['Eine Fallstudie mit zwei Spielerinnen: Beim Step-Close-Anlauf standen die Füße zusammen 0,37 s am Boden, beim Hop-Anlauf 0,28 s.'],
+    note: 'Die Studie misst beide Füße zusammen, die App nur den letzten Fuß. Deine Werte sind deshalb kürzer.',
+    src: 'ISBS-Konferenzband, Fallstudie zum Angriffssprung' },
+  force: { t: 'Absprungkraft', get: r => r.force, fmt: v => nf(v, 0) + ' N',
+    what: 'Mittlere Kraft beim letzten Bodenkontakt, aus Absprunggeschwindigkeit, Kontaktzeit und Körpergewicht. Die Rechnung nimmt an, dass du beim Aufsetzen stillstehst. Weil du dich im Anlauf aber schon bewegst, kommt eher zu wenig heraus.',
+    ref: ['Für diese Rechnung gibt es keine passenden Vergleichswerte. Kraftmessplatten in Studien messen anders.'] },
+  power: { t: 'Leistung', get: r => r.powerAvg, fmt: v => nf(v, 0) + ' W',
+    what: 'Geschätzt mit der Sayers-Formel aus Sprunghöhe und Körpergewicht. Die Formel ist für Sprünge aus dem Stand gemacht, für Anlaufsprünge ist sie nur ein Richtwert.',
+    ref: ['Vergleichswerte für Anlaufsprünge mit dieser Formel habe ich nicht gefunden.'],
+    src: 'Sayers u. a. 1999' },
+  steps: { t: 'Schritte', get: r => r.steps, fmt: v => nf(v, 0),
+    what: 'Alle Bodenkontakte beider Schuhe. Mit nur einem Schuh rechnet die App hoch.',
+    ref: ['Vergleichswerte für Schritte im Volleyball habe ich nicht gefunden. Für die Strecke gibt es welche, siehe dort.'] },
+  cad: { t: 'Schnellste Schrittfolge', get: r => r.cadMax, fmt: v => nf(v) + ' /s',
+    what: 'Die meisten Schritte pro Sekunde in einem 3-Sekunden-Fenster. Zeigt, wie schnell deine Beine bei kurzen Antritten sind.',
+    ref: ['Vergleichswerte habe ich nicht gefunden.'] },
+  active: { t: 'Aktive Zeit', get: r => r.activeMin, fmt: v => fmtDur(v * 60000),
+    what: 'Die Zeit, in der du in Bewegung warst. Pausen über 5 Sekunden ohne Schritt oder Sprung zählen nicht mit.',
+    ref: ['Im Spiel dauern 80 % der Ballwechsel höchstens 10 Sekunden.'],
+    src: 'Hank u. a. 2024, PeerJ' },
+  peakMax: { t: 'Härteste Landung', get: r => r.peakMax, fmt: v => nf(v) + ' g',
+    what: 'Die größte Beschleunigung bei einer Landung, gemessen am Schuh. 1 g ist die Erdanziehung.',
+    ref: ['Profis im Spiel, gemessen mit VERT an der Hüfte: Männer im Schnitt 10,4 g, Frauen 8,4 g pro Landung.'],
+    note: 'Am Schuh sind die Werte deutlich höher als an der Hüfte, weil Beine und Gelenke den Stoß auf dem Weg nach oben abfedern. Direkt vergleichen lassen sich die Zahlen nicht.',
+    src: 'Biology of Sport 43/2026' },
+  peakAvg: { t: 'Schnitt Landung', get: r => r.peakAvg, fmt: v => nf(v) + ' g',
+    what: 'Durchschnitt der Landespitzen am Schuh in diesem Training.',
+    ref: ['Profis im Spiel, VERT an der Hüfte: Männer 10,4 g, Frauen 8,4 g. Am Schuh liegen die Werte höher.'],
+    src: 'Biology of Sport 43/2026' },
+  load: { t: 'Landebelastung', get: r => r.load, fmt: v => nf(v, 0),
+    what: 'Alle Landespitzen zusammengezählt. Viele Sprünge oder harte Landungen erhöhen den Wert. Nützlich, um Trainings miteinander zu vergleichen.',
+    ref: ['Ein eigener Wert der App, dafür gibt es keine Vergleichswerte.'] },
+  asym: { t: 'Seitenunterschied', get: r => r.asym != null ? Math.abs(r.asym) : null, fmt: v => nf(v, 0) + ' %',
+    what: 'Wie viel härter ein Fuß bei beidbeinigen Landungen aufkommt als der andere. Braucht mindestens 5 beidbeinige Landungen.',
+    ref: ['Vergleichswerte für diese Messung am Schuh habe ich nicht gefunden.'] }
+};
+
+function myAverage(key) {
+  const info = INFO[key];
+  if (!info.get) return null;
+  const all = [...saved]; if (session && !saved.includes(session)) all.push(session);
+  const vals = all.filter(x => x.jumps.length).map(x => info.get(analyze(x))).filter(v => v != null && isFinite(v));
+  return vals.length ? { v: mean(vals), n: vals.length } : null;
+}
+
+function openInfo(key) {
+  const info = INFO[key]; if (!info) return;
+  const m = myAverage(key);
+  $('infoBody').innerHTML =
+    `<h3>${esc(info.t)}</h3><p>${esc(info.what)}</p>` +
+    (info.get ? `<div class="mine"><div class="info">Dein Schnitt</div>${m
+      ? `<b>${esc(info.fmt(m.v))}</b><div class="info">über ${m.n} ${m.n === 1 ? 'Training' : 'Trainings'}</div>`
+      : '<div class="info">Noch keine Trainings.</div>'}</div>` : '') +
+    `<h2 style="margin-top:4px">Vergleich</h2><ul>${info.ref.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` +
+    (info.note ? `<p class="info">${esc(info.note)}</p>` : '') +
+    (info.src ? `<div class="src">Quelle: ${esc(info.src)}</div>` : '');
+  $('infoBg').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeInfo() { $('infoBg').hidden = true; document.body.style.overflow = ''; }
 
 function renderLast(ses, flash) {
   const J = jumpsOf(ses);
@@ -832,7 +1926,9 @@ function renderLast(ses, flash) {
   if (last) {
     const a = last.app, parts = [FEET_TXT[last.feet], `${last.flight} ms Flug`, `${nf(last.peak)} g`];
     if (a) parts.push(a.n ? `${a.n} Anlaufschritte` + (a.gaps.length ? ` (${a.gaps.join(' / ')} ms)` : '') : 'ohne Anlauf');
-    if (last.contact) parts.push(`Kontakt ${last.contact} ms`);
+    if (last.contact) parts.push(`Kontakt ${last.contact} ms` + (rsiOf(last) ? ` · RSI ${nf(rsiOf(last), 2)}` : ''));
+    const pg = plantGapOf(last);
+    if (pg != null) parts.push(Math.abs(pg) >= STAGGER_MS ? `Stemmschritt ${Math.abs(pg)} ms (${pg > 0 ? 'rechts' : 'links'} zuletzt)` : `beide Füße gleichzeitig (${Math.abs(pg)} ms)`);
     if (J.length > 1 && last.h >= Math.max(...J.map(j => j.h))) parts.push('neuer Bestwert');
     $('lastSub').textContent = parts.join(' · ');
   } else $('lastSub').textContent = 'Letzter Sprung';
@@ -863,13 +1959,13 @@ function renderTypeTable(ses) {
   for (const j of J) (groups[typeOf(j)] ||= []).push(j);
   const keys = [...TYPES, '?'].filter(k => groups[k]);
   if (!keys.length) { $('typeTable').innerHTML = '<tr><td class="l empty">Noch keine Sprünge.</td></tr>'; return; }
-  let h = '<tr><th class="l">Art</th><th>Anzahl</th><th>Schnitt</th><th>Bester</th><th>Anlauf</th><th>Kontakt</th></tr>';
+  let h = '<tr><th class="l">Art</th><th>Anzahl</th><th>Schnitt</th><th>Bester</th><th>Anlauf</th><th>Kontakt</th><th>RSI</th></tr>';
   for (const k of keys) {
     const g = groups[k], hs = g.map(j => j.h);
     const ns = g.filter(j => j.app).map(j => j.app.n), cs = g.filter(j => j.contact >= 50).map(j => j.contact);
     h += `<tr><td class="l"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${TYPE_COL[k]};margin-right:6px"></i>${k === '?' ? 'unbekannt' : k}</td>
       <td>${g.length}</td><td>${nf(mean(hs))} cm</td><td>${nf(Math.max(...hs))} cm</td>
-      <td>${ns.length ? nf(mean(ns), 1) + ' Schr.' : '–'}</td><td>${cs.length ? nf(mean(cs), 0) + ' ms' : '–'}</td></tr>`;
+      <td>${ns.length ? nf(mean(ns), 1) + ' Schr.' : '–'}</td><td>${cs.length ? nf(mean(cs), 0) + ' ms' : '–'}</td><td>${nf(mean(g.map(rsiOf).filter(x => x != null)), 2)}</td></tr>`;
   }
   $('typeTable').innerHTML = h;
 }
@@ -881,12 +1977,12 @@ function renderJumpRows(ses) {
     const j = J[i], tr = document.createElement('tr');
     const feet = j.feet === 'B' && j.hL != null ? `beide (${nf(j.hL)}/${nf(j.hR)})` : FEET_TXT[j.feet];
     const opts = ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${t || (j.pred ? j.pred + '?' : '–')}</option>`).join('')
-      + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>kein Sprung</option>`;
+      + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>${j.autoFake ? 'kein Sprung (Bein angehoben)' : 'kein Sprung'}</option>`;
     const sel = `<select>${opts}</select>`;
     if (j.fake) tr.style.opacity = '.45';
     tr.innerHTML = `<td class="l">${fmtTime(j.at)}</td><td class="l">${sel}</td><td class="l">${feet}</td>
       <td>${nf(j.h)} cm</td><td>${j.app ? j.app.n : '–'}</td><td>${j.app && j.app.gaps.length ? j.app.gaps.join(' / ') : '–'}</td>
-      <td>${j.contact ? j.contact + ' ms' : '–'}</td><td>${nf(j.peak)} g${j.clipped ? '+' : ''}</td>`;
+      <td>${j.contact ? j.contact + ' ms' : '–'}</td><td>${nf(rsiOf(j), 2)}</td><td>${nf(j.peak)} g${j.clipped ? '+' : ''}</td>`;
     tr.querySelector('select').onchange = e => setLabel(ses, i, e.target.value);
     rows.appendChild(tr);
   }
@@ -903,7 +1999,8 @@ function barChart(c, values, colors, step) {
   const { g, w, h } = setupCanvas(c);
   const padL = 30, padT = 10, padB = 8, plotW = w - padL - 6, plotH = h - padT - padB;
   const maxV = Math.max(step * 2, ...values) * 1.1;
-  g.strokeStyle = '#2a323c'; g.fillStyle = '#8b98a6'; g.font = '11px system-ui'; g.lineWidth = 1;
+  const cs = getComputedStyle(document.documentElement);
+  g.strokeStyle = cs.getPropertyValue('--line').trim(); g.fillStyle = cs.getPropertyValue('--dim').trim(); g.font = '11px system-ui'; g.lineWidth = 1;
   for (let v = 0; v <= maxV; v += step) {
     const y = padT + plotH - v / maxV * plotH;
     g.beginPath(); g.moveTo(padL, y); g.lineTo(w - 6, y); g.stroke();
@@ -927,7 +2024,8 @@ function renderCharts(ses) {
     for (let i = 0; i < nb; i++) bins.push(0);
     for (const j of J) { const b = Math.min(nb - 1, Math.floor((j.at - ses.start) / 300000)); if (b >= 0) bins[b]++; }
   }
-  barChart($('chartF'), bins.slice(-60), bins.slice(-60).map(() => '#ffb020'), 5);
+  const a2 = getComputedStyle(document.documentElement).getPropertyValue('--acc2').trim();
+  barChart($('chartF'), bins.slice(-60), bins.slice(-60).map(() => a2), 5);
   $('legend').innerHTML = [...TYPES, '?'].map(t => `<span><i style="background:${TYPE_COL[t]}"></i>${t === '?' ? 'unbekannt' : t}</span>`).join('');
 }
 
@@ -937,36 +2035,157 @@ function renderInsight(ses) {
     : '<p class="empty">Noch keine Sprünge.</p>';
 }
 
+const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function histLine(ses) {
+  const r = analyze(ses), d = new Date(ses.start);
+  return { title: d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+           sub: `${fmtDur(ses.end - ses.start)} · ${r.n} Sprünge · bester ${nf(r.best)} cm · Schnitt ${nf(r.avg)} cm` };
+}
+function openSaved(ses) { viewed = ses; switchTab('train'); renderAll(); window.scrollTo(0, 0); }
+
+async function deleteSaved(ses) {
+  await dbDelSession(ses.id); saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
+  if (viewed === ses) viewed = null;
+  trainCache = null; renderAll();
+  toast('Training gelöscht');
+}
+
+// Zeile im Verlauf: Antippen öffnet, nach links wischen zeigt „Löschen“
+function swipeRow(front, onOpen) {
+  let x0 = null, y0 = 0, dx = 0, open = false, moved = false;
+  front.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; front.classList.add('drag'); });
+  front.addEventListener('pointermove', e => {
+    if (x0 == null) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!moved && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { x0 = null; front.classList.remove('drag'); return; }
+    if (Math.abs(mx) > 6) moved = true;
+    dx = Math.max(-88, Math.min(0, (open ? -88 : 0) + mx));
+    front.style.transform = `translateX(${dx}px)`;
+  });
+  const end = () => {
+    if (x0 == null) return;
+    x0 = null; front.classList.remove('drag');
+    if (!moved) { if (open) { open = false; front.style.transform = ''; } else onOpen(); return; }
+    open = dx < -44; front.style.transform = open ? 'translateX(-88px)' : '';
+  };
+  front.addEventListener('pointerup', end); front.addEventListener('pointercancel', end);
+  front.addEventListener('keydown', e => { if (e.key === 'Enter') onOpen(); });
+}
+
 function renderHistory() {
   const list = $('histList');
-  if (!saved.length) { list.innerHTML = '<div class="empty">Noch keine.</div>'; return; }
+  $('histFoot').hidden = !saved.length;
+  if (!saved.length) { list.innerHTML = '<div class="empty">Noch keine Trainings. Nach dem ersten Training steht es hier.</div>'; return; }
   list.innerHTML = '';
   saved.forEach(ses => {
-    const r = analyze(ses), d = new Date(ses.start);
-    const div = document.createElement('div'); div.className = 'hist';
-    div.innerHTML = `<div class="name">${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
-      <div class="info">${fmtDur(ses.end - ses.start)} · ${r.n} Sprünge · bester ${nf(r.best)} cm · Schnitt ${nf(r.avg)} cm${ses.v2 ? ` · ${nf(r.dist / 1000, 2)} km` : ''}</div>
-      <div class="row" style="margin-top:6px"><button class="ghost small" data-a="v">Ansehen</button><button class="ghost small" data-a="c">CSV</button><button class="ghost small" data-a="d">Löschen</button></div>`;
-    div.querySelector('[data-a=v]').onclick = () => { viewed = ses; renderAll(); window.scrollTo({ top: $('viewBanner').offsetTop - 20, behavior: 'smooth' }); };
-    div.querySelector('[data-a=c]').onclick = () => exportCsv(ses);
-    div.querySelector('[data-a=d]').onclick = async () => {
-      if (!confirm('Dieses Training löschen?')) return;
-      await dbDelSession(ses.id); saved = saved.filter(s => s !== ses);
-      if (viewed === ses) viewed = null;
-      trainCache = null; renderAll();
-    };
-    list.appendChild(div);
+    const h = histLine(ses);
+    const row = document.createElement('div'); row.className = 'swrow';
+    row.innerHTML = `<div class="swdel"><button aria-label="Training löschen">Löschen</button></div>
+      <div class="cell swfront hist" tabindex="0" role="button"><div class="grow"><div class="name">${esc(h.title)}</div><div class="info">${esc(h.sub)}</div></div>${CHEV}</div>`;
+    swipeRow(row.querySelector('.swfront'), () => openSaved(ses));
+    row.querySelector('.swdel button').onclick = () => deleteSaved(ses);
+    list.appendChild(row);
   });
 }
 
+function renderLastSess() {
+  const el = $('lastSess');
+  if (!saved.length) { el.innerHTML = ''; return; }
+  const ses = saved[0], h = histLine(ses);
+  el.innerHTML = `<h2>Letztes Training</h2><div class="group"><button class="cell"><span class="grow"><span>${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span>${CHEV}</button></div>`;
+  el.querySelector('button').onclick = () => openSaved(ses);
+}
+
+// ---------- Tabs ----------
+let tab = 'train';
+function switchTab(t) {
+  tab = t;
+  for (const [k, id] of [['train', 'tabTrain'], ['hist', 'tabHist'], ['set', 'tabSet']]) $(id).hidden = k !== t;
+  document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  if (t === 'set') { fillSettings(); }
+  if (t === 'train') requestAnimationFrame(() => renderCharts(view()));
+  window.scrollTo(0, 0);
+}
+
+// ---------- Training beenden ----------
+function askEnd() {
+  const n = session ? jumpsOf(session).length : 0;
+  $('endTitle').textContent = n ? `Training mit ${n} ${n === 1 ? 'Sprung' : 'Sprüngen'} beenden und speichern?` : 'Training beenden? Ohne Sprünge wird nichts gespeichert.';
+  $('endBg').hidden = false;
+}
+async function confirmEnd() {
+  $('endBg').hidden = true;
+  const s = await stopSession();
+  if (s) showSummary(s);
+}
+function showSummary(ses) {
+  const r = analyze(ses);
+  $('sumDate').textContent = new Date(ses.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  $('sumTiles').innerHTML = [['Sprünge', r.n], ['Schnitt', nf(r.avg) + ' cm'], ['Bestwert', nf(r.best) + ' cm'], ['Dauer', fmtDur(ses.end - ses.start)]]
+    .map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  $('sum').hidden = false; document.body.style.overflow = 'hidden';
+  sumSes = ses;
+  requestAnimationFrame(() => { const J = jumpsOf(ses).slice(-80); barChart($('sumChart'), J.map(j => j.h), J.map(j => TYPE_COL[typeOf(j)]), 20); });
+}
+let sumSes = null;
+function closeSummary() { $('sum').hidden = true; document.body.style.overflow = ''; }
+
+// ---------- Einstieg ----------
+function openOnb() { $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1);
+  const old = loadLS('vb_settings', {}); if (old.mass && !$('oMass').value) $('oMass').value = old.mass; }
+function onbStep(n) {
+  for (let i = 1; i <= 3; i++) $('onb' + i).hidden = i !== n;
+  if (n === 2) { onbCheck(false); setTimeout(() => $('oName').focus(), 80); }
+  if (n === 3) {
+    const w = [];
+    if (!window.isSecureContext) w.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
+    else if (!navigator.bluetooth) w.push('Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Mit den Demo-Sensoren kannst du sie trotzdem ausprobieren.');
+    $('oBtWarn').textContent = w.join(' '); $('oBtWarn').hidden = !w.length; $('oBt').disabled = !!w.length;
+  }
+}
+function onbVals() {
+  return { name: $('oName').value.trim(), mass: parseFloat(String($('oMass').value).replace(',', '.')), height: parseFloat(String($('oHeight').value).replace(',', '.')) };
+}
+// Fehler erst zeigen, wenn ein Feld verlassen wurde oder etwas drinsteht
+function onbCheck(show = true) {
+  const v = onbVals();
+  const errs = {
+    oName: !v.name ? 'Gib einen Namen ein.' : profiles.some(p => p.name.toLowerCase() === v.name.toLowerCase()) ? 'Diesen Namen gibt es schon.' : '',
+    oMass: !(v.mass >= 30 && v.mass <= 200) ? 'Bitte zwischen 30 und 200 kg.' : '',
+    oHeight: !(v.height >= 120 && v.height <= 230) ? 'Bitte zwischen 120 und 230 cm.' : ''
+  };
+  for (const k in errs) {
+    const touched = $(k).dataset.touched === '1' && $(k).value !== '';
+    $(k + 'Err').textContent = errs[k]; $(k + 'Err').hidden = !(show && touched && errs[k]);
+  }
+  const ok = !errs.oName && !errs.oMass && !errs.oHeight;
+  $('oGo2').disabled = !ok;
+  return ok;
+}
+async function onbCreate() {
+  if (!onbCheck()) return;
+  const v = onbVals();
+  if (!profile || profile.name !== v.name) await createProfileFrom(v.name, v.mass, v.height);
+  onbStep(3);
+}
+function onbFinish(demo) {
+  $('onb').hidden = true; document.body.style.overflow = '';
+  openConnect(true);
+  if (demo) startDemo(); else connectNew();
+}
+
+
 function renderAll(flash = false) {
-  const ses = view();
-  $('viewBanner').hidden = !viewed;
+  const ses = view(), live = !!(viewed || session);
+  $('idle').hidden = live; $('live').hidden = !live;
+  $('viewBanner').hidden = !viewed; $('viewActions').hidden = !viewed;
   $('liveCtrl').hidden = !!viewed;
-  if (viewed) $('viewTitle').textContent = 'Gespeichertes Training vom ' + new Date(viewed.start).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
-  const b = $('btnSession');
-  b.textContent = session ? 'Training beenden' : 'Training starten';
-  b.className = session ? 'stop' : '';
+  $('btnBack').hidden = !viewed;
+  $('btnSession').hidden = !session || !!viewed;
+  $('trainTitle').textContent = viewed ? 'Gespeichertes Training' : session ? 'Training läuft' : 'Training';
+  if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  $('sessCount').textContent = session ? jumpsOf(session).length : 0;
+  renderLastSess();
   renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses);
   renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
 }
@@ -1002,18 +2221,20 @@ function learnMark(idx, label) {
   const j = session.jumps[idx];
   if (label !== FAKE && j.pred) j.hit = j.pred === label;   // Trefferquote der Erkennung
   setLabel(session, idx, label);
-  learnUndo.push(idx);
+  learnUndo.push(j);
   renderLearn();
 }
 
-function learnSkip(idx) { session.jumps[idx].skip = true; learnUndo.push(idx); markDirty(true); renderLearn(); }
+function learnSkip(idx) { session.jumps[idx].skip = true; learnUndo.push(session.jumps[idx]); markDirty(true); renderLearn(); }
 
 function learnUndoLast() {
-  const idx = learnUndo.pop();
-  if (idx == null) return;
-  const j = session.jumps[idx];
+  const j = learnUndo.pop();
+  if (!j) return;
+  const idx = session.jumps.indexOf(j);
+  if (idx < 0) return;
   j.skip = false; delete j.hit;
   setLabel(session, idx, null);
+  j.manual = false; checkSingle(j);
   renderLearn();
 }
 
@@ -1021,7 +2242,7 @@ function renderLearn() {
   if (!learnOpen) return;
   // Sensoren
   const dots = [...sensors.values()].map(s => {
-    const c = s.status === 'verbunden' ? 'var(--ok)' : s.status === 'getrennt' ? 'var(--bad)' : 'var(--acc)';
+    const L = linkState(s), c = L.cls === 'on' ? 'var(--ok)' : L.cls === 'off' ? 'var(--bad)' : '#ffb020';
     return `<span><span class="dot" style="display:inline-block;background:${c};vertical-align:-1px"></span> ${esc(s.side)}</span>`;
   }).join('');
   $('lDots').innerHTML = dots || 'kein Sensor';
@@ -1044,7 +2265,7 @@ function renderLearn() {
       if (a.rest != null) parts.push(a.rest >= 30000 ? 'vorher lange Ruhe' : `${nf(a.rest / 1000)} s Ruhe davor`);
       if (a.lat != null) parts.push(a.lat >= 0.5 ? 'eher seitlich' : 'eher vorwärts');
     }
-    if (j.contact) parts.push(`Kontakt ${j.contact} ms`);
+    if (j.contact) parts.push(`Kontakt ${j.contact} ms` + (rsiOf(j) ? ` · RSI ${nf(rsiOf(j), 2)}` : ''));
     $('lSub').textContent = parts.join(' · ');
   } else {
     $('lHead').textContent = '';
@@ -1085,48 +2306,89 @@ function download(name, text, type) {
 
 function exportCsv(ses) {
   const n = v => v == null ? '' : String(Math.round(v * 100) / 100).replace('.', ',');
-  const lines = ['zeit;art;markiert;fuss;hoehe_cm;flug_ms;landung_g;anschlag;kontakt_ms;anlaufschritte;rhythmus_ms;anlauf_ms;seitlich;hoehe_L;hoehe_R;landung_L;landung_R'];
+  const lines = ['zeit;art;markiert;fuss;hoehe_cm;hoehe_roh_cm;flug_ms;landung_g;anschlag;kontakt_ms;rsi;anlaufschritte;rhythmus_ms;anlauf_ms;seitlich;hoehe_L;hoehe_R;landung_L;landung_R;kontakt_L;kontakt_R;stemm_ms'];
   for (const j of ses.jumps) {
     const a = j.app || {};
-    lines.push([new Date(j.at).toISOString(), typeOf(j), (j.label || j.fake) ? 'ja' : 'nein', FEET_TXT[j.feet], n(j.h), j.flight, n(j.peak),
-                j.clipped ? 'ja' : '', j.contact || '', a.n ?? '', (a.gaps || []).join(' '), a.dur || '', n(a.lat),
-                n(j.hL), n(j.hR), n(j.peakL), n(j.peakR)].join(';'));
+    lines.push([new Date(j.at).toISOString(), typeOf(j), (j.label || j.fake) ? 'ja' : 'nein', FEET_TXT[j.feet], n(j.h), n(j.hRaw), j.flight, n(j.peak),
+                j.clipped ? 'ja' : '', j.contact || '', n(rsiOf(j)), a.n ?? '', (a.gaps || []).join(' '), a.dur || '', n(a.lat),
+                n(j.hL), n(j.hR), n(j.peakL), n(j.peakR), j.contactL || '', j.contactR || '', plantGapOf(j) ?? ''].join(';'));
   }
   const stamp = new Date(ses.start).toISOString().slice(0, 16).replace(/[:T]/g, '-');
   download(`training-${stamp}.csv`, '﻿' + lines.join('\r\n'), 'text/csv');
 }
 
 function exportBackup() {
-  download('vb-tracker-backup.json', JSON.stringify({ exportiert: new Date().toISOString(), trainings: saved }), 'application/json');
+  const slug = (profile ? profile.name : 'profil').toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-');
+  download(`faltumtracker-${slug}.json`, JSON.stringify({ exportiert: new Date().toISOString(), profil: profile ? profile.name : null, trainings: saved }), 'application/json');
 }
 
 // ======================================================================
 // Demo ohne Hardware: erzeugt Schritte und Sprünge wie die Firmware v2
 // ======================================================================
-function startDemo() {
-  for (const side of ['L', 'R']) {
-    const key = 'demo-' + side;
-    if (sensors.has(key)) continue;
-    const s = newSensor(key, 'VB-Schuh-' + side, true);
-    s.status = 'verbunden'; s.proto = 2;
-    sensors.set(key, s);
+// Die Demo-Sensoren verhalten sich wie die Firmware v3: Puffer, Zeitsignal, Nachliefern.
+// demoOffline(true/false) simuliert einen Verbindungsabbruch (z. B. Bildschirm aus).
+const u16b = v => [v & 255, (v >> 8) & 255], u32b = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+
+function makeDemoSensor(side, t0) {
+  const s = newSensor('demo-' + side, 'VB-Schuh-' + side, true);
+  s.status = 'verbunden'; s.needReplay = true;
+  const ring = [];
+  const deliver = bytes => { if (!s.offline && sensors.has(s.key)) s.onEvent({ target: { value: new DataView(new Uint8Array(bytes).buffer) } }); };
+  s.fwNow = () => Date.now() - t0;
+  s.emit = bytes => { ring.push(bytes); if (ring.length > 6000) ring.shift(); deliver(bytes); };
+  s.ctrl = { writeValue: async u8 => {
+    if (u8[0] !== 2) return;
+    const from = new DataView(u8.buffer).getUint32(1, true);
+    const snap = ring.slice(), endT = snap.length ? new DataView(new Uint8Array(snap[snap.length - 1]).buffer).getUint32(1, true) : 0;
+    let n = 0;
+    for (const rec of snap) {
+      if (new DataView(new Uint8Array(rec).buffer).getUint32(1, true) < from) continue;
+      const c = rec.slice(); c[c.length - 1] |= 0x80;
+      setTimeout(() => deliver(c), n * 4); n++;
+    }
+    setTimeout(() => deliver([8, ...u32b(endT), ...u16b(n)]), n * 4 + 5);
+  } };
+  const rssi = () => (-58 - Math.round(Math.random() * 20)) & 255;
+  const t0b = Date.now();
+  const batt = () => {                                         // simulierter Akku
+    const sec = (Date.now() - t0b) / 1000;
+    if (side === 'L') return sec < 15 ? { chg: 1, pct: 74, mv: 4160 } : { chg: 0, pct: Math.max(0, 74 - Math.floor((sec - 15) / 60)), mv: 3980 - Math.floor(sec / 10) };
+    const pct = Math.max(0, 19 - Math.floor(sec / 12));
+    return { chg: 0, pct, mv: 3650 - Math.floor(sec / 2) };
+  };
+  s.hasBatt = true;
+  s.syncTimer = setInterval(() => {
+    if (!sensors.has(s.key)) { clearInterval(s.syncTimer); return; }
+    const b = batt();
+    deliver([7, ...u32b(s.fwNow()), 0, 0, rssi(), b.chg | 2, b.pct, ...u16b(b.mv)]);
+    if (!b.chg && b.pct !== s.demoPct) { s.demoPct = b.pct; onBattLevel(s, b.pct); }
+  }, 1000);
+  setTimeout(() => deliver([7, ...u32b(s.fwNow())]), 50);
+  return s;
+}
+
+function demoOffline(off) {
+  for (const s of sensors.values()) if (s.demo) {
+    s.offline = off;
+    if (off) { s.status = 'getrennt'; s.replaying = false; }
+    else { s.status = 'verbunden'; s.offs = []; s.needReplay = true; s.liveMax = 0; }
   }
+  renderSensors();
+}
+
+function startDemo() {
+  const t0 = Date.now() - 5000;                                   // Sensoruhr läuft "seit dem Einschalten"
+  for (const side of ['L', 'R']) if (!sensors.has('demo-' + side)) sensors.set('demo-' + side, makeDemoSensor(side, t0));
   renderSensors();
   const L = sensors.get('demo-L'), R = sensors.get('demo-R');
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const dv = bytes => new DataView(new Uint8Array(bytes).buffer);
-  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
-  const t0 = Date.now() - 5000;                                   // Sensoruhr läuft "seit dem Einschalten"
   const sendStep = (s, at, sideways) => {
     const g = sideways ? [rnd(150, 300), rnd(120, 260), rnd(150, 300)] : [rnd(80, 200), rnd(500, 900), rnd(80, 200)];
-    const st = at - t0, ago = Math.round(rnd(30, 45));
-    s.onEvent({ target: { value: dv([1, ...u32(st + ago), ...u16(ago), ...u16(Math.round(rnd(2, 5) * 100)), ...u16(400),
-      ...g.map(x => Math.round(x / 10)), 20, 30, 25, 0]) } });
+    s.emit([5, ...u32b(at - t0), ...u16b(Math.round(rnd(2, 5) * 100)), ...u16b(400), ...g.map(x => Math.round(x / 10)), 0]);
   };
   const sendJump = (s, landAt, flight, h, peak, contact) => {
-    const st = landAt - t0, ago = 85;
-    s.onEvent({ target: { value: dv([2, ...u32(st + ago), ...u16(ago), ...u16(flight), ...u16(Math.round(h * 10)),
-      ...u16(Math.round(peak * 100)), ...u16(contact), peak >= 15.8 ? 1 : 0]) } });
+    s.emit([6, ...u32b(landAt - t0), ...u16b(flight), ...u16b(Math.round(h * 10)),
+      ...u16b(Math.round(peak * 100)), ...u16b(contact), peak >= 15.8 ? 1 : 0]);
   };
   const tick = () => {
     if (!sensors.has('demo-L')) return;
@@ -1149,18 +2411,19 @@ function startDemo() {
       for (let i = 0; i < n; i++) { steps.push(t); t += rnd(250, 400); }
       h = rnd(22, 34); sideways = true;
     }
-    steps.forEach((t, i) => setTimeout(() => sendStep(i % 2 ? R : L, t, sideways), Math.max(0, t - now) + 40));
+    steps.forEach((t, i) => setTimeout(() => sendStep(i % 2 ? R : L, t, sideways), Math.max(0, t - now) + 35));
     const lastStep = steps.length ? steps[steps.length - 1] : now;
     const contact = steps.length ? Math.round(rnd(180, 320)) : 0;
+    const stem = sideways ? rnd(-25, 25) : rnd(80, 180);   // Angriff/Aufschlag: rechts setzt vorher auf
     const takeoff = lastStep + (contact || 300);
     const flight = Math.round(Math.sqrt(8 * h / 100 / G) * 1000);
     const land = takeoff + flight, peak = rnd(4, 11);
-    setTimeout(() => {
-      sendJump(L, land, flight, h, peak, contact);
-      setTimeout(() => sendJump(R, land + rnd(5, 60), flight + Math.round(rnd(-10, 10)), h + rnd(-1, 1), peak * rnd(0.8, 1.2), contact ? contact + Math.round(rnd(-20, 20)) : 0), rnd(10, 80));
-    }, land - now + 90);
+    const landR = land + Math.round(rnd(5, 60));
+    setTimeout(() => sendJump(L, land, flight, h, peak, contact), land - now + 85);
+    setTimeout(() => sendJump(R, landR, flight + Math.round(rnd(-10, 10)), h + rnd(-1, 1), peak * rnd(0.8, 1.2),
+                              contact ? contact + Math.round(stem + (landR - land)) : 0), landR - now + 85);
     // ein paar Schritte zwischendurch (Laufen)
-    for (let i = 0; i < 6; i++) { const t = land + 900 + i * 380; setTimeout(() => sendStep(i % 2 ? R : L, t, Math.random() < 0.3), t - now + 40); }
+    for (let i = 0; i < 6; i++) { const t = land + 900 + i * 380; setTimeout(() => sendStep(i % 2 ? R : L, t, Math.random() < 0.3), t - now + 35); }
     L.demoTimer = setTimeout(tick, land - now + rnd(3500, 6000));
   };
   tick();
@@ -1170,10 +2433,32 @@ function startDemo() {
 // ======================================================================
 // Einstellungen und Schrittlänge messen
 // ======================================================================
+// Startwert der Schrittlänge aus der Körpergröße (Faustregel: etwa 0,415 × Größe)
+const stepFromHeight = cm => Math.round(cm * 0.415) / 100;
+
+function fillSettings() {
+  $('inMass').value = settings.mass; $('inStep').value = settings.stepLen; $('inDrop').value = settings.landDrop ?? 5;
+  $('inName').value = profile ? profile.name : '';
+  $('inHeight').value = profile && profile.height ? profile.height : '';
+  $('inPos').value = profile && profile.pos || ''; $('inGoal').value = profile && profile.goal || ''; $('inDays').value = profile && profile.days || '';
+}
+
 function initSettings() {
-  $('inMass').value = settings.mass; $('inStep').value = settings.stepLen;
-  $('inMass').onchange = e => { const v = parseFloat(e.target.value); if (v > 0) { settings.mass = v; saveLS('vb_settings', settings); renderAll(); } };
-  $('inStep').onchange = e => { const v = parseFloat(e.target.value); if (v > 0) { settings.stepLen = v; saveLS('vb_settings', settings); renderAll(); } };
+  fillSettings();
+  $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
+  $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
+  $('inDays').onchange = e => { if (profile) { profile.days = e.target.value.trim(); saveProfiles(); } };
+  $('inName').onchange = e => { const v = e.target.value.trim(); if (profile && v) { profile.name = v; saveProfiles(); renderProfileChip(); } else fillSettings(); };
+  $('inMass').onchange = e => { const v = parseFloat(e.target.value); if (v >= 30 && v <= 200) { settings.mass = v; saveProfiles(); renderAll(); } else fillSettings(); };
+  $('inHeight').onchange = e => {
+    const v = parseFloat(e.target.value);
+    if (!(v >= 120 && v <= 230)) { toast('Bitte eine Größe zwischen 120 und 230 cm eingeben.'); fillSettings(); return; }
+    profile.height = v;
+    if (!profile.stepMeasured) { settings.stepLen = stepFromHeight(v); toast(`Schrittlänge auf ${nf(settings.stepLen, 2)} m gesetzt`); }
+    saveProfiles(); fillSettings(); renderAll();
+  };
+  $('inStep').onchange = e => { const v = parseFloat(e.target.value); if (v > 0) { settings.stepLen = v; settings.stepMeasured = true; saveProfiles(); renderAll(); } };
+  $('inDrop').onchange = e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 20) { settings.landDrop = v; saveProfiles(); recorrectAll(); } else fillSettings(); };
   $('btnCalib').onclick = () => {
     if (!calib) { calib = { count: 0, sides: new Set() }; $('btnCalib').textContent = 'Fertig (0 Schritte)'; toast('Jetzt die Strecke laufen'); return; }
     const c = calib; calib = null; $('btnCalib').textContent = 'Schrittlänge messen';
@@ -1181,11 +2466,168 @@ function initSettings() {
     if (steps < 6) { toast('Zu wenige Schritte erkannt (' + steps + ')'); return; }
     const d = parseFloat(String(prompt(`${steps} Schritte erkannt. Wie viele Meter bist du gelaufen?`, '18')).replace(',', '.'));
     if (!(d > 0)) return;
-    settings.stepLen = Math.round(d / steps * 100) / 100;
-    $('inStep').value = settings.stepLen; saveLS('vb_settings', settings);
+    settings.stepLen = Math.round(d / steps * 100) / 100; settings.stepMeasured = true;
+    $('inStep').value = settings.stepLen; saveProfiles();
     toast(`Schrittlänge: ${nf(settings.stepLen, 2)} m`); renderAll();
   };
 }
+
+// ======================================================================
+// Profile und Farbschema
+// ======================================================================
+function applyTheme(key) {
+  const t = THEMES[key] || THEMES.onyx, r = document.documentElement;
+  r.classList.toggle('light', !!t.light);
+  r.style.setProperty('--acc', t.acc); r.style.setProperty('--acc-ink', t.ink); r.style.setProperty('--acc2', t.acc2);
+  document.querySelector('meta[name="theme-color"]').content = t.light ? '#f2f2f7' : '#000000';
+  document.querySelectorAll('#themes .th').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === key));
+}
+
+function renderThemes() {
+  $('themes').innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button class="th" data-k="${k}"><span class="sw" style="background:${t.body}"><i style="background:${t.logo}"></i></span>${t.name}</button>`).join('');
+  $('themes').querySelectorAll('.th').forEach(b => b.onclick = () => {
+    if (!profile) return;
+    profile.theme = b.dataset.k; saveProfiles(); applyTheme(profile.theme); renderCharts(view());
+  });
+}
+
+function renderProfileChip() {
+  $('btnProfile').hidden = !profile;
+  if (!profile) return;
+  $('profAv').textContent = profile.name.trim().charAt(0).toUpperCase() || '?';
+  $('profName').textContent = profile.name;
+}
+
+// Trainings eines Profils vorbereiten: Höhenkorrektur nachholen, alte Sprungarten entfernen
+async function prepareSessions(list) {
+  for (const ses of list) {
+    if (ses.jumps.some(j => j.hRaw == null)) {
+      ses.jumps.forEach(correctHeight);
+      if (ses !== session) { try { await dbPutSession(ses); } catch {} }
+    }
+    for (const j of ses.jumps) {
+      if (j.label && !TYPES.includes(j.label)) j.label = null;
+      if (j.pred && !TYPES.includes(j.pred)) j.pred = null;
+    }
+  }
+  // Erkennung v0.16 (Stemmschritt): Anlauf und Vorschlag neu berechnen, Markierungen bleiben
+  trainCache = null;
+  for (const ses of list) {
+    if (ses.clsVer === 13) continue;
+    for (const j of ses.jumps) {
+      if (j.to == null) j.to = j.at - j.flight;
+      if (ses.steps && ses.steps.length && (j.v2 || ses.v2)) j.app = analyzeApproach(ses.steps, j.to);
+    }
+    ses.clsVer = 13;
+  }
+  for (const ses of list) {
+    for (const j of ses.jumps) if (!j.label) j.pred = classify(j);
+    if (ses !== session) { try { await dbPutSession(ses); } catch {} }
+  }
+}
+
+async function activateProfile(id) {
+  const p = profiles.find(x => x.id === id);
+  if (!p) return;
+  if (session && profile && profile.id !== id) { toast('Beende erst das laufende Training.'); return; }
+  if (pending) { clearTimeout(pending.timer); pending = null; }
+  if (p.landDrop == null) p.landDrop = 5;
+  profile = p; settings = p;
+  saveLS('vb_activeProfile', id);
+  viewed = null; trainCache = null; pitchCache.clear();
+  saved = allSaved.filter(s => s.profileId === id).sort((a, b) => b.start - a.start);
+  session = null;
+  try { session = (await dbGetKV(curKey())) || null; } catch {}
+  await prepareSessions([...saved, session].filter(Boolean));
+  if (session) { toast('Laufendes Training wiederhergestellt'); requestWakeLock(); }
+  applyTheme(p.theme); fillSettings(); renderProfileChip(); renderAll(); renderProfiles();
+}
+
+async function createProfile() {
+  const name = $('pNewName').value.trim();
+  const mass = parseFloat(String($('pNewMass').value).replace(',', '.'));
+  const height = parseFloat(String($('pNewHeight').value).replace(',', '.'));
+  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; closeProfiles(); }
+}
+async function createProfileFrom(name, mass, height, fromList = false) {
+  if (!name) { toast('Gib einen Namen ein.'); return false; }
+  if (!(mass >= 30 && mass <= 200)) { toast('Wie viel wiegst du? Bitte zwischen 30 und 200 kg.'); return false; }
+  if (!(height >= 120 && height <= 230)) { toast('Wie groß bist du? Bitte zwischen 120 und 230 cm.'); return false; }
+  if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast('Diesen Namen gibt es schon.'); return false; }
+  if (session) { toast('Beende erst das laufende Training.'); return false; }
+  const first = !profiles.length;
+  const old = first ? loadLS('vb_settings', {}) : {};
+  const p = { id: 'p' + Date.now().toString(36), name, mass, height,
+              stepLen: old.stepLen || stepFromHeight(height), stepMeasured: !!old.stepLen, landDrop: old.landDrop ?? 5,
+              theme: profile ? profile.theme : 'onyx', created: Date.now() };
+  profiles.push(p); saveProfiles();
+  if (first) {   // Daten aus Versionen ohne Profil gehören dem ersten Profil
+    const orphans = allSaved.filter(s => !s.profileId);
+    for (const s of orphans) { s.profileId = p.id; try { await dbPutSession(s); } catch {} }
+    try {
+      const cur = await dbGetKV('current');
+      if (cur) { cur.profileId = p.id; await dbSetKV('current:' + p.id, cur); await dbSetKV('current', null); }
+    } catch {}
+    try { localStorage.removeItem('vb_settings'); } catch {}
+    if (orphans.length) toast(`${orphans.length} bisherige Trainings gehören jetzt zu ${name}`, 4000);
+  }
+  await activateProfile(p.id);
+  return true;
+}
+
+async function deleteProfile(p) {
+  if (session && profile && profile.id === p.id) { toast('Beende erst das laufende Training.'); return; }
+  const mine = allSaved.filter(s => s.profileId === p.id);
+  if (!confirm(`Profil „${p.name}“ mit ${mine.length} Trainings endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
+  for (const s of mine) { try { await dbDelSession(s.id); } catch {} }
+  try { await dbSetKV('current:' + p.id, null); } catch {}
+  allSaved = allSaved.filter(s => s.profileId !== p.id);
+  profiles = profiles.filter(x => x !== p); saveProfiles();
+  if (profile === p) {
+    profile = null; settings = { mass: 75, stepLen: 0.6, landDrop: 5 };
+    if (profiles.length) await activateProfile(profiles[0].id);
+    else { saved = []; session = null; renderProfileChip(); renderAll(); $('profiles').hidden = true; openOnb(); }
+  }
+  renderProfiles();
+}
+
+function renderProfiles() {
+  const list = $('pList');
+  if (!profiles.length) { list.innerHTML = '<div class="empty">Noch kein Profil.</div>'; return; }
+  list.innerHTML = '';
+  for (const p of profiles) {
+    const n = allSaved.filter(s => s.profileId === p.id).length;
+    const t = THEMES[p.theme] || THEMES.onyx;
+    const row = document.createElement('div');
+    row.className = 'prof' + (profile === p ? ' active' : '');
+    row.innerHTML = `<span class="av" style="background:${t.acc};color:${t.ink}">${esc(p.name.charAt(0).toUpperCase())}</span>
+      <div class="grow"><div class="name">${esc(p.name)}</div><div class="info">${n} ${n === 1 ? 'Training' : 'Trainings'} · ${nf(p.mass, 0)} kg${p.height ? ' · ' + p.height + ' cm' : ''}</div></div>
+      ${profile === p ? '' : '<button class="small" data-a="use">Wählen</button>'}
+      <button class="ghost small" data-a="del">Löschen</button>`;
+    const u = row.querySelector('[data-a=use]');
+    if (u) u.onclick = async () => { await activateProfile(p.id); if (profile === p) closeProfiles(); };
+    row.querySelector('[data-a=del]').onclick = () => deleteProfile(p);
+    list.appendChild(row);
+  }
+}
+
+function openProfiles(force = false) {
+  renderProfiles();
+  $('profiles').hidden = false; document.body.style.overflow = 'hidden';
+  $('pClose').hidden = force || !profile;
+  $('pIntro').textContent = profiles.length
+    ? 'Jedes Profil hat eigene Trainings, eigene Einstellungen und eine eigene Sprungerkennung. Nichts wird zwischen Profilen gemischt.'
+    : 'Willkommen bei FaltumTracker. Leg zuerst ein Profil an. Unter diesem Profil werden deine Trainings gespeichert.';
+  if (!profiles.length) {
+    const old = loadLS('vb_settings', {});
+    if (old.mass && !$('pNewMass').value) $('pNewMass').value = old.mass;
+    setTimeout(() => $('pNewName').focus(), 50);
+  }
+}
+function closeProfiles() { if (!profile) return; $('profiles').hidden = true; document.body.style.overflow = ''; }
+
+
 
 // ======================================================================
 // Start
@@ -1206,21 +2648,63 @@ async function init() {
   checkSupport(); initSettings();
   $('btnConnect').onclick = connectNew;
   $('btnDemo').onclick = startDemo;
-  $('btnSession').onclick = () => session ? stopSession() : startSession();
+  $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
+  $('btnSession').onclick = askEnd;
+  $('btnStart').onclick = () => startSession();
+  $('btnLearn2').onclick = openLearn;
+  $('endYes').onclick = confirmEnd;
+  $('endNo').onclick = () => { $('endBg').hidden = true; };
+  $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
+  $('sumDone').onclick = closeSummary;
+  $('sumKi').onclick = openExport;
+  $('sumView').onclick = () => { closeSummary(); if (sumSes) openSaved(sumSes); };
+  $('btnCsv').onclick = () => viewed && exportCsv(viewed);
+  document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+  $('btnBattLog').onclick = exportBattLog;
+  $('cDetails').onclick = () => { $('detBg').hidden = false; };
+  $('detClose').onclick = () => { $('detBg').hidden = true; };
+  $('detBg').addEventListener('click', e => { if (e.target === $('detBg')) $('detBg').hidden = true; });
+  $('oGo1').onclick = () => onbStep(2);
+  $('oBack2').onclick = () => onbStep(1);
+  $('oBack3').onclick = () => onbStep(2);
+  $('oGo2').onclick = onbCreate;
+  ['oName', 'oMass', 'oHeight'].forEach(id => {
+    $(id).oninput = () => onbCheck();
+    $(id).onblur = () => { $(id).dataset.touched = '1'; onbCheck(); };
+    $(id).onkeydown = e => { if (e.key === 'Enter') { $(id).dataset.touched = '1'; if (id === 'oHeight') onbCreate(); else $(id === 'oName' ? 'oMass' : 'oHeight').focus(); } };
+  });
+  $('oBt').onclick = () => onbFinish(false);
+  $('oDemo').onclick = () => onbFinish(true);
   $('btnBackup').onclick = exportBackup;
-  $('btnBack').onclick = () => { viewed = null; renderAll(); };
+  $('btnBack').onclick = () => { viewed = null; renderAll(); switchTab('hist'); };
   $('btnLearn').onclick = openLearn;
   $('lClose').onclick = closeLearn;
   $('lBtnStart').onclick = learnStart;
   $('lBtnConnect').onclick = connectNew;
   $('lBtnDemo').onclick = startDemo;
-  $('lStop').onclick = () => { if (confirm('Training beenden und speichern?')) stopSession(); };
+  $('lStop').onclick = askEnd;
   $('lSkip').onclick = () => { const q = learnQueue(); if (q.length) learnSkip(q[0]); };
   $('lUndo').onclick = learnUndoLast;
+  $('cGo').onclick = closeConnect;
+  $('pillL').onclick = $('pillR').onclick = () => openConnect(false);
+  $('btnExport').onclick = openExport;
+  $('exportClose').onclick = closeExport;
+  $('exportCopy').onclick = copyExport;
+  $('exportShare').onclick = () => navigator.share({ text: $('exportText').value }).catch(() => {});
+  $('exportBg').addEventListener('click', e => { if (e.target === $('exportBg')) closeExport(); });
+  $('stats').addEventListener('click', e => { const b = e.target.closest('.ib'); if (b) openInfo(b.dataset.k); });
+  $('infoClose').onclick = closeInfo;
+  $('infoBg').addEventListener('click', e => { if (e.target === $('infoBg')) closeInfo(); });
+  $('btnProfile').onclick = () => openProfiles();
+  $('pClose').onclick = closeProfiles;
+  $('pCreate').onclick = createProfile;
+  ['pNewName', 'pNewMass', 'pNewHeight'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') createProfile(); });
   $('lBtnConnect').disabled = $('btnConnect').disabled;
+  $('btnSensors').onclick = () => openConnect(false);
   window.addEventListener('resize', () => renderCharts(view()));
   setInterval(() => {
     $('sessTime').textContent = session ? fmtDur(Date.now() - session.start) : '00:00';
+    watchdog(); renderSensors();
     if (learnOpen && session) $('lTime').textContent = fmtDur(Date.now() - session.start);
     if (dirty) saveCurrent();
     if (session && !viewed && session.steps.length !== renderAll.lastSteps) {   // neue Schritte -> Kacheln auffrischen
@@ -1237,16 +2721,15 @@ async function init() {
       localStorage.removeItem('vb_sessions'); localStorage.removeItem('vb_current');
       toast(old.length + ' Trainings aus v0.1 übernommen');
     }
-    saved = (await dbAllSessions()).sort((a, b) => b.start - a.start);
-    session = (await dbGetKV('current')) || null;
-    for (const ses of [...saved, session].filter(Boolean)) for (const j of ses.jumps) {
-      if (j.label && !TYPES.includes(j.label)) j.label = null;
-      if (j.pred && !TYPES.includes(j.pred)) j.pred = null;
-    }
-    if (session) { toast('Laufendes Training wiederhergestellt'); requestWakeLock(); }
+    allSaved = await dbAllSessions();
   } catch (e) {
     toast('Speicher nicht verfügbar: ' + e.message, 6000);
   }
+  renderThemes();
+  autoConnect();
+  const last = loadLS('vb_activeProfile', null);
+  if (profiles.length) { await activateProfile(profiles.some(p => p.id === last) ? last : profiles[0].id); openConnect(true); }
+  else { applyTheme('onyx'); openOnb(); }
   renderSensors(); renderAll();
 }
 init();
