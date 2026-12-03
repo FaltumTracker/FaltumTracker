@@ -1,0 +1,3059 @@
+'use strict';
+const NATIVE = !!(window.FaltumNative && FaltumNative.isNative);
+
+
+// ======================================================================
+// Konstanten (müssen zur Firmware passen)
+// ======================================================================
+const SVC_UUID   = 'a1b20000-5c1d-4e8b-9f00-766f6c6c6579';
+const JUMP_UUID  = 'a1b20001-5c1d-4e8b-9f00-766f6c6c6579';   // v1
+const STATS_UUID = 'a1b20002-5c1d-4e8b-9f00-766f6c6c6579';
+const EVENT_UUID = 'a1b20003-5c1d-4e8b-9f00-766f6c6c6579';   // v2
+const CTRL_UUID  = 'a1b20004-5c1d-4e8b-9f00-766f6c6c6579';   // v2
+const V1_DELAY_MS = 80;    // v1: so lange nach der Landung sendet die Firmware
+const PAIR_MS     = 250;   // Landungen links/rechts innerhalb dieser Zeit = ein beidbeiniger Sprung
+const G = 9.81;
+
+const TYPES = ['Angriff', 'Block', 'Aufschlag', 'Andere'];   // Zuspiel kommt mit dem Armsensor
+// Farben der Sprungarten kommen aus dem Farbschema (CSS-Variablen), Angriff = Akzent. Wird in applyTheme() neu gelesen.
+const TYPE_COL = { Angriff: '#e9b45f', Block: '#8f877b', Aufschlag: '#8a9a7a', Andere: '#5c564e', '?': '#3a3631' };
+function readTypeCols() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  Object.assign(TYPE_COL, { Angriff: v('--acc2'), Block: v('--t-blk'), Aufschlag: v('--t-srv'), Andere: v('--t-oth'), '?': v('--t-unk') });
+}
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FAKE = '__fake';
+const FEET_TXT = { L: 'links', R: 'rechts', B: 'beide', '?': '?' };
+
+// Farbschemata nach den Gehäusefarben, die es gibt (wie auf der Website): Onyx, Kreide, Court.
+// acc = Knöpfe, acc2 = Akzent für Auswahl, Bestwert und Angriff im Diagramm, tint = Schrift auf Textknöpfen
+// (nur wenn acc auf dunklem Grund zu wenig Kontrast hat). Onyx nutzt das Amber der Website.
+// Alte Profile mit Signal oder Volt bekommen Onyx.
+const THEMES = {
+  onyx:   { name: 'Onyx',   body: '#161514', logo: '#f7f1e8', acc: '#f7f1e8', ink: '#0b0a09', acc2: '#e9b45f', light: false },
+  kreide: { name: 'Kreide', body: '#f1f0eb', logo: '#111111', acc: '#1a1714', ink: '#f7f1e8', acc2: '#9a6512', light: true },
+  court:  { name: 'Court',  body: '#1f45b5', logo: '#ff8a1e', acc: '#3a63f0', ink: '#ffffff', acc2: '#ff8a1e', tint: '#7d97ff', light: false }
+};
+
+// Schritt (kompakt gespeichert): [zeit, seite(0=L,1=R,2=?), aufprall_g, schwung_ms, gyroX, gyroY, gyroZ, accX, accY, accZ, anschlag]
+const S_T = 0, S_SIDE = 1, S_IMP = 2, S_SWING = 3, S_G = 4, S_A = 7, S_CLIP = 10;
+
+// ======================================================================
+// Kleine Helfer
+// ======================================================================
+const $ = id => document.getElementById(id);
+const nf = (x, d = 1) => x == null || !isFinite(x) ? '–' : x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtTime = ms => new Date(ms).toLocaleTimeString('de-DE');
+const fmtDur = ms => { const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
+  return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(ss).padStart(2, '0'); };
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const sd = a => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); const i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; };
+const quantile = (a, q) => { const b = [...a].sort((x, y) => x - y); const p = (b.length - 1) * q; const i = Math.floor(p); return b[i] + (b[Math.min(i + 1, b.length - 1)] - b[i]) * (p - i); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function toast(msg, ms = 3000) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', ms);
+}
+function loadLS(key, fb) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fb; } catch { return fb; } }
+function saveLS(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+
+// ======================================================================
+// Speicher (IndexedDB, weil Schrittdaten für localStorage zu groß werden)
+// ======================================================================
+let db = null;
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('vbtracker', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('sessions', { keyPath: 'id' }); d.createObjectStore('kv'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function idb(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, mode); const req = fn(tx.objectStore(store));
+    tx.oncomplete = () => res(req ? req.result : undefined); tx.onerror = () => rej(tx.error);
+  });
+}
+const dbPutSession = s => idb('sessions', 'readwrite', st => st.put(s));
+const dbDelSession = id => idb('sessions', 'readwrite', st => st.delete(id));
+const dbAllSessions = () => idb('sessions', 'readonly', st => st.getAll());
+const dbSetKV = (k, v) => idb('kv', 'readwrite', st => v == null ? st.delete(k) : st.put(v, k));
+const dbGetKV = k => idb('kv', 'readonly', st => st.get(k));
+
+// ======================================================================
+// Zustand
+// ======================================================================
+// Profile: jedes Profil hat eigene Trainings, Einstellungen, Erkennung und Farbschema
+let profiles = loadLS('vb_profiles', []);
+let profile = null;
+let settings = { mass: 75, stepLen: 0.6, landDrop: 5 };   // zeigt auf das aktive Profil
+let allSaved = [];                                          // Trainings aller Profile
+const saveProfiles = () => saveLS('vb_profiles', profiles);
+const curKey = () => 'current:' + (profile ? profile.id : 'none');
+const sensors = new Map();
+let session = null;         // laufendes Training
+let viewed = null;          // angesehenes gespeichertes Training (null = live)
+let saved = [];             // gespeicherte Trainings, neueste zuerst
+let pending = null;         // wartender Einzelfuß-Sprung (Paarbildung)
+let stepBuf = [];           // Schritte der letzten Sekunden, auch ohne laufendes Training
+let calib = null;           // Schrittlängen-Messung
+let wakeLock = null;
+let dirty = false, lastSave = 0;
+let trainCache = null;
+
+const view = () => viewed || session;
+
+// ======================================================================
+// Bluetooth
+// ======================================================================
+function sideOf(name) {
+  if (/-L\b/i.test(name)) return 'L';
+  if (/-R\b/i.test(name)) return 'R';
+  return '?';
+}
+
+function newSensor(key, name, demo) {
+  const s = { key, name, side: sideOf(name), status: 'neu', demo, proto: 0, stats: null,
+              lastT: null, offs: [], offset: 0, retry: 0, manual: false, device: null, ctrl: null,
+              seen: new Set(), contigT: 0, needReplay: false, replaying: false, lastSyncNow: null, early: null,
+              lastPkt: 0, syncTimes: [], rssi: null, seqSet: new Set(), seqContig: null, gapSeen: 0, recovered: 0 };
+  s.onJumpV1 = e => onJumpV1(s, e.target.value);
+  s.onEvent  = e => onEvent(s, e.target.value);
+  s.onStats  = e => onStatsData(s, e.target.value);
+  return s;
+}
+
+// Beim Start mit Sensoren verbinden, die schon einmal erlaubt wurden (ohne Antippen).
+// Braucht navigator.bluetooth.getDevices(); in Chrome je nach Version hinter zwei Schaltern unter chrome://flags.
+async function autoConnect() {
+  const hint = $('autoHint');
+  if (NATIVE && hint) hint.textContent = 'Die App verbindet sich beim Öffnen von selbst mit Sensoren, die schon einmal verbunden waren.';
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) { if (hint && navigator.bluetooth) hint.hidden = false; return; }
+  let devs = [];
+  try { devs = await navigator.bluetooth.getDevices(); } catch { return; }
+  for (const device of devs) {
+    if (!/^VB-/.test(device.name || '') || sensors.has(device.id)) continue;
+    const s = newSensor(device.id, device.name, false);
+    s.device = device;
+    device.addEventListener('gattserverdisconnected', () => onDisconnect(s));
+    sensors.set(s.key, s);
+    s.status = 'suche';
+    if (device.watchAdvertisements) {
+      // erst verbinden, wenn der Sensor in Reichweite ist und funkt
+      device.addEventListener('advertisementreceived', () => { if (s.status === 'suche') connectGatt(s); });
+      try { await device.watchAdvertisements(); } catch { connectGatt(s); }
+    } else connectGatt(s);
+  }
+  renderSensors();
+}
+
+async function connectNew() {
+  if (NATIVE) return connectScan(false);
+  try {
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'VB-' }, { services: [SVC_UUID] }],
+      optionalServices: [SVC_UUID, 'battery_service']
+    });
+    let s = sensors.get(device.id);
+    if (!s) {
+      s = newSensor(device.id, device.name || 'Sensor', false);
+      s.device = device;
+      device.addEventListener('gattserverdisconnected', () => onDisconnect(s));
+      sensors.set(s.key, s);
+    }
+    s.manual = false;
+    await connectGatt(s);
+  } catch (e) {
+    if (e.name !== 'NotFoundError') toast('Fehler: ' + e.message, 5000);
+  }
+}
+
+// App: ein paar Sekunden suchen und alle gefundenen Sensoren verbinden (keine Auswahlliste nötig)
+let scanBusy = false;
+async function connectScan(quiet) {
+  if (scanBusy) return;
+  scanBusy = true; renderScanBtn();
+  try {
+    const found = await FaltumNative.scanSensors(quiet ? 8000 : 6000);
+    let n = 0;
+    for (const device of found) {
+      let s = sensors.get(device.id);
+      if (s && (s.status === 'verbunden' || s.status === 'verbinde')) continue;
+      if (!s) {
+        s = newSensor(device.id, device.name, false);
+        s.device = device;
+        device.addEventListener('gattserverdisconnected', () => onDisconnect(s));
+        sensors.set(s.key, s);
+      }
+      s.manual = false; clearTimeout(s.retryTimer); n++;
+      connectGatt(s);
+    }
+    if (!found.length && !quiet) { toast('Kein Sensor gefunden. Schüttel die Sensoren kurz, dann wachen sie auf.', 5000); $('cShake').hidden = false; }
+  } catch (e) {
+    if (!quiet) toast(e.name === 'BtOff' ? e.message : 'Bluetooth: ' + (e.message || e), 5000);
+  } finally { scanBusy = false; renderScanBtn(); }
+}
+function renderScanBtn() {
+  if (!NATIVE) return;
+  for (const id of ['btnConnect', 'lBtnConnect']) { const b = $(id); if (b) { b.disabled = scanBusy; b.textContent = scanBusy ? 'Suche Sensoren …' : 'Sensoren suchen'; } }
+}
+
+async function connectGatt(s) {
+  s.status = 'verbinde'; renderSensors();
+  try {
+    const server = await s.device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC_UUID);
+    let ev = null;
+    try { ev = await svc.getCharacteristic(EVENT_UUID); } catch {}
+    if (ev) {
+      ev.addEventListener('characteristicvaluechanged', s.onEvent);
+      await ev.startNotifications();
+      s.proto = 2;
+      try { s.ctrl = await svc.getCharacteristic(CTRL_UUID); } catch { s.ctrl = null; }
+    } else {
+      const jc = await svc.getCharacteristic(JUMP_UUID);
+      jc.addEventListener('characteristicvaluechanged', s.onJumpV1);
+      await jc.startNotifications();
+      s.proto = 1;
+    }
+    try {
+      const sc = await svc.getCharacteristic(STATS_UUID);
+      sc.addEventListener('characteristicvaluechanged', s.onStats);
+      await sc.startNotifications();
+      onStatsData(s, await sc.readValue());
+    } catch {}
+    // Akku (Firmware ab v3.4): Standard-Batteriedienst. Fehlt er, wird einfach nichts angezeigt.
+    try {
+      const bs = await server.getPrimaryService('battery_service');
+      const bl = await bs.getCharacteristic('battery_level');
+      bl.addEventListener('characteristicvaluechanged', e => onBattLevel(s, e.target.value.getUint8(0)));
+      await bl.startNotifications();
+      onBattLevel(s, (await bl.readValue()).getUint8(0));
+    } catch {}
+    s.status = 'verbunden'; s.retry = 0; s.offs = [];
+    s.needReplay = true; s.replaying = false; s.liveMax = 0; s.lastPkt = Date.now(); s.syncTimes = [];   // Firmware v3: nach dem ersten Zeitsignal Verpasstes abholen
+    toast(s.name + ' verbunden' + (s.proto === 1 ? ' (alte Firmware: keine Schritte)' : ''));
+  } catch (e) {
+    s.status = 'getrennt';
+    if (!s.manual) scheduleReconnect(s);
+  }
+  renderSensors();
+}
+
+function onDisconnect(s) {
+  if (s.status === 'getrennt' || s.status === 'warte') return;
+  s.status = 'getrennt'; s.replaying = false; s.calSent = false; renderSensors();
+  if (!s.manual) { toast(s.name + ' getrennt – verbinde neu …'); scheduleReconnect(s); }
+}
+
+function scheduleReconnect(s) {
+  clearTimeout(s.retryTimer);
+  const wait = Math.min(10000, 1000 * 2 ** s.retry);
+  s.retry++;
+  s.status = 'warte'; renderSensors();
+  s.retryTimer = setTimeout(() => { if (!s.manual) connectGatt(s); }, wait);
+}
+
+function disconnectSensor(s) {
+  s.manual = true; clearTimeout(s.retryTimer); clearTimeout(s.demoTimer);
+  if (s.device && s.device.gatt.connected) s.device.gatt.disconnect();
+  sensors.delete(s.key); renderSensors();
+}
+
+async function resetSensor(s) {
+  if (!s.ctrl) return;
+  try { await s.ctrl.writeValue(new Uint8Array([1])); toast(s.name + ': Zähler auf 0'); }
+  catch (e) { toast('Fehler: ' + e.message); }
+}
+
+function onStatsData(s, dv) {
+  if (dv.byteLength < 6) return;
+  s.stats = { count: dv.getUint16(0, true), best: dv.getUint16(2, true) / 10 };
+  renderSensors();
+}
+
+// Uhrenabgleich: Jedes v2-Paket enthält die Sensorzeit beim Senden. Der kleinste Abstand
+// Handyzeit - Sensorzeit der letzten Pakete ist die beste Schätzung (geringste Funkverzögerung).
+function syncClock(s, sendT) {
+  s.offs.push(Date.now() - sendT);
+  if (s.offs.length > 30) s.offs.shift();
+  s.offset = Math.min(...s.offs);
+  return sensorT => sensorT + s.offset;
+}
+
+// ---------- Firmware v3: Ereignisse mit eigener Sensorzeit, Puffer im Sensor ----------
+function onEvent(s, dv) {
+  if (dv.byteLength >= 2 && dv.getUint8(0) === 9) return onCalEvent(s, dv);   // Kalibrierung (v3.5)
+  if (dv.byteLength < 5) return;
+  const type = dv.getUint8(0);
+  s.lastPkt = Date.now();
+  if (type === 1 || type === 2) return onEventV2(s, dv);
+  if (type === 7) {
+    s.syncTimes.push(Date.now()); while (s.syncTimes.length > 20) s.syncTimes.shift();
+    if (dv.byteLength >= 8) { const r = dv.getInt8(7); s.rssi = r < 0 ? r : null; }
+    if (dv.byteLength >= 12) onBattSync(s, dv.getUint8(8), dv.getUint8(9), dv.getUint16(10, true));
+    if (dv.byteLength >= 19) {                                  // v3.5: Lage beim letzten Stillstehen
+      s.calCap = true;
+      const f = dv.getUint8(18);
+      if (f & 2) s.restU = [dv.getInt16(12, true) / 10000, dv.getInt16(14, true) / 10000, dv.getInt16(16, true) / 10000];
+      calRestore(s);
+    }
+    return onSync(s, dv.getUint32(1, true), dv.byteLength >= 7 ? dv.getUint16(5, true) : null);
+  }
+  if (!s.offs.length) { (s.early ||= []).push(dv); return; }   // erst Zeitsignal abwarten
+  const evT = dv.getUint32(1, true);
+  if (type === 8) return onReplayEnd(s, evT);
+  const flags = dv.getUint8(dv.byteLength - 1), replay = !!(flags & 0x80);
+  const key = type + ':' + evT;
+  // laufende Nummer (ab Firmware v3.1): Schritt 15 Byte, Sprung 16 Byte, Nummer vor dem Flag-Byte
+  if ((type === 5 && dv.byteLength >= 15) || (type === 6 && dv.byteLength >= 16)) noteSeq(s, dv.getUint16(dv.byteLength - 3, true));
+  if (s.seen.has(key)) return;                                 // schon da (live oder früher nachgeliefert)
+  s.seen.add(key);
+  if (replay) { s.contigT = Math.max(s.contigT, evT); s.replayN++; }
+  else if (s.replaying || s.needReplay) s.liveMax = Math.max(s.liveMax || 0, evT);   // Live-Ereignis vor/während dem Nachladen: Lücke davor bleibt offen
+  else s.contigT = Math.max(s.contigT, evT);
+  const at = Math.round(evT + s.offset + (s.side === 'R' ? (settings.syncBias || 0) : 0));
+  if (type === 5 && dv.byteLength >= 13) {
+    addStep([at, s.side === 'L' ? 0 : s.side === 'R' ? 1 : 2,
+             dv.getUint16(5, true) / 100, dv.getUint16(7, true),
+             dv.getUint8(9) * 10, dv.getUint8(10) * 10, dv.getUint8(11) * 10, 0, 0, 0, flags & 1]);
+  } else if (type === 6 && dv.byteLength >= 14) {
+    if (session && at < session.start - 5000) return;
+    const ev = { sensor: s.name, side: s.side, at, flight: dv.getUint16(5, true), h: dv.getUint16(7, true) / 10,
+                 peak: dv.getUint16(9, true) / 100, contact: dv.getUint16(11, true), clipped: !!(flags & 1), v2: true };
+    if (replay) commitSingle(ev); else footEvent(ev);
+  }
+}
+
+// ======================================================================
+// Akku: Prozent aus dem Batteriedienst 0x180F, Lade-Flag und Spannung aus dem Zeitsignal (v3.4).
+// Der letzte bekannte Stand jedes Sensors wird gemerkt, damit er auch ohne Verbindung sichtbar bleibt.
+// ======================================================================
+let battStore = loadLS('vb_batt', {});              // { 'VB-Schuh-L': { pct, chg, mv, at } }
+const battKey = s => (s.demo ? 'demo:' : '') + s.name;   // Demo-Werte nicht als echte Sensorwerte merken
+function battSave(s, patch) {
+  const k = battKey(s);
+  const b = battStore[k] = Object.assign(battStore[k] || {}, patch, { at: Date.now() });
+  s.batt = b;
+  if (!s.demo) { clearTimeout(battSave.t); battSave.t = setTimeout(() => saveLS('vb_batt', Object.fromEntries(Object.entries(battStore).filter(([k]) => !k.startsWith('demo:')))), 500); }
+  battCheckWarn(s);
+}
+function onBattLevel(s, pct) {
+  if (!Number.isInteger(pct) || pct < 0 || pct > 100) return;   // unplausible Werte vom Sensor verwerfen
+  s.hasBatt = true;
+  battSave(s, { pct });
+  renderSensors();
+}
+function onBattSync(s, flags, pct, mv) {
+  s.hasBatt = true;
+  const patch = { chg: !!(flags & 1) };
+  if ((flags & 2) && (pct > 100 || mv < 2500 || mv > 4500)) flags &= ~2;   // unplausible Akkuwerte nicht übernehmen
+  if (flags & 2) { patch.pct = pct; patch.mv = mv; }
+  const prev = Object.assign({}, battStore[battKey(s)]);
+  battSave(s, patch);
+  if (s.demo) return;
+  // Verlauf der Spannung für den Akkutest (neuer Wert kommt etwa einmal pro Minute)
+  if ((flags & 2) && mv && (mv !== prev.mv || Date.now() - (prev.logAt || 0) > 55000)) {
+    battStore[battKey(s)].logAt = Date.now();
+    const key = 'vb_battlog_' + s.name, log = loadLS(key, []);
+    log.push([Date.now(), mv, pct, flags & 1]);
+    while (log.length > 3000) log.shift();         // reicht für gut 2 Tage Laufzeit
+    saveLS(key, log);
+  }
+}
+// Akkustand einer Seite: vom verbundenen Sensor oder der zuletzt gemerkte Wert
+function battOf(side) {
+  const s = sensorFor(side);
+  const b = battStore[s ? battKey(s) : 'VB-Schuh-' + side];
+  if (!b || b.pct == null && !b.chg) return null;
+  const live = !!(s && s.hasBatt && linkState(s).cls === 'on');
+  return { pct: b.pct, chg: !!b.chg && live, at: b.at, live, mv: b.mv };
+}
+const battLevel = p => p == null ? 'ok' : p < 10 ? 'crit' : p < 20 ? 'low' : 'ok';
+function battIcon(b) {
+  const p = b.pct ?? 0, w = Math.max(1.5, Math.round(16 * p / 100 * 10) / 10);
+  const col = b.chg ? 'var(--ok)' : battLevel(b.pct) === 'crit' ? 'var(--bad)' : battLevel(b.pct) === 'low' ? 'var(--orange)' : 'currentColor';
+  return `<svg class="batt" viewBox="0 0 25 12" aria-hidden="true"><rect x=".75" y=".75" width="20.5" height="10.5" rx="3" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/>` +
+    `<rect x="22.6" y="4" width="1.6" height="4" rx=".8" fill="currentColor" fill-opacity=".45"/>` +
+    (b.chg ? `<path d="M12.2 1.8 7.6 6.6h3.1l-1.4 3.6 4.6-4.8h-3.1z" fill="currentColor"/>` : `<rect x="2.5" y="2.5" width="${w}" height="7" rx="1.5" fill="${col}"/>`) + `</svg>`;
+}
+function battText(b) { return b.chg ? 'lädt' : b.pct + ' %'; }
+function agoText(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : `vor ${Math.round(m / 1440)} Tagen`;
+}
+function battHtml(side, long = false) {
+  const b = battOf(side);
+  if (!b) return '';
+  const cls = 'battw' + (b.live ? '' : ' stale') + (b.chg ? '' : ' ' + battLevel(b.pct));
+  return `<span class="${cls}" aria-label="Akku ${b.chg ? 'lädt' : b.pct + ' %'}">${battIcon(b)}${b.chg ? '' : esc(b.pct + ' %')}` +
+    (long && !b.live ? ` · ${agoText(b.at)}` : '') + `</span>`;
+}
+// Warnung beim Unterschreiten von 10 % einmal als Meldung, sonst als Hinweis im Training
+const battWarned = {};
+function battCheckWarn(s) {
+  const b = s.batt; if (!b || b.chg || b.pct == null) return;
+  if (b.pct < 10 && !battWarned[s.name]) { battWarned[s.name] = true; toast(`Akku ${s.side === 'L' ? 'links' : 'rechts'} fast leer (${b.pct} %). Bald aufladen.`, 5000); }
+  if (b.pct >= 15) battWarned[s.name] = false;
+}
+function renderBattWarn() {
+  const out = [];
+  for (const side of ['L', 'R']) {
+    const b = battOf(side);
+    if (!b || b.chg || b.pct == null || b.pct >= 20) continue;
+    if (!b.live && Date.now() - b.at > 30 * 60000) continue;   // alte Werte nicht anmahnen
+    out.push({ side, pct: b.pct, crit: b.pct < 10 });
+  }
+  const html = out.map(o => o.crit
+    ? `<div class="warn">Akku ${o.side === 'L' ? 'links' : 'rechts'} fast leer (${o.pct} %). Bald aufladen, sonst hört der Sensor mitten im Training auf zu messen.</div>`
+    : `<div class="battnote">${battIcon({ pct: o.pct })} Akku ${o.side === 'L' ? 'links' : 'rechts'} fast leer (${o.pct} %)</div>`).join('');
+  for (const id of ['battWarn', 'cBattWarn']) { const el = $(id); if (el && el.innerHTML !== html) el.innerHTML = html; }
+}
+function exportBattLog() {
+  const lines = ['zeit;sensor;spannung_mv;prozent;laedt'];
+  for (const name of ['VB-Schuh-L', 'VB-Schuh-R', ...Object.keys(battStore)].filter((v, i, a) => a.indexOf(v) === i && !v.startsWith('demo:')))
+    for (const [t, mv, pct, chg] of loadLS('vb_battlog_' + name, [])) lines.push([new Date(t).toISOString(), name, mv, pct, chg ? 'ja' : 'nein'].join(';'));
+  if (lines.length < 2) { toast('Noch keine Akkuwerte aufgezeichnet (ab Firmware v3.4).'); return; }
+  download('akku-verlauf.csv', '\ufeff' + lines.join('\r\n'), 'text/csv');
+}
+
+function noteSeq(s, seq) {
+  if (!seq) return;
+  s.seqSet.add(seq);
+  if (s.seqContig == null) s.seqContig = seq;
+  while (s.seqSet.has(s.seqContig + 1)) s.seqContig++;
+  if (s.seqSet.size > 20000) s.seqSet = new Set([...s.seqSet].filter(x => x > s.seqContig - 100));
+}
+
+function onSync(s, now, lastSeq) {
+  if (s.lastSyncNow != null && now + 2000 < s.lastSyncNow) {   // Sensoruhr ist zurückgesprungen: Sensor wurde neu gestartet
+    s.offs = []; s.contigT = 0; s.seen.clear(); s.seqSet.clear(); s.seqContig = null;
+  }
+  // Lücke in den laufenden Nummern, obwohl die Verbindung steht (einzelne Meldung bei schwachem Signal verloren)?
+  // Erst nachfordern, wenn sie bei zwei Zeitsignalen hintereinander noch offen ist.
+  if (lastSeq && s.seqContig != null && lastSeq > s.seqContig && !s.replaying && !s.needReplay && session && s.ctrl) {
+    if (++s.gapSeen >= 2) { s.gapSeen = 0; requestSeqReplay(s, s.seqContig + 1); }
+  } else s.gapSeen = 0;
+  s.lastSyncNow = now; s.proto = 3;
+  syncClock(s, now);
+  if (s.early) { const e = s.early; s.early = null; e.forEach(d => onEvent(s, d)); }
+  if (s.needReplay) {
+    s.needReplay = false;
+    if (session) {
+      const fromSession = Math.max(0, Math.round(session.start - s.offset) - 5000);
+      requestReplay(s, s.contigT ? Math.max(s.contigT + 1, fromSession) : fromSession);
+    } else s.contigT = Math.max(s.contigT, now, s.liveMax || 0);   // ohne Training nichts Altes holen
+    renderSensors();
+  }
+}
+
+async function requestSeqReplay(s, fromSeq) {
+  s.replaying = true; s.replayN = 0; s.replayFromAt = Date.now() - 120000; s.replayStart = Date.now();
+  const b = new Uint8Array(3); b[0] = 4;
+  new DataView(b.buffer).setUint16(1, fromSeq, true);
+  try { await s.ctrl.writeValue(b); } catch { s.replaying = false; }
+  renderSensors();
+}
+
+async function requestReplay(s, fromT) {
+  if (!s.ctrl) return;
+  s.replaying = true; s.replayN = 0; s.replayFromAt = fromT + s.offset; s.replayStart = Date.now();
+  const b = new Uint8Array(5); b[0] = 2;
+  new DataView(b.buffer).setUint32(1, fromT, true);
+  try { await s.ctrl.writeValue(b); } catch { s.replaying = false; s.needReplay = true; }
+  renderSensors();
+}
+
+function onReplayEnd(s, endT) {
+  s.replaying = false;
+  s.contigT = Math.max(s.contigT, endT, s.liveMax || 0);
+  if (s.replayN) s.recovered = (s.recovered || 0) + s.replayN;
+  if (session && s.replayN) {
+    // Sprünge im nachgeladenen Zeitraum neu auswerten: ihre Anlaufschritte können erst jetzt vollständig sein
+    for (const j of session.jumps) if (j.at >= s.replayFromAt - 3000) {
+      j.app = (j.v2 || session.v2) ? analyzeApproach(session.steps, j.to) : null;
+      if (!j.label) j.pred = classify(j);
+      checkSingle(j);
+    }
+    markDirty(true);
+    toast(`${s.name}: ${s.replayN} verpasste Ereignisse nachgeladen`);
+  }
+  renderSensors(); renderAll();
+}
+const anyReplaying = () => [...sensors.values()].some(s => s.replaying);
+
+// ---------- Firmware v2 ----------
+function onEventV2(s, dv) {
+  const type = dv.getUint8(0), sendT = dv.getUint32(1, true);
+  const toPhone = syncClock(s, sendT);
+  if (type === 1 && dv.byteLength >= 18) {
+    const at = Math.round(toPhone(sendT - dv.getUint16(5, true)));
+    addStep([at, s.side === 'L' ? 0 : s.side === 'R' ? 1 : 2,
+             dv.getUint16(7, true) / 100, dv.getUint16(9, true),
+             dv.getUint8(11) * 10, dv.getUint8(12) * 10, dv.getUint8(13) * 10,
+             dv.getUint8(14) / 16, dv.getUint8(15) / 16, dv.getUint8(16) / 16,
+             dv.getUint8(17) & 1]);
+  } else if (type === 2 && dv.byteLength >= 16) {
+    const tLand = sendT - dv.getUint16(5, true);
+    if (tLand === s.lastT) return;
+    s.lastT = tLand;
+    footEvent({ sensor: s.name, side: s.side, at: Math.round(toPhone(tLand)),
+                flight: dv.getUint16(7, true), h: dv.getUint16(9, true) / 10,
+                peak: dv.getUint16(11, true) / 100, contact: dv.getUint16(13, true),
+                clipped: !!(dv.getUint8(15) & 1), v2: true });
+  }
+}
+
+function onJumpV1(s, dv) {
+  if (dv.byteLength < 10) return;
+  const t = dv.getUint32(0, true);
+  if (t === s.lastT) return;
+  s.lastT = t;
+  footEvent({ sensor: s.name, side: s.side, at: Date.now() - V1_DELAY_MS,
+              flight: dv.getUint16(4, true), h: dv.getUint16(6, true) / 10,
+              peak: dv.getUint16(8, true) / 100, contact: 0, clipped: false, v2: false });
+}
+
+// ======================================================================
+// Schritte und Sprünge
+// ======================================================================
+// in eine nach Zeit sortierte Liste einfügen (nachgelieferte Ereignisse sind älter)
+function insertSorted(arr, item, key) {
+  const t = key(item);
+  if (!arr.length || key(arr[arr.length - 1]) <= t) { arr.push(item); return; }
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (key(arr[mid]) <= t) lo = mid + 1; else hi = mid; }
+  arr.splice(lo, 0, item);
+}
+
+function addStep(st) {
+  const cut = Date.now() - 10000;
+  if (st[S_T] >= cut) {
+    insertSorted(stepBuf, st, x => x[S_T]);
+    while (stepBuf.length && stepBuf[0][S_T] < cut) stepBuf.shift();
+  }
+  if (session && st[S_T] >= session.start - 5000) { insertSorted(session.steps, st, x => x[S_T]); session.v2 = true; markDirty(); }
+  syncTestStep(st);
+  if (calib) { calib.count++; calib.sides.add(st[S_SIDE]); $('btnCalib').textContent = `Fertig (${calib.count} Schritte)`; }
+}
+
+function footEvent(ev) {
+  if (pending && pending.ev.sensor !== ev.sensor && Math.abs(ev.at - pending.ev.at) <= PAIR_MS) {
+    clearTimeout(pending.timer);
+    const a = pending.ev; pending = null;
+    commitJump(buildPair(a, ev));
+    return;
+  }
+  if (pending) { clearTimeout(pending.timer); commitSingle(pending.ev); }
+  // etwas länger warten als PAIR_MS, weil die zweite Meldung per Funk später ankommen kann
+  pending = { ev, timer: setTimeout(() => { const p = pending; pending = null; commitSingle(p.ev); }, PAIR_MS + 150) };
+}
+
+function buildPair(a, ev) {
+  const L = a.side === 'L' ? a : ev, R = a.side === 'L' ? ev : a;
+  const cs = [a.contact, ev.contact].filter(c => c > 0);
+  // Der Fuß, der zuletzt aufsetzt, hat den kürzeren Kontakt und macht den eigentlichen Absprung.
+  const toL = L.at - L.flight, toR = R.at - R.flight;
+  return { at: Math.min(a.at, ev.at), feet: 'B', h: (a.h + ev.h) / 2, toL, toR,
+           flight: Math.round((a.flight + ev.flight) / 2), peak: Math.max(a.peak, ev.peak),
+           hL: L.h, hR: R.h, peakL: L.peak, peakR: R.peak,
+           contact: cs.length ? Math.min(...cs) : 0, contactL: L.contact || null, contactR: R.contact || null,
+           clipped: a.clipped || ev.clipped, v2: a.v2 || ev.v2, sensors: [a.sensor, ev.sensor] };
+}
+
+function commitSingle(ev) {
+  // Gibt es schon einen Einzelfuß-Sprung vom anderen Schuh zur selben Zeit? Dann zusammenführen.
+  // (passiert, wenn ein Schuh live gemeldet hat und der andere erst nachliefert)
+  if (session) {
+    for (let i = session.jumps.length - 1; i >= 0; i--) {
+      const j = session.jumps[i];
+      if (j.at < ev.at - PAIR_MS - 2000) break;
+      if (j.sensors && j.sensors.length === 1 && j.sensors[0] !== ev.sensor && (j.feet === 'L' || j.feet === 'R')
+          && j.feet !== ev.side && Math.abs(j.at - ev.at) <= PAIR_MS) { mergeInto(j, ev); return; }
+    }
+  }
+  const j = commitJump({ at: ev.at, feet: ev.side, h: ev.h, flight: ev.flight, peak: ev.peak,
+               hL: ev.side === 'L' ? ev.h : null, hR: ev.side === 'R' ? ev.h : null,
+               peakL: ev.side === 'L' ? ev.peak : null, peakR: ev.side === 'R' ? ev.peak : null,
+               contact: ev.contact, clipped: ev.clipped, v2: ev.v2, sensors: [ev.sensor] });
+  // Die Landung des anderen Fußes kann noch unterwegs sein: kurz warten, dann prüfen.
+  if (!anyReplaying()) setTimeout(() => { if (checkSingle(j)) { markDirty(true); renderAll(); } }, 900);
+}
+
+// ---------- Einbeiniger Sprung oder nur ein Bein angehoben? ----------
+// Bei einem echten Sprung ist der ganze Körper in der Luft: Der andere Fuß berührt während der
+// Flugphase den Boden nicht und kommt um die Landung herum ebenfalls auf. Hebt man nur ein Bein,
+// steht der andere Fuß die ganze Zeit (keine Landung) oder macht währenddessen einen Schritt.
+// Geprüft wird nur, wenn der andere Schuh im Training überhaupt Daten liefert.
+const OTHER_CODE = { L: 1, R: 0 };
+function checkSingle(j) {
+  if (!session || !j || !session.jumps.includes(j)) return false;
+  if (j.feet !== 'L' && j.feet !== 'R') return false;
+  if (j.manual) return false;                         // von Hand markiert: nichts überschreiben
+  const oc = OTHER_CODE[j.feet], otherFeet = j.feet === 'L' ? 'R' : 'L';
+  const S = session.steps;
+  const active = S.some(s => s[S_SIDE] === oc && Math.abs(s[S_T] - j.at) < 30000)
+              || session.jumps.some(o => o !== j && (o.feet === 'B' || o.feet === otherFeet) && Math.abs(o.at - j.at) < 30000);
+  let bad = false;
+  if (active) {
+    const to = j.at - j.flight;
+    const during = S.some(s => s[S_SIDE] === oc && s[S_T] > to + 50 && s[S_T] < j.at - 50);
+    const landed = S.some(s => s[S_SIDE] === oc && s[S_T] >= j.at - 200 && s[S_T] <= j.at + 250);
+    bad = during || !landed;
+  }
+  const before = !!j.autoFake;
+  if (bad) { j.fake = true; j.autoFake = true; }
+  else if (j.autoFake) { j.fake = false; j.autoFake = false; }
+  return before !== !!j.autoFake;
+}
+
+function mergeInto(j, ev) {
+  const a = { sensor: j.sensors[0], side: j.feet, at: j.at, flight: j.flight, h: j.hRaw ?? j.h,
+              peak: j.peak, contact: j.contact, clipped: j.clipped, v2: j.v2 };
+  Object.assign(j, buildPair(a, ev), { hRaw: null, hLRaw: null, hRRaw: null });
+  if (j.autoFake) { j.fake = false; j.autoFake = false; }   // beide Füße waren in der Luft
+  correctHeight(j);
+  j.to = j.at - j.flight;
+  j.app = (j.v2 || session.v2) ? analyzeApproach(session.steps, j.to) : null;
+  if (!j.label) j.pred = classify(j);
+  session.jumps.sort((x, y) => x.at - y.at);
+  markDirty(true);
+  if (!viewed && !anyReplaying()) renderAll();
+}
+
+// ---------- Stemmschritt: wie weit setzen die zwei Füße vor dem Absprung nacheinander auf? ----------
+// Beim Angriff setzt erst der eine Fuß auf, der andere einen Tick später (Stemmschritt).
+// Beim Block stehen oder landen beide Füße fast gleichzeitig.
+// Aufsetzen = Absprung minus Kontaktzeit. Die Kontaktzeit misst jeder Sensor mit seiner eigenen Uhr,
+// nur der Unterschied der Absprungzeiten hängt vom Uhrenabgleich zwischen den Schuhen ab.
+// Ergebnis in ms: positiv = rechts hat später aufgesetzt, negativ = links später, null = unbekannt.
+function plantGapOf(j) {
+  if (j.feet === 'B' && j.contactL > 0 && j.contactR > 0) {
+    const toL = j.toL ?? j.to, toR = j.toR ?? j.to;
+    return Math.round((toR - j.contactR) - (toL - j.contactL));
+  }
+  return j.app && j.app.stepGapLR != null ? j.app.stepGapLR : null;
+}
+const STAGGER_MS = 60;     // ab diesem Abstand zählt es als Stemmschritt (Startwert, wird mit Markierungen gelernt)
+
+// ---------- Höhe korrigieren: Landung mit leicht gebeugten Beinen ----------
+// Landet der Körperschwerpunkt um d tiefer, als er beim Absprung war, ist die Flugzeit
+//   t = sqrt(2h/g) + sqrt(2(h+d)/g).
+// Nach h aufgelöst (q = t / sqrt(2/g), u = sqrt(h)):  u = (q² − d) / (2q)
+function heightFromFlight(flightMs) {
+  const q = (flightMs / 1000) / Math.sqrt(2 / G), d = (settings.landDrop || 0) / 100;
+  const u = (q * q - d) / (2 * q);
+  return u > 0 ? u * u * 100 : 0;          // cm
+}
+function correctHeight(j) {
+  if (j.hRaw == null) { j.hRaw = j.h; j.hLRaw = j.hL; j.hRRaw = j.hR; }   // Sensorwerte aufheben
+  const h = heightFromFlight(j.flight), off = j.hRaw - h;
+  j.h = h;
+  j.hL = j.hLRaw != null ? Math.max(0, j.hLRaw - off) : null;
+  j.hR = j.hRRaw != null ? Math.max(0, j.hRRaw - off) : null;
+}
+const v0Of = j => Math.sqrt(2 * G * j.h / 100);
+const rsiOf = j => j.contact >= 50 && j.contact <= 1000 ? (j.h / 100) / (j.contact / 1000) : null;   // Höhe [m] / Kontaktzeit [s]   // Absprunggeschwindigkeit aus der korrigierten Höhe
+
+async function recorrectAll() {
+  for (const ses of [...saved, session].filter(Boolean)) {
+    ses.jumps.forEach(correctHeight);
+    if (ses !== session) await dbPutSession(ses);
+  }
+  if (session) markDirty(true);
+  renderAll();
+}
+
+function commitJump(j) {
+  correctHeight(j);
+  if (!session) {
+    if (askRestart) { offerRestart(j); return j; }   // nach "Training beenden" nicht sofort neu starten
+    startSession(true);
+  }
+  j.to = j.at - j.flight;                  // Zeitpunkt des Absprungs
+  j.app = (j.v2 || session.v2) ? analyzeApproach(session.steps, j.to) : null;
+  j.label = null;
+  j.pred = classify(j);
+  insertSorted(session.jumps, j, x => x.at);
+  markDirty(true);
+  if (anyReplaying()) return j;              // beim Nachladen erst am Ende neu zeichnen
+  if (!viewed) renderAll(true);
+  if (learnOpen) { renderLearn(); try { navigator.vibrate && navigator.vibrate(60); } catch {} }
+  return j;
+}
+
+// ---------- Anlauf: Schritte vor dem Absprung rückwärts verfolgen ----------
+function analyzeApproach(steps, to) {
+  const cand = [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const t = steps[i][S_T];
+    if (t < to - 4000) break;
+    if (t <= to + 40) cand.push(steps[i]);
+  }
+  cand.sort((a, b) => a[S_T] - b[S_T]);
+  const chain = [];
+  let tPrev = to;
+  for (let i = cand.length - 1; i >= 0; i--) {
+    const gap = tPrev - cand[i][S_T];
+    if (gap > (chain.length ? 900 : 700)) break;   // längere Pause = gehört nicht mehr zum Anlauf
+    if (to - cand[i][S_T] > 2500) break;            // ein Anlauf dauert nicht länger als 2,5 s
+    chain.unshift(cand[i]); tPrev = cand[i][S_T];
+  }
+  const n = chain.length;
+  // Ruhe vor dem Anlauf: Abstand zum letzten Bodenkontakt davor (vor dem Aufschlag steht man meist ein paar Sekunden still)
+  const startT = n ? chain[0][S_T] : to;
+  let prevT = null;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const t = steps[i][S_T];
+    if (t < startT - 30000) break;
+    if (t < startT - 5 && (prevT == null || t > prevT)) prevT = t;
+  }
+  const rest = prevT == null ? 30000 : startT - prevT;
+  const gaps = [];
+  for (let i = 1; i < n; i++) gaps.push(chain[i][S_T] - chain[i - 1][S_T]);
+  const lats = [], latsPre = [], rots = [];
+  chain.forEach((st, i) => {
+    const g = [st[S_G], st[S_G + 1], st[S_G + 2]], sum = g[0] + g[1] + g[2];
+    if (sum < 100) return;                          // kaum Bewegung -> keine Aussage
+    const l = 1 - g[pitchAxis(steps, st[S_SIDE])] / sum;
+    lats.push(l); rots.push(sum);
+    if (i < n - 2) latsPre.push(l);                 // die letzten zwei sind der Stemmschritt, da dreht der Fuß ein
+  });
+  // letztes Aufsetzen je Fuß kurz vor dem Absprung (Ersatz, wenn die Sprungmeldung keine Kontaktzeit hat)
+  let lastL = null, lastR = null;
+  for (const st of chain) { if (to - st[S_T] > 700) continue; if (st[S_SIDE] === 0) lastL = st[S_T]; else if (st[S_SIDE] === 1) lastR = st[S_T]; }
+  return { n, gaps, lastGap: gaps.length ? gaps[gaps.length - 1] : null, meanGap: gaps.length ? mean(gaps) : null,
+           dur: n ? to - chain[0][S_T] : 0, rest, lat: lats.length ? mean(lats) : null, rot: rots.length ? mean(rots) : null,
+           latPre: latsPre.length ? mean(latsPre) : null,
+           stepGapLR: lastL != null && lastR != null ? Math.round(lastR - lastL) : null };
+}
+
+// Die Achse, um die sich der Fuß beim normalen Vorwärtsschritt am stärksten dreht (Abrollen).
+// Wird aus allen Schritten des Trainings geschätzt, damit die Einbaulage egal ist.
+const pitchCache = new Map();
+function pitchAxis(steps, side) {
+  const key = side + ':' + Math.floor(steps.length / 50);
+  if (pitchCache.has(key)) return pitchCache.get(key);
+  const sel = steps.filter(s => s[S_SIDE] === side && s[S_G] + s[S_G + 1] + s[S_G + 2] > 150).slice(-400);
+  let ax = 1;
+  if (sel.length >= 5) {
+    const m = [0, 1, 2].map(i => median(sel.map(s => s[S_G + i])));
+    ax = m.indexOf(Math.max(...m));
+  }
+  pitchCache.set(key, ax);
+  return ax;
+}
+
+// ======================================================================
+// Sprungart erkennen: erst Regeln, dann aus eigenen Markierungen lernen (k nächste Nachbarn)
+// ======================================================================
+function features(j) {
+  const a = j.app;
+  if (!a) return null;
+  const pg = plantGapOf(j);
+  return [Math.min(a.n, 6), a.lastGap ?? 800, a.meanGap ?? 800, a.latPre ?? a.lat ?? 0.5, (a.rot ?? 0) / 100,
+          j.contact || 0, Math.min(a.dur, 4000), j.feet === 'B' ? 1 : 0, Math.min(a.rest ?? 2000, 15000),
+          pg == null ? 0 : Math.min(Math.abs(pg), 400), pg == null ? 0 : Math.max(-400, Math.min(400, pg))];
+}
+
+function ruleClassify(j) {
+  const a = j.app;
+  if (!a) return null;
+  // seitlich nur nach den Schritten vor dem Stemmschritt beurteilen: beim Stemmschritt dreht der Fuß immer ein
+  const latV = a.latPre ?? (a.n >= 4 ? a.lat : null);
+  const sideways = latV != null && latV >= 0.5;
+  const pg = plantGapOf(j), stagger = pg != null && Math.abs(pg) >= STAGGER_MS;
+  if (a.n >= 2 && !sideways && (a.rest ?? 0) >= 3000) return 'Aufschlag';   // erst Stillstand, dann Anlauf
+  if (j.feet !== 'B' && a.n >= 2) return 'Angriff';                         // einbeinig mit Anlauf (z. B. Schuss am Netz)
+  if (pg != null) return stagger && (a.n >= 2 || !sideways) ? 'Angriff' : 'Block';
+  // ohne Stemmschritt-Messung: Anlauf nach vorne = Angriff
+  if (a.n >= 2 && !sideways) return 'Angriff';
+  return 'Block';
+}
+
+function trainingSet() {
+  if (trainCache) return trainCache;
+  const all = [...saved];
+  if (session && !saved.some(s => s.id === session.id)) all.push(session);
+  const X = [], y = [];
+  for (const ses of all) for (const j of ses.jumps) {
+    if (!j.label || j.fake) continue;
+    const f = features(j); if (!f) continue;
+    X.push(f); y.push(j.label);
+  }
+  const dims = X.length ? X[0].length : 0;
+  const mu = [], sg = [];
+  for (let d = 0; d < dims; d++) {
+    const col = X.map(r => r[d]);
+    mu[d] = mean(col); sg[d] = sd(col) || 1;
+  }
+  trainCache = { X, y, mu, sg, classes: new Set(y).size };
+  return trainCache;
+}
+
+function classify(j) {
+  const f = features(j);
+  if (!f) return null;
+  const T = trainingSet();
+  if (T.X.length < 10 || T.classes < 2) return ruleClassify(j);
+  const z = r => r.map((v, d) => (v - T.mu[d]) / T.sg[d]);
+  const q = z(f);
+  const dist = T.X.map((r, i) => { const zr = z(r); return [Math.hypot(...zr.map((v, d) => v - q[d])), T.y[i]]; })
+                  .sort((a, b) => a[0] - b[0]);
+  const k = Math.min(5, dist.length), votes = {};
+  for (let i = 0; i < k; i++) votes[dist[i][1]] = (votes[dist[i][1]] || 0) + 1 / (dist[i][0] + 0.1);
+  return Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+function typeOf(j) { return j.fake ? 'kein Sprung' : (j.label || j.pred || '?'); }
+const jumpsOf = ses => ses ? ses.jumps.filter(j => !j.fake) : [];   // ohne als Fehlerkennung markierte
+
+function setLabel(ses, idx, label) {
+  const j = ses.jumps[idx];
+  if (!j) return;
+  j.fake = label === FAKE;
+  j.label = (label && label !== FAKE) ? label : null;
+  j.manual = true; j.autoFake = false;
+  trainCache = null;
+  for (const o of ses.jumps) if (!o.label) o.pred = classify(o);   // neu Gelerntes sofort anwenden
+  if (ses === session) markDirty(true); else dbPutSession(ses);
+  renderAll();
+}
+
+// ======================================================================
+// Auswertung
+// ======================================================================
+function analyze(ses) {
+  const J = jumpsOf(ses), S = ses.steps || [];
+  const end = ses.end || Date.now();
+  const r = { n: J.length, durMin: (end - ses.start) / 60000 };
+  const hs = J.map(j => j.h);
+  if (r.n) {
+    r.best = Math.max(...hs); r.avg = mean(hs); r.sd = sd(hs);
+    if (r.n >= 20) {
+      const f10 = mean(hs.slice(0, 10)), l10 = mean(hs.slice(-10));
+      r.fatigue = (l10 - f10) / f10 * 100;
+    }
+    const top = [...hs].sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(r.n * 0.2)));
+    r.top20 = mean(top) - r.avg;
+  }
+  // aktive Zeit: alle Ereignisse, Lücken über 5 s zählen als Pause
+  const times = S.map(s => s[S_T]).concat(J.map(j => j.at)).sort((a, b) => a - b);
+  let active = 0;
+  for (let i = 1; i < times.length; i++) { const d = times[i] - times[i - 1]; if (d <= 5000) active += d; }
+  r.activeMin = active / 60000;
+  r.jpm = r.durMin > 0.5 ? r.n / r.durMin : null;
+  r.jpmActive = r.activeMin > 1 ? r.n / r.activeMin : null;
+
+  // Schritte und Strecke
+  const sides = new Set(S.map(s => s[S_SIDE]));
+  r.oneSided = sides.size === 1;
+  r.steps = S.length * (r.oneSided ? 2 : 1);
+  r.dist = r.steps * settings.stepLen;
+  if (S.length) {
+    const ts = S.map(s => s[S_T]).sort((a, b) => a - b);
+    let best = 0, lo = 0;
+    for (let hi = 0; hi < ts.length; hi++) { while (ts[hi] - ts[lo] > 3000) lo++; best = Math.max(best, hi - lo + 1); }
+    r.cadMax = best / 3 * (r.oneSided ? 2 : 1);
+  }
+
+  // Absprung
+  const withC = J.filter(j => j.contact >= 50 && j.contact <= 1000);
+  const m = settings.mass;
+  r.contact = withC.length ? mean(withC.map(j => j.contact)) : null;
+  r.rsi = withC.length ? mean(withC.map(rsiOf)) : null;
+  r.rsiBest = withC.length ? Math.max(...withC.map(rsiOf)) : null;
+  r.v0 = r.n ? mean(J.map(v0Of)) : null;
+  r.v0Best = r.n ? Math.max(...J.map(v0Of)) : null;
+  // Leistung nach Sayers (1999): P = 60,7·h[cm] + 45,3·m[kg] − 2055
+  r.powerAvg = r.n ? 60.7 * r.avg + 45.3 * m - 2055 : null;
+  r.powerBest = r.n ? 60.7 * r.best + 45.3 * m - 2055 : null;
+  // mittlere Kraft im letzten Bodenkontakt: F = m·(v0/t + g)
+  r.force = withC.length ? mean(withC.map(j => m * (v0Of(j) / (j.contact / 1000) + G))) : null;
+
+  // Landung
+  if (r.n) {
+    const pk = J.map(j => j.peak);
+    r.peakMax = Math.max(...pk); r.peakAvg = mean(pk);
+    r.clipped = J.filter(j => j.clipped).length;
+    r.load = pk.reduce((a, b) => a + b, 0);
+    const both = J.filter(j => j.peakL && j.peakR);
+    if (both.length >= 5) {
+      const l = mean(both.map(j => j.peakL)), rr = mean(both.map(j => j.peakR));
+      r.asym = (l - rr) / ((l + rr) / 2) * 100;
+    }
+  }
+  r.feet = { L: J.filter(j => j.feet === 'L').length, R: J.filter(j => j.feet === 'R').length, B: J.filter(j => j.feet === 'B').length };
+  return r;
+}
+
+function insight(ses) {
+  const r = analyze(ses), out = [];
+  if (r.n >= 5) out.push(`Deine besten 20 % der Sprünge liegen ${nf(r.top20)} cm über deinem Schnitt. So viel wäre drin, wenn jeder Sprung so gut wäre wie deine guten.`);
+  if (r.fatigue != null) {
+    out.push(r.fatigue < -5
+      ? `Die letzten 10 Sprünge waren ${nf(-r.fatigue, 0)} % niedriger als die ersten 10. Das spricht für Ermüdung.`
+      : r.fatigue > 5
+        ? `Die letzten 10 Sprünge waren ${nf(r.fatigue, 0)} % höher als die ersten 10. Du warst am Anfang wohl noch nicht ganz warm.`
+        : `Zwischen den ersten und letzten 10 Sprüngen gibt es kaum einen Unterschied (${nf(r.fatigue, 0)} %).`);
+  }
+  let pool = jumpsOf(ses).filter(j => j.app && j.app.n >= 2);
+  if (pool.length < 12) pool = jumpsOf(ses).filter(j => j.app);
+  if (pool.length < 12) {
+    out.push(ses.v2 || pool.length
+      ? `Für eine Auswertung der Technik brauche ich mindestens 12 Sprünge mit Schrittdaten (bisher ${pool.length}).`
+      : 'Für eine Auswertung der Technik braucht es die Firmware v2 (Schrittdaten).');
+    return out;
+  }
+  const cand = [
+    { name: 'Kontaktzeit beim Absprung', unit: 'ms', get: j => j.contact >= 50 && j.contact <= 1000 ? j.contact : null },
+    { name: 'Zeit zwischen den letzten zwei Schritten', unit: 'ms', get: j => j.app.lastGap },
+    { name: 'Dauer des Anlaufs', unit: 'ms', get: j => j.app.n >= 2 ? j.app.dur : null },
+    { name: 'Zahl der Anlaufschritte', unit: '', get: j => j.app.n },
+    { name: 'mittlere Zeit zwischen den Anlaufschritten', unit: 'ms', get: j => j.app.meanGap }
+  ];
+  let best = null;
+  for (const c of cand) {
+    const p = pool.map(j => [c.get(j), j.h]).filter(x => x[0] != null);
+    if (p.length < 12) continue;
+    const xs = p.map(x => x[0]), ys = p.map(x => x[1]);
+    const mx = mean(xs), my = mean(ys), sx = sd(xs), sy = sd(ys);
+    if (!sx || !sy) continue;
+    const rr = p.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / ((p.length - 1) * sx * sy);
+    if (!best || Math.abs(rr) > Math.abs(best.r)) best = { c, r: rr, b: rr * sy / sx, xs, mx, n: p.length };
+  }
+  if (!best || Math.abs(best.r) < 0.3) {
+    out.push('In deinen Anlauf-Werten habe ich keinen deutlichen Zusammenhang mit der Sprunghöhe gefunden. Das kann heißen, dass dein Anlauf gleichmäßig ist, oder dass es noch zu wenige Sprünge sind.');
+    return out;
+  }
+  const { c, r: rr, b, xs, mx } = best;
+  const target = b > 0 ? quantile(xs, 0.75) : quantile(xs, 0.25);
+  const gain = b * (target - mx);
+  const dir = b > 0 ? 'größer' : 'kleiner';
+  out.push(`Am stärksten hängt deine Sprunghöhe mit der ${c.name} zusammen (r = ${nf(rr, 2)}, ${best.n} Sprünge): Je ${dir} der Wert, desto höher der Sprung. ` +
+    `Im Schnitt liegst du bei ${nf(mx, 0)} ${c.unit}, bei deinem besten Viertel ${b > 0 ? 'bei mindestens' : 'bei höchstens'} ${nf(target, 0)} ${c.unit}. ` +
+    `Wenn du das regelmäßig schaffst, wären nach deinen Daten etwa ${nf(gain)} cm mehr im Schnitt drin.`);
+  out.push('Das ist ein Zusammenhang in deinen Messwerten. Ob genau das die Ursache ist, zeigt erst ein Test: bewusst so springen und schauen, ob die Höhe steigt.');
+  return out;
+}
+
+// ======================================================================
+// Training starten, beenden, speichern
+// ======================================================================
+// Nach dem Beenden startet das nächste Training nicht von selbst, sondern die App fragt nach.
+let askRestart = false, restartBuf = [], restartMute = 0;
+function offerRestart(j) {
+  if (calRun) return;                                  // während der Kalibrierung zählt nichts
+  const now = Date.now();
+  restartBuf = restartBuf.filter(x => x.at > now - 60000);
+  restartBuf.push(j);
+  if (now < restartMute || !$('againBg').hidden) return;
+  const n = restartBuf.length;
+  $('againTitle').textContent = n === 1 ? 'Gerade wurde ein Sprung erkannt. Neues Training starten?' : `Gerade wurden ${n} Sprünge erkannt. Neues Training starten?`;
+  $('againBg').hidden = false;
+}
+function acceptRestart() {
+  $('againBg').hidden = true;
+  const buf = restartBuf; restartBuf = [];
+  startSession();
+  buf.sort((a, b) => a.at - b.at).forEach(j => commitJump(j));
+}
+function declineRestart() {
+  $('againBg').hidden = true; restartBuf = [];
+  restartMute = Date.now() + 120000;   // 2 Minuten Ruhe, dann fragt die App wieder
+}
+
+function startSession(auto = false) {
+  viewed = null; askRestart = false; restartBuf = []; $('againBg').hidden = true;
+  if (typeof closeWelcome === 'function') closeWelcome();
+  session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
+  if (auto) toast('Training automatisch gestartet');
+  requestWakeLock();
+  markDirty(true); renderAll();
+}
+
+async function stopSession() {
+  if (!session) return;
+  if (pending) { clearTimeout(pending.timer); const p = pending; pending = null; commitSingle(p.ev); }
+  session.end = Date.now();
+  askRestart = true; restartMute = 0;
+  if ([...sensors.values()].some(x => x.demo)) session.demo = true;
+  const s = session; session = null;
+  if (s.jumps.length) {
+    await dbPutSession(s); saved.unshift(s); allSaved.unshift(s);
+  } else toast('Keine Sprünge – nicht gespeichert');
+  await dbSetKV(curKey(), null);
+  trainCache = null;
+  releaseWakeLock();
+  if (learnOpen) { learnOpen = false; $('learn').hidden = true; }
+  learnUndo = [];
+  renderAll();
+  if (s.jumps.length) setTimeout(() => rankSync(true), 500);
+  return s.jumps.length ? s : null;
+}
+
+function markDirty(now = false) {
+  dirty = true;
+  if (now || Date.now() - lastSave > 3000) saveCurrent();
+}
+async function saveCurrent() {
+  if (!db || !dirty) return;
+  dirty = false; lastSave = Date.now();
+  try { await dbSetKV(curKey(), session); } catch { toast('Speichern fehlgeschlagen'); }
+}
+
+async function requestWakeLock() {
+  if (NATIVE) { if (session) FaltumNative.keepScreenOn(true); return; }
+  try { if ('wakeLock' in navigator && session) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+}
+function releaseWakeLock() { if (NATIVE) FaltumNative.keepScreenOn(false); try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && session) requestWakeLock();
+  if (document.visibilityState === 'hidden') { dirty = true; saveCurrent(); }
+});
+
+// ======================================================================
+// Anzeige
+// ======================================================================
+// Verbindung: "Daten kommen" heißt, es kam in den letzten Sekunden wirklich etwas an.
+// Ab Firmware v3 schickt der Sensor jede Sekunde ein Zeitsignal, ab v3.3 mit Signalstärke.
+function linkState(s) {
+  if (s.status !== 'verbunden') return { cls: s.status === 'getrennt' ? 'off' : 'wait', text: s.status, q: 0 };
+  const age = s.lastPkt ? (Date.now() - s.lastPkt) / 1000 : Infinity;
+  const recent = s.syncTimes.filter(t => Date.now() - t < 10000).length;   // erwartet: 10 in 10 s
+  let q;
+  if (s.rssi != null) q = s.rssi >= -65 ? 4 : s.rssi >= -75 ? 3 : s.rssi >= -85 ? 2 : 1;
+  else q = s.proto >= 3 ? Math.max(1, Math.round(recent / 10 * 4)) : 0;
+  if (s.proto >= 3 && age > 3) return { cls: 'wait', text: `verbunden, aber seit ${Math.round(age)} s keine Daten`, q: 0 };
+  if (s.proto >= 3 && recent < 7) q = Math.min(q, 1);
+  return { cls: 'on', text: s.proto >= 3 ? 'Daten kommen' : 'verbunden', q, age };
+}
+function barsHtml(q) { return `<span class="bars q${q}"><i></i><i></i><i></i><i></i></span>`; }
+
+// Logo-Zeichen als Sensor-Anzeige: oberer Balken = linker Sensor, unterer = rechter.
+// Gefüllt = verbunden (orange/rot bei wenig Akku), gestrichelt = verbindet, rot umrandet = getrennt, Umriss = kein Sensor.
+const MARK_D = ['M62,0 L154,0 L138,19 L64,19 C48,19 35,21 19.65,37.01 Q14.79,37.64 16.35,32.99 C21,20 32,0 62,0 Z',
+                'M60,29 L120,29 L104,48 L62,48 C46,48 33,50 17.65,66.01 Q12.79,66.64 14.35,61.99 C19,49 30,29 60,29 Z'];
+function markCls(side) {
+  const st = sideState(side), b = battOf(side);
+  let c = st.cls === 'none' ? '' : st.cls;
+  if (st.cls === 'on' && b && !b.chg && b.pct != null && battLevel(b.pct) !== 'ok') c += ' ' + battLevel(b.pct);
+  return c;
+}
+function markLabel() {
+  return ['L', 'R'].map(x => { const st = sideState(x), b = battOf(x);
+    return (x === 'L' ? 'Linker Sensor ' : 'Rechter Sensor ') + st.text + (b ? ', Akku ' + battText(b) : ''); }).join('; ');
+}
+function markSvg() {
+  return `<svg class="lmark" viewBox="12.97 -1.00 142.03 68.09" role="img" aria-label="${esc(markLabel())}">` +
+    `<path class="${markCls('L')}" d="${MARK_D[0]}"/><path class="${markCls('R')}" d="${MARK_D[1]}"/></svg>`;
+}
+// Akkuwert einer Seite als kurzer Text mit Warnstufe
+function sideTxt(side) {
+  const b = battOf(side);
+  if (!b) return { t: '–', c: '' };
+  return { t: battText(b), c: (b.chg ? '' : battLevel(b.pct)) + (b.live ? '' : ' stale') };
+}
+const ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+const ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+// Verbunden, aber stumm: Verbindung neu aufbauen
+function watchdog() {
+  for (const s of sensors.values()) {
+    if (s.replaying && s.replayStart && Date.now() - s.replayStart > 20000) s.replaying = false;   // Ende nie angekommen
+    if (s.demo || s.status !== 'verbunden' || s.proto < 3 || !s.lastPkt) continue;
+    if (Date.now() - s.lastPkt > 8000 && s.device && s.device.gatt.connected) {
+      toast(s.name + ': keine Daten, verbinde neu …');
+      s.lastPkt = Date.now();
+      try { s.device.gatt.disconnect(); } catch {}
+    }
+  }
+}
+
+// ---------- Verbinden-Bildschirm und Kurzanzeige ----------
+let connectOpen = false, connectAuto = false, connectDoneTimer = null;
+function sensorFor(side) { return [...sensors.values()].find(s => s.side === side && s.status !== 'neu') || null; }
+function sideState(side) { const s = sensorFor(side); return s ? linkState(s) : { cls: 'none', text: 'nicht verbunden', q: 0 }; }
+
+function openConnect(auto = false) {
+  connectOpen = true; connectAuto = auto; $('connect').hidden = false; document.body.style.overflow = 'hidden';
+  $('cShake').hidden = true; clearTimeout(openConnect.t);
+  openConnect.t = setTimeout(() => { if (connectOpen && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) $('cShake').hidden = false; }, 10000);
+  renderConnect();
+  if (NATIVE) {
+    const known = [...sensors.values()].some(s => !s.demo);
+    clearTimeout(openConnect.scanT);
+    openConnect.scanT = setTimeout(() => {
+      if (connectOpen && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) connectScan(true);
+    }, known ? 2500 : 300);
+  }
+}
+function closeConnect() {
+  connectOpen = false; clearTimeout(connectDoneTimer); connectDoneTimer = null;
+  $('connect').hidden = true; document.body.style.overflow = '';
+  if (startOnConnect) {
+    startOnConnect = false;
+    if (!session && ['L', 'R'].some(x => sideState(x).cls === 'on')) withCalibration(() => { if (!session) startSession(); });
+  }
+  renderAll();
+}
+
+function renderConnect() {
+  if (!connectOpen) return;
+  for (const side of ['L', 'R']) {
+    const st = sideState(side), el = $('slot' + side);
+    el.className = 'slot' + (st.cls === 'on' ? ' on' : '');
+    el.innerHTML = `<div class="big">${side}</div><div class="info">${side === 'L' ? 'Linker Schuh' : 'Rechter Schuh'}</div>
+      <div class="st">${st.cls === 'on' && st.q ? barsHtml(st.q) : ''}${esc(st.text)}</div>
+      <div class="sbatt">${battHtml(side, true)}</div>`;
+  }
+  $('cMark').innerHTML = markSvg();
+  const both = sideState('L').cls === 'on' && sideState('R').cls === 'on';
+  const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
+  $('cGo').textContent = both ? 'Weiter' : nOn ? 'Mit einem Sensor weiter' : 'Weiter ohne Sensoren';
+  if (both) $('cShake').hidden = true;
+  if (both && connectAuto && !connectDoneTimer) {
+    $('cAuto').textContent = 'Beide Sensoren liefern Daten.';
+    try { navigator.vibrate && navigator.vibrate(40); } catch {}
+    connectDoneTimer = setTimeout(() => { if (connectOpen) closeConnect(); }, 1000);
+  } else if (!both) $('cAuto').textContent = sensors.size ? '' : 'Schuhe anziehen, Sensoren kurz bewegen, dann verbinden.';
+}
+
+function renderSensorBar() {
+  const L = sideTxt('L'), R = sideTxt('R'), p = $('pillL');
+  p.innerHTML = `${markSvg()}<span class="sv"><i>L</i><span class="${L.c}">${L.t}</span></span><span class="sv"><i>R</i><span class="${R.c}">${R.t}</span></span>`;
+  p.setAttribute('aria-label', 'Sensoren: ' + markLabel());
+  $('pillR').hidden = true;
+  renderBattWarn();
+}
+
+// ---------- Daten für die eigene KI ----------
+function buildExport() {
+  const DAY = 86400000, since = Date.now() - 28 * DAY;
+  const all = [...saved]; if (session && !saved.includes(session)) all.push(session);
+  const list = all.filter(x => x.start >= since && jumpsOf(x).length).sort((a, b) => a.start - b.start);
+  const p = profile || {};
+  const L = [];
+  L.push('Du bist Athletiktrainer für Volleyball. Unten stehen meine Trainingsdaten der letzten 4 Wochen. Gemessen wurden sie mit Sensoren an beiden Schuhen (FaltumTracker).');
+  L.push('Erstelle mir daraus einen Trainingsplan für die nächsten 2 Wochen, zusätzlich zum Volleyballtraining.');
+  L.push('Achte dabei auf Folgendes:');
+  L.push('- Die Sprungbelastung pro Woche nicht sprunghaft erhöhen und Ruhetage einplanen, besonders vor Spielen.');
+  L.push('- Begründe jede Empfehlung kurz mit den Werten unten.');
+  L.push('- Wenn dir Angaben fehlen (Alter, Verletzungen, Ausstattung), frag erst nach.');
+  L.push('- Weise darauf hin, den Plan mit meinem Trainer abzusprechen.');
+  L.push('');
+  L.push('ÜBER MICH');
+  L.push(`Körpergewicht ${nf(p.mass, 0)} kg` + (p.height ? `, Größe ${p.height} cm` : '') + (p.pos ? `, Position: ${p.pos}` : ''));
+  if (p.goal) L.push('Ziel: ' + p.goal);
+  if (p.days) L.push('Trainings und Spiele: ' + p.days);
+  L.push('');
+  L.push('SO SIND DIE WERTE ZU LESEN');
+  L.push('- Sprunghöhe: aus der Flugzeit berechnet und für die Landehaltung korrigiert. Für Vergleiche untereinander gut, absolut noch nicht gegen eine Referenzmessung geprüft.');
+  L.push('- Landung in g: Aufprall am Schuh, deutlich höher als am Körper, nur untereinander vergleichbar. Landebelastung = Summe aller Landespitzen.');
+  L.push('- RSI = Sprunghöhe in m geteilt durch die Kontaktzeit des letzten Fußes in s. Höher = explosiver.');
+  L.push('- Ermüdung = Höhe der letzten 10 Sprünge gegenüber den ersten 10.');
+  L.push('- Sprungart (Angriff, Block, Aufschlag) erkennt die App aus dem Anlauf und kann sich irren.');
+  L.push('');
+  if (!list.length) { L.push('TRAININGS: In den letzten 4 Wochen wurden keine Trainings aufgezeichnet.'); return L.join('\n'); }
+  L.push('TRAININGS');
+  const weeks = {};
+  for (const ses of list) {
+    const r = analyze(ses), J = jumpsOf(ses), d = new Date(ses.start);
+    const types = {};
+    for (const j of J) { const t = typeOf(j); (types[t] ||= []).push(j.h); }
+    const tt = Object.entries(types).map(([t, hs]) => `${t === '?' ? 'unbekannt' : t} ${hs.length} (Ø ${nf(mean(hs))} cm)`).join(', ');
+    L.push(`${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${fmtDur((ses.end || Date.now()) - ses.start)}: ` +
+      `${r.n} Sprünge` + (r.jpm ? `, ${nf(r.jpm)}/min` : '') + `, bester ${nf(r.best)} cm, Ø ${nf(r.avg)} cm` +
+      (r.fatigue != null ? `, Ermüdung ${nf(r.fatigue, 0)} %` : '') +
+      (r.rsi ? `, RSI Ø ${nf(r.rsi, 2)}` : '') + (r.contact ? `, Kontakt Ø ${nf(r.contact, 0)} ms` : '') +
+      `, Landung Ø ${nf(r.peakAvg)} g, Belastung ${nf(r.load, 0)}` +
+      (ses.v2 ? `, ca. ${nf(r.dist / 1000, 1)} km` : '') + (tt ? ` | ${tt}` : ''));
+    const wk = Math.floor((Date.now() - ses.start) / (7 * DAY));
+    const w = weeks[wk] ||= { n: 0, load: 0, hs: [], count: 0 };
+    w.n += r.n; w.load += r.load; w.hs.push(...J.map(j => j.h)); w.count++;
+  }
+  L.push('');
+  L.push('PRO WOCHE (älteste zuerst)');
+  for (const k of Object.keys(weeks).map(Number).sort((a, b) => b - a)) {
+    const w = weeks[k];
+    L.push(`${k === 0 ? 'Diese Woche' : `Vor ${k} ${k === 1 ? 'Woche' : 'Wochen'}`}: ${w.count} ${w.count === 1 ? 'Training' : 'Trainings'}, ${w.n} Sprünge, Ø ${nf(mean(w.hs))} cm, bester ${nf(Math.max(...w.hs))} cm, Belastung ${nf(w.load, 0)}`);
+  }
+  return L.join('\n');
+}
+
+function openExport() {
+  $('exportText').value = buildExport();
+  $('exportShare').hidden = !(NATIVE || navigator.share);
+  $('exportBg').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeExport() { $('exportBg').hidden = true; document.body.style.overflow = ''; }
+async function copyExport() {
+  const t = $('exportText').value;
+  try { await navigator.clipboard.writeText(t); toast('Kopiert. Jetzt in deine KI einfügen.'); }
+  catch { $('exportText').select(); document.execCommand && document.execCommand('copy'); toast('Text markiert. Falls nötig, lange drücken und kopieren.'); }
+}
+
+// ---------- Zeit-Test: beide Sensoren aneinanderschlagen ----------
+let syncTest = null;
+function startSyncTest() {
+  const L = sensorFor('L'), R = sensorFor('R');
+  if (!L || !R || L.proto < 3 || R.proto < 3) { toast('Erst beide Sensoren verbinden (Firmware v3).'); return; }
+  syncTest = { L: [], R: [], hits: [] };
+  $('btnSyncApply').hidden = true; $('btnSyncTest').textContent = 'Test läuft …';
+  renderSyncTest();
+  clearTimeout(startSyncTest.t); startSyncTest.t = setTimeout(() => { if (syncTest) { finishSyncTest(); } }, 30000);
+}
+function syncTestStep(st) {
+  if (!syncTest) return;
+  const k = st[S_SIDE] === 0 ? 'L' : st[S_SIDE] === 1 ? 'R' : null;
+  if (!k) return;
+  syncTest[k].push(st[S_T]);
+  // Paare suchen: je ein Schlag links und rechts innerhalb von 300 ms
+  for (const tl of syncTest.L) {
+    const i = syncTest.R.findIndex(tr => Math.abs(tr - tl) <= 300);
+    if (i >= 0) { syncTest.hits.push(syncTest.R[i] - tl); syncTest.R.splice(i, 1); syncTest.L = syncTest.L.filter(x => x !== tl); break; }
+  }
+  const cut = st[S_T] - 1500;
+  syncTest.L = syncTest.L.filter(x => x > cut); syncTest.R = syncTest.R.filter(x => x > cut);
+  renderSyncTest();
+  if (syncTest.hits.length >= 5) finishSyncTest();
+}
+function renderSyncTest() {
+  const h = syncTest ? syncTest.hits : [];
+  $('syncOut').textContent = syncTest ? `${h.length} von 5 Schlägen erkannt` + (h.length ? `: ${h.map(x => (x > 0 ? '+' : '') + x).join(', ')} ms` : '') : '';
+}
+function finishSyncTest() {
+  const t = syncTest; syncTest = null; clearTimeout(startSyncTest.t);
+  $('btnSyncTest').textContent = 'Test starten';
+  if (!t || t.hits.length < 3) { $('syncOut').textContent = 'Zu wenige Schläge erkannt. Fester aneinanderschlagen und nochmal versuchen.'; return; }
+  const m = Math.round(median(t.hits)), spread = Math.round(Math.max(...t.hits) - Math.min(...t.hits));
+  const verdict = Math.abs(m) <= 15 && spread <= 30 ? 'Das reicht, um den Stemmschritt (meist über 60 ms) sicher zu erkennen.'
+                : Math.abs(m) > 15 && spread <= 30 ? 'Die Uhren liegen gleichmäßig versetzt. Mit „Versatz übernehmen“ gleicht die App das aus.'
+                : 'Die Werte schwanken stark. Nochmal testen, Handy näher an die Sensoren.';
+  $('syncOut').textContent = `Rechts liegt im Mittel ${m > 0 ? '+' : ''}${m} ms neben links, Schwankung ${spread} ms (${t.hits.map(x => (x > 0 ? '+' : '') + x).join(', ')} ms). ${verdict}` +
+    (settings.syncBias ? ` Bisher eingestellter Ausgleich: ${settings.syncBias} ms.` : '');
+  syncTest = null; finishSyncTest.m = m;
+  $('btnSyncApply').hidden = Math.abs(m) <= 5;
+}
+function applySyncBias() {
+  settings.syncBias = Math.round((settings.syncBias || 0) - (finishSyncTest.m || 0));
+  saveProfiles(); $('btnSyncApply').hidden = true;
+  toast(`Ausgleich gespeichert: rechts ${settings.syncBias > 0 ? '+' : ''}${settings.syncBias} ms`);
+}
+
+function renderSensors() {
+  renderLearn(); renderConnect(); renderSensorBar(); renderHomeSensors();
+  const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
+  $('sensSum').textContent = nOn === 2 ? 'beide verbunden' : nOn === 1 ? '1 von 2 verbunden' : 'nicht verbunden';
+  const list = $('sensorList');
+  if (!sensors.size) { list.innerHTML = '<div class="empty">Noch kein Sensor verbunden.</div>'; return; }
+  list.innerHTML = '';
+  for (const s of sensors.values()) {
+    const row = document.createElement('div'); row.className = 'sensor';
+    const L = linkState(s), cls = L.cls;
+    const bb = s.batt;
+    const info = [L.text, s.rssi != null && L.cls === 'on' ? s.rssi + ' dBm' : '',
+                  bb ? 'Akku ' + (bb.chg ? 'lädt' : bb.pct + ' %') + (bb.mv ? ` (${nf(bb.mv / 1000, 2)} V)` : '') : '', s.replaying ? 'lädt Verpasstes nach …' : '',
+                  s.recovered ? `${s.recovered} nachgeholt` : '', s.proto ? 'Firmware v' + s.proto : ''].filter(Boolean).join(' · ');
+    row.innerHTML = `<span class="dot ${cls}"></span>
+      <div class="grow"><div class="name">${L.cls === 'on' && L.q ? barsHtml(L.q) : ''}${esc(s.name)}${s.demo ? ' (Demo)' : ''}</div><div class="info">${esc(info)}</div></div>
+      ${s.ctrl ? '<button class="ghost small" data-a="reset">Zähler 0</button>' : ''}
+      <button class="ghost small" data-a="off">Trennen</button>`;
+    row.querySelector('[data-a=off]').onclick = () => disconnectSensor(s);
+    const rb = row.querySelector('[data-a=reset]'); if (rb) rb.onclick = () => resetSensor(s);
+    list.appendChild(row);
+  }
+}
+
+// Kachel: kleine Beschriftung, große Zahl. Antippen öffnet die Erklärung.
+const U = (v, unit) => v + '<small> ' + unit + '</small>';
+function tile(label, val, hint, key) {
+  return `<button class="tile tl"${key ? ` data-k="${key}" aria-label="${label}: Info"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div></button>`;
+}
+let moreOpen = false;
+
+function renderStats(ses) {
+  const r = ses ? analyze(ses) : { n: 0, feet: { L: 0, R: 0, B: 0 } };
+  const no = !ses || !ses.v2;
+  const step = no ? 'braucht Firmware v2' : '';
+  $('stats').innerHTML =
+    `<div class="tiles three">` +
+      tile('Pro Min.', nf(r.jpm), '', 'jpm') +
+      tile('Bester', r.n ? U(nf(r.best), 'cm') : '–', '', 'best') +
+      tile('Schnitt', r.n ? U(nf(r.avg), 'cm') : '–', '', 'avg') +
+      tile('RSI', r.rsi ? nf(r.rsi, 2) : '–', '', 'rsi') +
+      tile('Kontakt', r.contact ? U(nf(r.contact, 0), 'ms') : '–', '', 'contact') +
+      tile('Strecke', no ? '–' : U(nf(r.dist / 1000, 2), 'km'), '', 'dist') +
+    `</div>` +
+    `<details class="more"${moreOpen ? ' open' : ''}><summary>Weitere Werte</summary>` +
+    `<h2>Sprünge</h2><div class="tiles three">` +
+      tile('Ermüdung', r.fatigue != null ? U(nf(r.fatigue, 0), '%') : '–', '', 'fatigue') +
+      tile('L / R / B', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, '', 'feet') +
+      tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'avg') +
+    `</div>` +
+    `<h2>Absprung</h2><div class="tiles three">` +
+      tile('Tempo', r.v0 ? U(nf(r.v0, 2), 'm/s') : '–', '', 'v0') +
+      tile('Kraft', r.force ? U(nf(r.force, 0), 'N') : '–', '', 'force') +
+      tile('Leistung', r.n ? U(nf(r.powerAvg, 0), 'W') : '–', '', 'power') +
+    `</div>` +
+    `<h2>Laufen</h2><div class="tiles three">` +
+      tile('Schritte', no ? '–' : r.steps, '', 'steps') +
+      tile('Schritte/s', r.cadMax ? nf(r.cadMax) : '–', '', 'cad') +
+      tile('Aktiv', r.activeMin ? fmtDur(r.activeMin * 60000) : '–', '', 'active') +
+    `</div>` +
+    `<h2>Landung</h2><div class="tiles three">` +
+      tile('Härteste', r.n ? U(nf(r.peakMax), 'g') : '–', '', 'peakMax') +
+      tile('Schnitt', r.n ? U(nf(r.peakAvg), 'g') : '–', '', 'peakAvg') +
+      tile('Belastung', r.n ? nf(r.load, 0) : '–', '', 'load') +
+      tile('Seiten', r.asym != null ? U(nf(Math.abs(r.asym), 0) + ' %', r.asym > 0 ? 'L' : 'R') : '–', '', 'asym') +
+    `</div></details>`;
+  const d = $('stats').querySelector('details.more');
+  d.addEventListener('toggle', () => { moreOpen = d.open; });
+}
+
+// ======================================================================
+// Info zu jedem Wert: Erklärung, eigener Schnitt, Vergleichswerte
+// ======================================================================
+// get: Wert aus analyze() für den eigenen Schnitt; fmt: Anzeige
+const INFO = {
+  n: { t: 'Sprünge', get: r => r.n, fmt: v => nf(v, 0) + ' pro Training',
+    what: 'Alle erkannten Sprünge in diesem Training. Ein beidbeiniger Sprung zählt einmal.',
+    ref: ['Profis: 54–90 Sprünge pro Spiel und 45–128 Sprünge pro Trainingsstunde.',
+          'Zuspieler springen auf internationalem Niveau 18–22-mal pro Satz, Mittelblocker 18–23-mal.'],
+    src: 'Bahr & Bahr 2014; Sheppard u. a. 2009; Esper 2013 (zitiert in Lima u. a. 2019, Retos 36, und Lima u. a. 2019, J. Hum. Kinet.)' },
+  jpm: { t: 'Sprünge pro Minute', get: r => r.jpm, fmt: v => nf(v),
+    what: 'Sprünge geteilt durch die Trainingsdauer. Der kleine Wert darunter rechnet Pausen über 5 Sekunden heraus.',
+    ref: ['Profis der ersten portugiesischen Liga im Training: im Schnitt etwa 1,0 bis 1,3 Sprünge pro Minute, je nach Abstand zum Spieltag.'],
+    src: 'Lima u. a. 2023, Scientific Reports' },
+  best: { t: 'Bester Sprung', get: r => r.best, fmt: v => nf(v) + ' cm',
+    what: 'Der höchste Sprung im Training, aus der Flugzeit berechnet und für die Landehaltung korrigiert.',
+    ref: ['Angriffssprung, Profis der ersten slowenischen Liga: 64,4 cm im Schnitt, zweite Liga: 60,7 cm.',
+          'Blocksprung, gleiche Studie: 49,1 cm (erste Liga), 46,9 cm (zweite Liga).',
+          'Frauen, erste portugiesische Liga (beste Gruppe): Angriffssprung 43 cm, Blocksprung 36 cm.',
+          'Profis im Maximaltest mit Anlauf, gemessen mit VERT an der Hüfte: Männer 92,5 cm, Frauen 70,4 cm.'],
+    note: 'Die Studien messen mit verschiedenen Methoden. VERT lag in einer Prüfung im Schnitt 5,5 cm daneben. Die Zahlen sind deshalb nur grob mit deinen vergleichbar.',
+    src: 'Sattler u. a. (zitiert in Pawlik & Mroczek 2023, Scientific Reports); Studie zu Spielerinnen in Portugal (PMC7052714); Biology of Sport 43/2026; Skazalski u. a. 2018' },
+  avg: { t: 'Schnitt der Sprunghöhe', get: r => r.avg, fmt: v => nf(v) + ' cm',
+    what: 'Durchschnitt aller Sprünge in diesem Training, egal ob Angriff, Block oder Aufschlag.',
+    ref: ['Profis im Spiel, alle Sprünge zusammen (VERT an der Hüfte): Männer 57,2 cm, Frauen 41,7 cm.'],
+    note: 'Im Training springt man oft nicht voll. Der Schnitt liegt deshalb meist deutlich unter dem besten Sprung.',
+    src: 'Biology of Sport 43/2026 (Saison 2024/25, 24 Profis)' },
+  rsi: { t: 'Explosivität (RSI)', get: r => r.rsi, fmt: v => nf(v, 2),
+    what: 'Sprunghöhe in Metern geteilt durch die Kontaktzeit des letzten Fußes in Sekunden. Hoch ist er, wenn du kurz am Boden bist und trotzdem hoch springst.',
+    ref: ['Für Anlaufsprünge im Volleyball habe ich keine veröffentlichten Vergleichswerte gefunden. Die bekannten RSI-Normen stammen aus Niedersprüngen von einer Kiste und sind nicht vergleichbar.'],
+    note: 'Am aussagekräftigsten ist der Vergleich mit deinem eigenen Schnitt über die Wochen.' },
+  dist: { t: 'Strecke', get: r => r.dist / 1000, fmt: v => nf(v, 2) + ' km',
+    what: 'Schritte mal Schrittlänge. Weil kleine und große Schritte gleich zählen, ist das eine grobe Schätzung. Messe die Schrittlänge in den Einstellungen, dann wird sie genauer.',
+    ref: ['Spieler legen im Spiel im Schnitt 1221 m zurück (3 Sätze) und 1757 m (4 Sätze). Am meisten laufen die Zuspieler, am wenigsten die Mittelblocker.'],
+    src: 'Januszkiewicz u. a., Messung von Spielern in Spielen' },
+  fatigue: { t: 'Ermüdung', get: r => r.fatigue, fmt: v => nf(v, 0) + ' %',
+    what: 'Wie viel höher oder niedriger deine letzten 10 Sprünge im Vergleich zu deinen ersten 10 waren. Negativ heißt: am Ende niedriger.',
+    ref: ['Bei Profi-Männern nehmen Angriffs-, Block- und Aufschlagsprünge von Satz zu Satz ab, bei Frauen fand dieselbe Studie das Gegenteil.'],
+    src: 'Pawlik & Mroczek 2023, Scientific Reports' },
+  feet: { t: 'Links / Rechts / Beide', get: null,
+    what: 'Auf welchem Fuß du gelandet bist. „Beide“ heißt, beide Schuhe haben innerhalb von 0,25 Sekunden aufgesetzt.',
+    ref: ['Vergleichswerte dazu habe ich nicht gefunden.'] },
+  v0: { t: 'Absprunggeschwindigkeit', get: r => r.v0, fmt: v => nf(v, 2) + ' m/s',
+    what: 'Wie schnell du beim Abheben nach oben unterwegs bist, berechnet aus der Sprunghöhe.',
+    ref: ['Umgerechnet aus den Angriffssprüngen der ersten slowenischen Liga (64,4 cm): etwa 3,55 m/s. Bei 49,1 cm Blocksprung: etwa 3,10 m/s.'],
+    note: 'Das ist meine Umrechnung mit derselben Formel, die die App nutzt, keine eigene Messung der Studie.' },
+  contact: { t: 'Kontaktzeit vor dem Absprung', get: r => r.contact, fmt: v => nf(v, 0) + ' ms',
+    what: 'Wie lange der letzte Fuß beim Absprung am Boden steht, vom Aufsetzen bis zum Abheben.',
+    ref: ['Eine Fallstudie mit zwei Spielerinnen: Beim Step-Close-Anlauf standen die Füße zusammen 0,37 s am Boden, beim Hop-Anlauf 0,28 s.'],
+    note: 'Die Studie misst beide Füße zusammen, die App nur den letzten Fuß. Deine Werte sind deshalb kürzer.',
+    src: 'ISBS-Konferenzband, Fallstudie zum Angriffssprung' },
+  force: { t: 'Absprungkraft', get: r => r.force, fmt: v => nf(v, 0) + ' N',
+    what: 'Mittlere Kraft beim letzten Bodenkontakt, aus Absprunggeschwindigkeit, Kontaktzeit und Körpergewicht. Die Rechnung nimmt an, dass du beim Aufsetzen stillstehst. Weil du dich im Anlauf aber schon bewegst, kommt eher zu wenig heraus.',
+    ref: ['Für diese Rechnung gibt es keine passenden Vergleichswerte. Kraftmessplatten in Studien messen anders.'] },
+  power: { t: 'Leistung', get: r => r.powerAvg, fmt: v => nf(v, 0) + ' W',
+    what: 'Geschätzt mit der Sayers-Formel aus Sprunghöhe und Körpergewicht. Die Formel ist für Sprünge aus dem Stand gemacht, für Anlaufsprünge ist sie nur ein Richtwert.',
+    ref: ['Vergleichswerte für Anlaufsprünge mit dieser Formel habe ich nicht gefunden.'],
+    src: 'Sayers u. a. 1999' },
+  steps: { t: 'Schritte', get: r => r.steps, fmt: v => nf(v, 0),
+    what: 'Alle Bodenkontakte beider Schuhe. Mit nur einem Schuh rechnet die App hoch.',
+    ref: ['Vergleichswerte für Schritte im Volleyball habe ich nicht gefunden. Für die Strecke gibt es welche, siehe dort.'] },
+  cad: { t: 'Schnellste Schrittfolge', get: r => r.cadMax, fmt: v => nf(v) + ' /s',
+    what: 'Die meisten Schritte pro Sekunde in einem 3-Sekunden-Fenster. Zeigt, wie schnell deine Beine bei kurzen Antritten sind.',
+    ref: ['Vergleichswerte habe ich nicht gefunden.'] },
+  active: { t: 'Aktive Zeit', get: r => r.activeMin, fmt: v => fmtDur(v * 60000),
+    what: 'Die Zeit, in der du in Bewegung warst. Pausen über 5 Sekunden ohne Schritt oder Sprung zählen nicht mit.',
+    ref: ['Im Spiel dauern 80 % der Ballwechsel höchstens 10 Sekunden.'],
+    src: 'Hank u. a. 2024, PeerJ' },
+  peakMax: { t: 'Härteste Landung', get: r => r.peakMax, fmt: v => nf(v) + ' g',
+    what: 'Die größte Beschleunigung bei einer Landung, gemessen am Schuh. 1 g ist die Erdanziehung.',
+    ref: ['Profis im Spiel, gemessen mit VERT an der Hüfte: Männer im Schnitt 10,4 g, Frauen 8,4 g pro Landung.'],
+    note: 'Am Schuh sind die Werte deutlich höher als an der Hüfte, weil Beine und Gelenke den Stoß auf dem Weg nach oben abfedern. Direkt vergleichen lassen sich die Zahlen nicht.',
+    src: 'Biology of Sport 43/2026' },
+  peakAvg: { t: 'Schnitt Landung', get: r => r.peakAvg, fmt: v => nf(v) + ' g',
+    what: 'Durchschnitt der Landespitzen am Schuh in diesem Training.',
+    ref: ['Profis im Spiel, VERT an der Hüfte: Männer 10,4 g, Frauen 8,4 g. Am Schuh liegen die Werte höher.'],
+    src: 'Biology of Sport 43/2026' },
+  load: { t: 'Landebelastung', get: r => r.load, fmt: v => nf(v, 0),
+    what: 'Alle Landespitzen zusammengezählt. Viele Sprünge oder harte Landungen erhöhen den Wert. Nützlich, um Trainings miteinander zu vergleichen.',
+    ref: ['Ein eigener Wert der App, dafür gibt es keine Vergleichswerte.'] },
+  asym: { t: 'Seitenunterschied', get: r => r.asym != null ? Math.abs(r.asym) : null, fmt: v => nf(v, 0) + ' %',
+    what: 'Wie viel härter ein Fuß bei beidbeinigen Landungen aufkommt als der andere. Braucht mindestens 5 beidbeinige Landungen.',
+    ref: ['Vergleichswerte für diese Messung am Schuh habe ich nicht gefunden.'] }
+};
+
+function myAverage(key) {
+  const info = INFO[key];
+  if (!info.get) return null;
+  const all = [...saved]; if (session && !saved.includes(session)) all.push(session);
+  const vals = all.filter(x => x.jumps.length).map(x => info.get(analyze(x))).filter(v => v != null && isFinite(v));
+  return vals.length ? { v: mean(vals), n: vals.length } : null;
+}
+
+function openInfo(key) {
+  const info = INFO[key]; if (!info) return;
+  const m = myAverage(key);
+  $('infoBody').innerHTML =
+    `<h3>${esc(info.t)}</h3><p>${esc(info.what)}</p>` +
+    (info.get ? `<div class="mine"><div class="info">Dein Schnitt</div>${m
+      ? `<b>${esc(info.fmt(m.v))}</b><div class="info">über ${m.n} ${m.n === 1 ? 'Training' : 'Trainings'}</div>`
+      : '<div class="info">Noch keine Trainings.</div>'}</div>` : '') +
+    `<h2 style="margin-top:4px">Vergleich</h2><ul>${info.ref.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` +
+    (info.note ? `<p class="info">${esc(info.note)}</p>` : '') +
+    (info.src ? `<div class="src">Quelle: ${esc(info.src)}</div>` : '');
+  $('infoBg').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeInfo() { $('infoBg').hidden = true; document.body.style.overflow = ''; }
+
+function renderLast(ses, flash) {
+  const J = jumpsOf(ses);
+  const last = J[J.length - 1];
+  const el = $('lastH');
+  el.textContent = last ? nf(last.h) : '–';
+  if (last) {
+    const a = last.app, parts = [FEET_TXT[last.feet]];
+    if (a) parts.push(a.n ? `${a.n} ${a.n === 1 ? 'Schritt' : 'Schritte'} Anlauf` : 'ohne Anlauf');
+    if (last.contact) parts.push(`${last.contact} ms Kontakt`);
+    const best = J.length > 1 && last.h >= Math.max(...J.map(j => j.h));
+    el.classList.toggle('best', best);
+    $('lastSub').innerHTML = parts.map(esc).join(' · ') + (best ? ' · <b>neuer Bestwert</b>' : '');
+  } else { el.classList.remove('best'); $('lastSub').textContent = 'Letzter Sprung'; }
+  if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+
+  const tb = $('typeBtns'); tb.innerHTML = '';
+  if (last) {
+    TYPES.forEach(t => {
+      const b = document.createElement('button');
+      b.textContent = t;
+      if (last.label === t) { b.className = 'sel'; b.style.background = TYPE_COL[t] + '33'; b.style.borderColor = TYPE_COL[t]; }
+      else if (!last.label && last.pred === t) { b.className = 'pred'; b.style.borderColor = TYPE_COL[t]; }
+      b.onclick = () => setLabel(ses, ses.jumps.indexOf(last), last.label === t ? null : t);
+      tb.appendChild(b);
+    });
+  }
+  const T = trainingSet();
+  $('clfInfo').textContent = !last ? '' :
+    (last.app ? (T.X.length >= 10 && T.classes >= 2
+      ? `Gestrichelt = Vorschlag · gelernt aus ${T.X.length} Sprüngen`
+      : `Gestrichelt = Vorschlag · ${T.X.length}/10 markiert zum Lernen`)
+      : 'Ohne Schrittdaten keine Vorschläge');
+}
+
+function renderTypeTable(ses) {
+  const J = jumpsOf(ses);
+  const groups = {};
+  for (const j of J) (groups[typeOf(j)] ||= []).push(j);
+  const keys = [...TYPES, '?'].filter(k => groups[k]);
+  if (!keys.length) { $('typeTable').innerHTML = '<tr><td class="l empty">Noch keine Sprünge.</td></tr>'; return; }
+  let h = '<tr><th class="l">Art</th><th>Anzahl</th><th>Schnitt</th><th>Bester</th><th>Anlauf</th><th>Kontakt</th><th>RSI</th></tr>';
+  for (const k of keys) {
+    const g = groups[k], hs = g.map(j => j.h);
+    const ns = g.filter(j => j.app).map(j => j.app.n), cs = g.filter(j => j.contact >= 50).map(j => j.contact);
+    h += `<tr><td class="l"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${TYPE_COL[k]};margin-right:6px"></i>${k === '?' ? 'unbekannt' : k}</td>
+      <td>${g.length}</td><td>${nf(mean(hs))} cm</td><td>${nf(Math.max(...hs))} cm</td>
+      <td>${ns.length ? nf(mean(ns), 1) + ' Schr.' : '–'}</td><td>${cs.length ? nf(mean(cs), 0) + ' ms' : '–'}</td><td>${nf(mean(g.map(rsiOf).filter(x => x != null)), 2)}</td></tr>`;
+  }
+  $('typeTable').innerHTML = h;
+}
+
+function renderJumpRows(ses) {
+  const J = ses ? ses.jumps : [];
+  const rows = $('jumpRows'); rows.innerHTML = '';
+  for (let i = J.length - 1; i >= 0 && i >= J.length - 300; i--) {
+    const j = J[i], tr = document.createElement('tr');
+    const feet = j.feet === 'B' && j.hL != null ? `beide (${nf(j.hL)}/${nf(j.hR)})` : FEET_TXT[j.feet];
+    const opts = ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${esc(t || (j.pred ? j.pred + '?' : '–'))}</option>`).join('')
+      + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>${j.autoFake ? 'kein Sprung (Bein angehoben)' : 'kein Sprung'}</option>`;
+    const sel = `<select>${opts}</select>`;
+    if (j.fake) tr.style.opacity = '.45';
+    tr.innerHTML = `<td class="l">${fmtTime(j.at)}</td><td class="l">${sel}</td><td class="l">${feet}</td>
+      <td>${nf(j.h)} cm</td><td>${j.app ? esc(j.app.n) : '–'}</td><td>${j.app && j.app.gaps.length ? esc(j.app.gaps.join(' / ')) : '–'}</td>
+      <td>${j.contact ? esc(j.contact) + ' ms' : '–'}</td><td>${nf(rsiOf(j), 2)}</td><td>${nf(j.peak)} g${j.clipped ? '+' : ''}</td>`;
+    tr.querySelector('select').onchange = e => setLabel(ses, i, e.target.value);
+    rows.appendChild(tr);
+  }
+}
+
+function setupCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  return { g, w, h };
+}
+
+function barChart(c, values, colors, step, avg = null) {
+  const { g, w, h } = setupCanvas(c);
+  const padL = 30, padT = 10, padB = 8, plotW = w - padL - 6, plotH = h - padT - padB;
+  const maxV = Math.max(step * 2, ...values) * 1.1;
+  const cs = getComputedStyle(document.documentElement);
+  g.strokeStyle = cs.getPropertyValue('--line').trim(); g.fillStyle = cs.getPropertyValue('--dim').trim(); g.font = '11px ' + cs.getPropertyValue('--mono'); g.lineWidth = 1;
+  for (let v = 0; v <= maxV; v += step) {
+    const y = Math.round(padT + plotH - v / maxV * plotH) + .5;
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(w - 6, y); g.stroke();
+    g.fillText(v, 4, y + 4);
+  }
+  if (!values.length) return;
+  const slot = plotW / values.length, bw = Math.max(2, Math.min(18, slot - 2));
+  values.forEach((v, i) => {
+    const bh = v / maxV * plotH, x = padL + i * slot + 1, y = padT + plotH - bh, r = Math.min(3, bw / 2, bh);
+    g.fillStyle = colors[i];
+    if (g.roundRect && r > 0) { g.beginPath(); g.roundRect(x, y, bw, bh, [r, r, 0, 0]); g.fill(); } else g.fillRect(x, y, bw, bh);
+  });
+  // Schnitt als gestrichelte Linie mit Beschriftung
+  if (avg != null && values.length > 1) {
+    const y = Math.round(padT + plotH - avg / maxV * plotH) + .5, t2 = cs.getPropertyValue('--text2').trim();
+    g.save(); g.setLineDash([3, 3]); g.strokeStyle = t2; g.globalAlpha = .7; g.beginPath(); g.moveTo(padL, y); g.lineTo(w - 6, y); g.stroke(); g.restore();
+  }
+}
+
+function renderCharts(ses) {
+  const J = jumpsOf(ses);
+  const shown = J.slice(-80);
+  barChart($('chartH'), shown.map(j => j.h), shown.map(j => TYPE_COL[typeOf(j)]), 20, shown.length ? mean(shown.map(j => j.h)) : null);
+  const bins = [];
+  if (ses) {
+    const end = ses.end || Date.now(), nb = Math.max(1, Math.ceil((end - ses.start) / 300000));
+    for (let i = 0; i < nb; i++) bins.push(0);
+    for (const j of J) { const b = Math.min(nb - 1, Math.floor((j.at - ses.start) / 300000)); if (b >= 0) bins[b]++; }
+  }
+  // Sprünge pro 5 Minuten: neutral, im laufenden Training ist der aktuelle Abschnitt Amber
+  const a2 = cssVar('--acc2'), neutral = cssVar('--chart'), fb = bins.slice(-60), live = !!session && ses === session;
+  barChart($('chartF'), fb, fb.map((_, i) => live && i === fb.length - 1 ? a2 : neutral), 5);
+  $('legend').innerHTML = [...TYPES, '?'].filter(t => t !== '?' || shown.some(j => typeOf(j) === '?'))
+    .map(t => `<span><i style="background:${TYPE_COL[t]}"></i>${t === '?' ? 'unbekannt' : t}</span>`).join('') +
+    (shown.length > 1 ? `<span><i class="lg-dash"></i>Schnitt ${nf(mean(shown.map(j => j.h)))}</span>` : '');
+}
+
+function renderInsight(ses) {
+  $('insight').innerHTML = jumpsOf(ses).length
+    ? insight(ses).map(p => `<p>${esc(p)}</p>`).join('')
+    : '<p class="empty">Noch keine Sprünge.</p>';
+}
+
+const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function histLine(ses) {
+  const r = analyze(ses), d = new Date(ses.start);
+  return { title: d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
+           sub: `${fmtDur(ses.end - ses.start)} · ${r.n} Sprünge · bester ${nf(r.best)} cm · Schnitt ${nf(r.avg)} cm` };
+}
+function openSaved(ses) { viewed = ses; switchTab('train'); renderAll(); window.scrollTo(0, 0); }
+
+async function deleteSaved(ses) {
+  await dbDelSession(ses.id); saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
+  if (viewed === ses) viewed = null;
+  trainCache = null; renderAll();
+  toast('Training gelöscht');
+}
+
+// Zeile im Verlauf: Antippen öffnet, nach links wischen zeigt „Löschen“
+function swipeRow(front, onOpen) {
+  let x0 = null, y0 = 0, dx = 0, open = false, moved = false;
+  front.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; front.classList.add('drag'); });
+  front.addEventListener('pointermove', e => {
+    if (x0 == null) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!moved && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { x0 = null; front.classList.remove('drag'); return; }
+    if (Math.abs(mx) > 6) moved = true;
+    dx = Math.max(-88, Math.min(0, (open ? -88 : 0) + mx));
+    front.style.transform = `translateX(${dx}px)`;
+  });
+  const end = () => {
+    if (x0 == null) return;
+    x0 = null; front.classList.remove('drag');
+    if (!moved) { if (open) { open = false; front.style.transform = ''; } else onOpen(); return; }
+    open = dx < -44; front.style.transform = open ? 'translateX(-88px)' : '';
+  };
+  front.addEventListener('pointerup', end); front.addEventListener('pointercancel', end);
+  front.addEventListener('keydown', e => { if (e.key === 'Enter') onOpen(); });
+}
+
+function renderHistory() {
+  const list = $('histList');
+  $('histFoot').hidden = !saved.length;
+  if (!saved.length) { list.innerHTML = '<div class="empty">Noch keine Trainings. Nach dem ersten Training steht es hier.</div>'; return; }
+  list.innerHTML = '';
+  saved.forEach(ses => {
+    const h = histLine(ses);
+    const row = document.createElement('div'); row.className = 'swrow';
+    row.innerHTML = `<div class="swdel"><button aria-label="Training löschen">Löschen</button></div>
+      <div class="cell swfront hist" tabindex="0" role="button"><div class="grow"><div class="name">${esc(h.title)}</div><div class="info">${esc(h.sub)}</div></div>${CHEV}</div>`;
+    swipeRow(row.querySelector('.swfront'), () => openSaved(ses));
+    row.querySelector('.swdel button').onclick = () => deleteSaved(ses);
+    list.appendChild(row);
+  });
+}
+
+function renderLastSess() {
+  const el = $('lastSess');
+  if (!saved.length) { el.innerHTML = ''; return; }
+  const ses = saved[0], h = histLine(ses);
+  el.innerHTML = `<h2>Letztes Training</h2><div class="group"><button class="cell"><span class="grow"><span>${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span>${CHEV}</button></div>`;
+  el.querySelector('button').onclick = () => openSaved(ses);
+}
+
+// ---------- Tabs ----------
+let tab = 'train';
+function switchTab(t) {
+  tab = t;
+  for (const [k, id] of [['train', 'tabTrain'], ['hist', 'tabHist'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
+  document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  if (t === 'set') { fillSettings(); }
+  if (t === 'hist') renderStatsTab();
+  if (t === 'rank') { renderRank(); rankSync(); }
+  if (t === 'train') requestAnimationFrame(() => renderCharts(view()));
+  window.scrollTo(0, 0);
+}
+
+// ---------- Training beenden ----------
+function askEnd() {
+  const n = session ? jumpsOf(session).length : 0;
+  $('endTitle').textContent = n ? `Training mit ${n} ${n === 1 ? 'Sprung' : 'Sprüngen'} beenden und speichern?` : 'Training beenden? Ohne Sprünge wird nichts gespeichert.';
+  $('endBg').hidden = false;
+}
+async function confirmEnd() {
+  $('endBg').hidden = true;
+  const s = await stopSession();
+  if (s) showSummary(s);
+}
+function showSummary(ses) {
+  const r = analyze(ses);
+  $('sumDate').textContent = new Date(ses.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  $('sumTiles').innerHTML = [['Sprünge', r.n], ['Schnitt', nf(r.avg) + '<small> cm</small>'], ['Bestwert', nf(r.best) + '<small> cm</small>'], ['Dauer', fmtDur(ses.end - ses.start)]]
+    .map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  $('sum').hidden = false; document.body.style.overflow = 'hidden';
+  sumSes = ses;
+  requestAnimationFrame(() => { const J = jumpsOf(ses).slice(-80); barChart($('sumChart'), J.map(j => j.h), J.map(j => TYPE_COL[typeOf(j)]), 20); });
+}
+let sumSes = null;
+function closeSummary() { $('sum').hidden = true; document.body.style.overflow = ''; }
+
+// ---------- Einstieg ----------
+function openOnb() { $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1);
+  const old = loadLS('vb_settings', {}); if (old.mass && !$('oMass').value) $('oMass').value = old.mass; }
+function onbStep(n) {
+  for (let i = 1; i <= 3; i++) $('onb' + i).hidden = i !== n;
+  if (n === 2) { onbCheck(false); setTimeout(() => $('oName').focus(), 80); }
+  if (n === 3) {
+    const w = [];
+    if (!window.isSecureContext) w.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
+    else if (!navigator.bluetooth) w.push('Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Mit den Demo-Sensoren kannst du sie trotzdem ausprobieren.');
+    $('oBtWarn').textContent = w.join(' '); $('oBtWarn').hidden = !w.length; $('oBt').disabled = !!w.length;
+  }
+}
+function onbVals() {
+  return { name: $('oName').value.trim(), mass: parseFloat(String($('oMass').value).replace(',', '.')), height: parseFloat(String($('oHeight').value).replace(',', '.')) };
+}
+// Fehler erst zeigen, wenn ein Feld verlassen wurde oder etwas drinsteht
+function onbCheck(show = true) {
+  const v = onbVals();
+  const errs = {
+    oName: !v.name ? 'Gib einen Namen ein.' : profiles.some(p => p.name.toLowerCase() === v.name.toLowerCase()) ? 'Diesen Namen gibt es schon.' : '',
+    oMass: !(v.mass >= 30 && v.mass <= 200) ? 'Bitte zwischen 30 und 200 kg.' : '',
+    oHeight: !(v.height >= 120 && v.height <= 230) ? 'Bitte zwischen 120 und 230 cm.' : ''
+  };
+  for (const k in errs) {
+    const touched = $(k).dataset.touched === '1' && $(k).value !== '';
+    $(k + 'Err').textContent = errs[k]; $(k + 'Err').hidden = !(show && touched && errs[k]);
+  }
+  const ok = !errs.oName && !errs.oMass && !errs.oHeight;
+  $('oGo2').disabled = !ok;
+  return ok;
+}
+async function onbCreate() {
+  if (!onbCheck()) return;
+  const v = onbVals();
+  if (!profile || profile.name !== v.name) await createProfileFrom(v.name, v.mass, v.height);
+  onbStep(3);
+}
+function onbFinish(demo) {
+  $('onb').hidden = true; document.body.style.overflow = '';
+  openConnect(true);
+  if (demo) startDemo(); else connectNew();
+}
+
+
+function renderAll(flash = false) {
+  const ses = view(), live = !!(viewed || session);
+  $('idle').hidden = live; $('live').hidden = !live;
+  $('viewBanner').hidden = !viewed; $('viewActions').hidden = !viewed;
+  $('liveCtrl').hidden = !!viewed;
+  $('btnBack').hidden = !viewed;
+  $('btnSession').hidden = !session || !!viewed;
+  const dShort = t => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+  $('trainTitle').innerHTML = 'Training <span class="mute">' + (viewed ? esc(dShort(viewed.start)) : session ? 'läuft' : esc(dShort(Date.now()))) + '</span>';
+  if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  $('sessCount').textContent = session ? jumpsOf(session).length : 0;
+  renderLastSess();
+  renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses);
+  renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
+  renderHomeSensors(); renderHomeWeek();
+  if (tab === 'hist') renderStatsTab();
+  if (tab === 'rank') renderRank();
+}
+function greeting() {
+  const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
+  return n ? `Hallo, ${n}` : 'Hallo';
+}
+
+// ======================================================================
+// Lernmodus: jeder erkannte Sprung wird nacheinander zum Bestätigen angezeigt
+// ======================================================================
+let learnOpen = false;
+let learnUndo = [];          // zuletzt markierte Sprünge (Index), für "Rückgängig"
+
+function learnQueue() {
+  if (!session || !session.learnFrom) return [];
+  const q = [];
+  session.jumps.forEach((j, i) => { if (j.at >= session.learnFrom && !j.label && !j.fake && !j.skip) q.push(i); });
+  return q;
+}
+
+function openLearn() {
+  viewed = null; learnOpen = true; $('learn').hidden = false;
+  if (session && !session.learnFrom) { session.learnFrom = Date.now(); markDirty(true); }
+  renderLearn();
+}
+function closeLearn() { learnOpen = false; $('learn').hidden = true; renderAll(); }
+
+function learnStart() {
+  if (!session) startSession();
+  session.learnFrom = Date.now();
+  learnUndo = [];
+  markDirty(true); renderLearn();
+}
+
+function learnMark(idx, label) {
+  const j = session.jumps[idx];
+  if (label !== FAKE && j.pred) j.hit = j.pred === label;   // Trefferquote der Erkennung
+  setLabel(session, idx, label);
+  learnUndo.push(j);
+  renderLearn();
+}
+
+function learnSkip(idx) { session.jumps[idx].skip = true; learnUndo.push(session.jumps[idx]); markDirty(true); renderLearn(); }
+
+function learnUndoLast() {
+  const j = learnUndo.pop();
+  if (!j) return;
+  const idx = session.jumps.indexOf(j);
+  if (idx < 0) return;
+  j.skip = false; delete j.hit;
+  setLabel(session, idx, null);
+  j.manual = false; checkSingle(j);
+  renderLearn();
+}
+
+function renderLearn() {
+  if (!learnOpen) return;
+  // Sensoren
+  $('lDots').innerHTML = markSvg();
+  const running = !!(session && session.learnFrom);
+  $('lStart').hidden = running; $('lRun').hidden = !running;
+  if (!running) {
+    $('lSensorHint').textContent = sensors.size ? `${sensors.size} Sensor(en) verbunden.` : 'Noch kein Sensor verbunden.';
+    $('lBtnStart').textContent = session ? 'Lernen im laufenden Training starten' : 'Training starten';
+    return;
+  }
+  const q = learnQueue(), idx = q.length ? q[0] : null, j = idx != null ? session.jumps[idx] : null;
+  const grid = $('lGrid'); grid.innerHTML = '';
+  if (j) {
+    $('lHead').textContent = `Sprung um ${fmtTime(j.at)}` + (q.length > 1 ? ` · noch ${q.length - 1} weitere offen` : '');
+    $('lNum').className = 'num'; $('lNum').textContent = nf(j.h) + ' cm';
+    const a = j.app, parts = [FEET_TXT[j.feet]];
+    if (a) {
+      parts.push(a.n ? `${a.n} ${a.n === 1 ? 'Anlaufschritt' : 'Anlaufschritte'}` : 'ohne Anlauf');
+      if (a.gaps.length) parts.push(`Rhythmus ${a.gaps.join(' / ')} ms`);
+      if (a.rest != null) parts.push(a.rest >= 30000 ? 'vorher lange Ruhe' : `${nf(a.rest / 1000)} s Ruhe davor`);
+      if (a.lat != null) parts.push(a.lat >= 0.5 ? 'eher seitlich' : 'eher vorwärts');
+    }
+    if (j.contact) parts.push(`Kontakt ${j.contact} ms` + (rsiOf(j) ? ` · RSI ${nf(rsiOf(j), 2)}` : ''));
+    $('lSub').textContent = parts.join(' · ');
+  } else {
+    $('lHead').textContent = '';
+    $('lNum').className = 'num wait'; $('lNum').textContent = 'Warte auf die nächste Bewegung …';
+    $('lSub').textContent = '';
+  }
+  for (const t of [...TYPES, FAKE]) {
+    const b = document.createElement('button');
+    b.textContent = t === FAKE ? 'Kein Sprung (Fehlerkennung)' : t;
+    if (t === FAKE) b.classList.add('wide');
+    const col = TYPE_COL[t] || 'var(--bad)';
+    if (j && j.pred === t) { b.classList.add('pred'); b.style.borderColor = col; if (t === FAKE) b.style.color = col; }
+    b.disabled = !j;
+    b.onclick = () => learnMark(idx, t);
+    grid.appendChild(b);
+  }
+  $('lSkip').disabled = !j;
+  $('lUndo').disabled = !learnUndo.length;
+  // Fortschritt
+  const marked = session.jumps.filter(x => x.at >= session.learnFrom && (x.label || x.fake));
+  const hits = marked.filter(x => x.hit != null).slice(-20);
+  const T = trainingSet();
+  $('lStats').textContent = `${marked.length} markiert in diesem Training · ` +
+    (hits.length ? `Tipp war ${hits.filter(x => x.hit).length} von ${hits.length} Mal richtig (letzte 20) · ` : '') +
+    (T.X.length >= 10 && T.classes >= 2 ? `Erkennung gelernt aus ${T.X.length} Sprüngen` : `feste Regeln, lernt ab 10 markierten (${T.X.length}/10)`);
+  $('lTime').textContent = fmtDur(Date.now() - session.start);
+}
+
+// ======================================================================
+// Export
+// ======================================================================
+function download(name, text, type) {
+  if (NATIVE) { FaltumNative.shareFile(name, text, name).catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function exportCsv(ses) {
+  const n = v => v == null ? '' : String(Math.round(v * 100) / 100).replace('.', ',');
+  const lines = ['zeit;art;markiert;fuss;hoehe_cm;hoehe_roh_cm;flug_ms;landung_g;anschlag;kontakt_ms;rsi;anlaufschritte;rhythmus_ms;anlauf_ms;seitlich;hoehe_L;hoehe_R;landung_L;landung_R;kontakt_L;kontakt_R;stemm_ms'];
+  for (const j of ses.jumps) {
+    const a = j.app || {};
+    lines.push([new Date(j.at).toISOString(), typeOf(j), (j.label || j.fake) ? 'ja' : 'nein', FEET_TXT[j.feet], n(j.h), n(j.hRaw), j.flight, n(j.peak),
+                j.clipped ? 'ja' : '', j.contact || '', n(rsiOf(j)), a.n ?? '', (a.gaps || []).join(' '), a.dur || '', n(a.lat),
+                n(j.hL), n(j.hR), n(j.peakL), n(j.peakR), j.contactL || '', j.contactR || '', plantGapOf(j) ?? ''].join(';'));
+  }
+  const stamp = new Date(ses.start).toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  download(`training-${stamp}.csv`, '﻿' + lines.join('\r\n'), 'text/csv');
+}
+
+function exportBackup() {
+  const slug = (profile ? profile.name : 'profil').toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-');
+  download(`faltumtracker-${slug}.json`, JSON.stringify({ exportiert: new Date().toISOString(), profil: profile ? profile.name : null, trainings: saved }), 'application/json');
+}
+
+// ======================================================================
+// Demo ohne Hardware: erzeugt Schritte und Sprünge wie die Firmware v2
+// ======================================================================
+// Die Demo-Sensoren verhalten sich wie die Firmware v3: Puffer, Zeitsignal, Nachliefern.
+// demoOffline(true/false) simuliert einen Verbindungsabbruch (z. B. Bildschirm aus).
+const u16b = v => [v & 255, (v >> 8) & 255], u32b = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+
+function makeDemoSensor(side, t0) {
+  const s = newSensor('demo-' + side, 'VB-Schuh-' + side, true);
+  s.status = 'verbunden'; s.needReplay = true;
+  const ring = [];
+  const deliver = bytes => { if (!s.offline && sensors.has(s.key)) s.onEvent({ target: { value: new DataView(new Uint8Array(bytes).buffer) } }); };
+  s.fwNow = () => Date.now() - t0;
+  s.emit = bytes => { ring.push(bytes); if (ring.length > 6000) ring.shift(); deliver(bytes); };
+  s.ctrl = { writeValue: async u8 => {
+    if (u8[0] === 5) return demoCal(s, deliver);
+    if (u8[0] === 8) { if (s.calTimers) s.calTimers.forEach(clearTimeout); deliver([9, 6, 5]); return; }
+    if (u8[0] !== 2) return;
+    const from = new DataView(u8.buffer).getUint32(1, true);
+    const snap = ring.slice(), endT = snap.length ? new DataView(new Uint8Array(snap[snap.length - 1]).buffer).getUint32(1, true) : 0;
+    let n = 0;
+    for (const rec of snap) {
+      if (new DataView(new Uint8Array(rec).buffer).getUint32(1, true) < from) continue;
+      const c = rec.slice(); c[c.length - 1] |= 0x80;
+      setTimeout(() => deliver(c), n * 4); n++;
+    }
+    setTimeout(() => deliver([8, ...u32b(endT), ...u16b(n)]), n * 4 + 5);
+  } };
+  const rssi = () => (-58 - Math.round(Math.random() * 20)) & 255;
+  const t0b = Date.now();
+  const batt = () => {                                         // simulierter Akku
+    const sec = (Date.now() - t0b) / 1000;
+    if (side === 'L') return sec < 15 ? { chg: 1, pct: 74, mv: 4160 } : { chg: 0, pct: Math.max(0, 74 - Math.floor((sec - 15) / 60)), mv: 3980 - Math.floor(sec / 10) };
+    const pct = Math.max(0, 19 - Math.floor(sec / 12));
+    return { chg: 0, pct, mv: 3650 - Math.floor(sec / 2) };
+  };
+  s.hasBatt = true;
+  s.syncTimer = setInterval(() => {
+    if (!sensors.has(s.key)) { clearInterval(s.syncTimer); return; }
+    const b = batt();
+    const i16 = v => u16b(Math.round(v * 10000) & 0xffff);
+    deliver([7, ...u32b(s.fwNow()), 0, 0, rssi(), b.chg | 2, b.pct, ...u16b(b.mv), ...i16(0), ...i16(0), ...i16(1), 2]);
+    if (!b.chg && b.pct !== s.demoPct) { s.demoPct = b.pct; onBattLevel(s, b.pct); }
+  }, 1000);
+  setTimeout(() => deliver([7, ...u32b(s.fwNow())]), 50);
+  return s;
+}
+
+function demoOffline(off) {
+  for (const s of sensors.values()) if (s.demo) {
+    s.offline = off;
+    if (off) { s.status = 'getrennt'; s.replaying = false; }
+    else { s.status = 'verbunden'; s.offs = []; s.needReplay = true; s.liveMax = 0; }
+  }
+  renderSensors();
+}
+
+function startDemo() {
+  const t0 = Date.now() - 5000;                                   // Sensoruhr läuft "seit dem Einschalten"
+  for (const side of ['L', 'R']) if (!sensors.has('demo-' + side)) sensors.set('demo-' + side, makeDemoSensor(side, t0));
+  renderSensors();
+  const L = sensors.get('demo-L'), R = sensors.get('demo-R');
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const sendStep = (s, at, sideways) => {
+    const g = sideways ? [rnd(150, 300), rnd(120, 260), rnd(150, 300)] : [rnd(80, 200), rnd(500, 900), rnd(80, 200)];
+    s.emit([5, ...u32b(at - t0), ...u16b(Math.round(rnd(2, 5) * 100)), ...u16b(400), ...g.map(x => Math.round(x / 10)), 0]);
+  };
+  const sendJump = (s, landAt, flight, h, peak, contact) => {
+    s.emit([6, ...u32b(landAt - t0), ...u16b(flight), ...u16b(Math.round(h * 10)),
+      ...u16b(Math.round(peak * 100)), ...u16b(contact), peak >= 15.8 ? 1 : 0]);
+  };
+  const tick = () => {
+    if (!sensors.has('demo-L')) return;
+    const kind = Math.random();
+    const now = Date.now();
+    let steps = [], h, sideways = false;
+    if (kind < 0.5 || kind >= 0.8) {          // Angriff oder Aufschlag: 3-4 Schritte, letzter schnell
+      const serve = kind >= 0.8;
+      let t = now;
+      if (serve) t += 4500;                   // Aufschlag: vorher ruhig stehen
+      else { steps.push(t, t + 350); t += 1350; }   // Angriff: vorher in Bewegung (Lösen vom Netz)
+      const n = Math.random() < 0.5 ? 3 : 4;
+      const gaps = [];
+      for (let i = 0; i < n - 1; i++) gaps.push(i === n - 2 ? rnd(90, 220) : rnd(350, 550));
+      const lastGap = gaps[gaps.length - 1];
+      for (let i = 0; i < n; i++) { steps.push(t); t += gaps[i] || 0; }
+      h = (serve ? 32 : 38) + (220 - lastGap) * 0.06 + rnd(-5, 5);   // kürzerer Schlussschritt -> höher (für die Auswertung)
+    } else {                                  // Block: 0-2 seitliche Schritte
+      const n = Math.floor(rnd(0, 3)); let t = now;
+      for (let i = 0; i < n; i++) { steps.push(t); t += rnd(250, 400); }
+      h = rnd(22, 34); sideways = true;
+    }
+    steps.forEach((t, i) => setTimeout(() => sendStep(i % 2 ? R : L, t, sideways), Math.max(0, t - now) + 35));
+    const lastStep = steps.length ? steps[steps.length - 1] : now;
+    const contact = steps.length ? Math.round(rnd(180, 320)) : 0;
+    const stem = sideways ? rnd(-25, 25) : rnd(80, 180);   // Angriff/Aufschlag: rechts setzt vorher auf
+    const takeoff = lastStep + (contact || 300);
+    const flight = Math.round(Math.sqrt(8 * h / 100 / G) * 1000);
+    const land = takeoff + flight, peak = rnd(4, 11);
+    const landR = land + Math.round(rnd(5, 60));
+    setTimeout(() => sendJump(L, land, flight, h, peak, contact), land - now + 85);
+    setTimeout(() => sendJump(R, landR, flight + Math.round(rnd(-10, 10)), h + rnd(-1, 1), peak * rnd(0.8, 1.2),
+                              contact ? contact + Math.round(stem + (landR - land)) : 0), landR - now + 85);
+    // ein paar Schritte zwischendurch (Laufen)
+    for (let i = 0; i < 6; i++) { const t = land + 900 + i * 380; setTimeout(() => sendStep(i % 2 ? R : L, t, Math.random() < 0.3), t - now + 35); }
+    L.demoTimer = setTimeout(tick, land - now + rnd(3500, 6000));
+  };
+  tick();
+  toast('Demo läuft: erfundene Schritte und Sprünge');
+}
+
+// ======================================================================
+// Einstellungen und Schrittlänge messen
+// ======================================================================
+// Startwert der Schrittlänge aus der Körpergröße (Faustregel: etwa 0,415 × Größe)
+const stepFromHeight = cm => Math.round(cm * 0.415) / 100;
+
+// Dezimalzahlen in den Einstellungen mit Komma anzeigen und annehmen
+const fmtIn = v => v == null || v === '' ? '' : String(v).replace('.', ',');
+const numIn = v => parseFloat(String(v).replace(',', '.'));
+function fillSettings() {
+  $('inMass').value = fmtIn(settings.mass); $('inStep').value = fmtIn(settings.stepLen); $('inDrop').value = fmtIn(settings.landDrop ?? 5);
+  $('inName').value = profile ? profile.name : '';
+  $('inHeight').value = profile && profile.height ? profile.height : '';
+  $('inPos').value = profile && profile.pos || ''; $('inGoal').value = profile && profile.goal || ''; $('inDays').value = profile && profile.days || '';
+}
+
+function initSettings() {
+  fillSettings();
+  $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
+  $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
+  $('inDays').onchange = e => { if (profile) { profile.days = e.target.value.trim(); saveProfiles(); } };
+  $('inName').onchange = e => { const v = e.target.value.trim(); if (profile && v) { profile.name = v; saveProfiles(); renderProfileChip(); } else fillSettings(); };
+  $('inMass').onchange = e => { const v = numIn(e.target.value); if (v >= 30 && v <= 200) { settings.mass = v; saveProfiles(); renderAll(); } else fillSettings(); };
+  $('inHeight').onchange = e => {
+    const v = parseFloat(e.target.value);
+    if (!(v >= 120 && v <= 230)) { toast('Bitte eine Größe zwischen 120 und 230 cm eingeben.'); fillSettings(); return; }
+    profile.height = v;
+    if (!profile.stepMeasured) { settings.stepLen = stepFromHeight(v); toast(`Schrittlänge auf ${nf(settings.stepLen, 2)} m gesetzt`); }
+    saveProfiles(); fillSettings(); renderAll();
+  };
+  $('inStep').onchange = e => { const v = numIn(e.target.value); if (v > 0 && v <= 2) { settings.stepLen = v; settings.stepMeasured = true; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
+  $('inDrop').onchange = e => { const v = numIn(e.target.value); if (v >= 0 && v <= 20) { settings.landDrop = v; saveProfiles(); recorrectAll(); } else fillSettings(); };
+  $('btnCalib').onclick = () => {
+    if (!calib) { calib = { count: 0, sides: new Set() }; $('btnCalib').textContent = 'Fertig (0 Schritte)'; toast('Jetzt die Strecke laufen'); return; }
+    const c = calib; calib = null; $('btnCalib').textContent = 'Schrittlänge messen';
+    const steps = c.count * (c.sides.size === 1 ? 2 : 1);
+    if (steps < 6) { toast('Zu wenige Schritte erkannt (' + steps + ')'); return; }
+    const d = parseFloat(String(prompt(`${steps} Schritte erkannt. Wie viele Meter bist du gelaufen?`, '18')).replace(',', '.'));
+    if (!(d > 0)) return;
+    settings.stepLen = Math.round(d / steps * 100) / 100; settings.stepMeasured = true;
+    $('inStep').value = fmtIn(settings.stepLen); saveProfiles();
+    toast(`Schrittlänge: ${nf(settings.stepLen, 2)} m`); renderAll();
+  };
+}
+
+// ======================================================================
+// Profile und Farbschema
+// ======================================================================
+function applyTheme(key) {
+  if (!THEMES[key]) { key = 'onyx'; if (profile && profile.theme && profile.theme !== key) { profile.theme = key; saveProfiles(); } }
+  const t = THEMES[key], r = document.documentElement;
+  r.classList.toggle('light', !!t.light); r.dataset.theme = key;
+  r.style.setProperty('--acc', t.acc); r.style.setProperty('--acc-ink', t.ink); r.style.setProperty('--acc2', t.acc2);
+  if (t.tint) r.style.setProperty('--tint', t.tint); else r.style.removeProperty('--tint');
+  readTypeCols();
+  const bg = cssVar('--bg');
+  document.querySelector('meta[name="theme-color"]').content = bg;
+  if (NATIVE) FaltumNative.setBars(!!t.light, bg);
+  document.querySelectorAll('#themes .th').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === key));
+}
+
+function renderThemes() {
+  $('themes').innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button class="th" data-k="${k}"><span class="sw" style="background:${t.body}"><i style="background:${t.logo}"></i></span>${t.name}</button>`).join('');
+  $('themes').querySelectorAll('.th').forEach(b => b.onclick = () => {
+    if (!profile) return;
+    profile.theme = b.dataset.k; saveProfiles(); applyTheme(profile.theme); renderCharts(view());
+  });
+}
+
+function renderProfileChip() {
+  $('btnProfile').hidden = !profile;
+  if (!profile) return;
+  $('profAv').textContent = profile.name.trim().charAt(0).toUpperCase() || '?';
+  $('profName').textContent = profile.name;
+}
+
+// Trainings eines Profils vorbereiten: Höhenkorrektur nachholen, alte Sprungarten entfernen
+async function prepareSessions(list) {
+  for (const ses of list) {
+    if (ses.jumps.some(j => j.hRaw == null)) {
+      ses.jumps.forEach(correctHeight);
+      if (ses !== session) { try { await dbPutSession(ses); } catch {} }
+    }
+    for (const j of ses.jumps) {
+      if (j.label && !TYPES.includes(j.label)) j.label = null;
+      if (j.pred && !TYPES.includes(j.pred)) j.pred = null;
+    }
+  }
+  // Erkennung v0.16 (Stemmschritt): Anlauf und Vorschlag neu berechnen, Markierungen bleiben
+  trainCache = null;
+  for (const ses of list) {
+    if (ses.clsVer === 13) continue;
+    for (const j of ses.jumps) {
+      if (j.to == null) j.to = j.at - j.flight;
+      if (ses.steps && ses.steps.length && (j.v2 || ses.v2)) j.app = analyzeApproach(ses.steps, j.to);
+    }
+    ses.clsVer = 13;
+  }
+  for (const ses of list) {
+    for (const j of ses.jumps) if (!j.label) j.pred = classify(j);
+    if (ses !== session) { try { await dbPutSession(ses); } catch {} }
+  }
+}
+
+async function activateProfile(id) {
+  const p = profiles.find(x => x.id === id);
+  if (!p) return;
+  if (session && profile && profile.id !== id) { toast('Beende erst das laufende Training.'); return; }
+  if (pending) { clearTimeout(pending.timer); pending = null; }
+  if (p.landDrop == null) p.landDrop = 5;
+  profile = p; settings = p;
+  saveLS('vb_activeProfile', id);
+  viewed = null; trainCache = null; pitchCache.clear();
+  saved = allSaved.filter(s => s.profileId === id).sort((a, b) => b.start - a.start);
+  session = null;
+  try { session = (await dbGetKV(curKey())) || null; } catch {}
+  await prepareSessions([...saved, session].filter(Boolean));
+  if (session) { toast('Laufendes Training wiederhergestellt'); requestWakeLock(); }
+  applyTheme(p.theme); fillSettings(); renderProfileChip(); renderAll(); renderProfiles();
+  rankErr = null; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
+}
+
+async function createProfile() {
+  const name = $('pNewName').value.trim();
+  const mass = parseFloat(String($('pNewMass').value).replace(',', '.'));
+  const height = parseFloat(String($('pNewHeight').value).replace(',', '.'));
+  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; closeProfiles(); }
+}
+async function createProfileFrom(name, mass, height, fromList = false) {
+  if (!name) { toast('Gib einen Namen ein.'); return false; }
+  if (!(mass >= 30 && mass <= 200)) { toast('Wie viel wiegst du? Bitte zwischen 30 und 200 kg.'); return false; }
+  if (!(height >= 120 && height <= 230)) { toast('Wie groß bist du? Bitte zwischen 120 und 230 cm.'); return false; }
+  if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast('Diesen Namen gibt es schon.'); return false; }
+  if (session) { toast('Beende erst das laufende Training.'); return false; }
+  const first = !profiles.length;
+  const old = first ? loadLS('vb_settings', {}) : {};
+  const p = { id: 'p' + Date.now().toString(36), name, mass, height,
+              stepLen: old.stepLen || stepFromHeight(height), stepMeasured: !!old.stepLen, landDrop: old.landDrop ?? 5,
+              theme: profile ? profile.theme : 'onyx', created: Date.now() };
+  profiles.push(p); saveProfiles();
+  if (first) {   // Daten aus Versionen ohne Profil gehören dem ersten Profil
+    const orphans = allSaved.filter(s => !s.profileId);
+    for (const s of orphans) { s.profileId = p.id; try { await dbPutSession(s); } catch {} }
+    try {
+      const cur = await dbGetKV('current');
+      if (cur) { cur.profileId = p.id; await dbSetKV('current:' + p.id, cur); await dbSetKV('current', null); }
+    } catch {}
+    try { localStorage.removeItem('vb_settings'); } catch {}
+    if (orphans.length) toast(`${orphans.length} bisherige Trainings gehören jetzt zu ${name}`, 4000);
+  }
+  await activateProfile(p.id);
+  return true;
+}
+
+async function deleteProfile(p) {
+  if (session && profile && profile.id === p.id) { toast('Beende erst das laufende Training.'); return; }
+  const mine = allSaved.filter(s => s.profileId === p.id);
+  if (!confirm(`Profil „${p.name}“ mit ${mine.length} Trainings endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
+  for (const s of mine) { try { await dbDelSession(s.id); } catch {} }
+  try { await dbSetKV('current:' + p.id, null); } catch {}
+  allSaved = allSaved.filter(s => s.profileId !== p.id);
+  profiles = profiles.filter(x => x !== p); saveProfiles();
+  if (profile === p) {
+    profile = null; settings = { mass: 75, stepLen: 0.6, landDrop: 5 };
+    if (profiles.length) await activateProfile(profiles[0].id);
+    else { saved = []; session = null; renderProfileChip(); renderAll(); $('profiles').hidden = true; openOnb(); }
+  }
+  renderProfiles();
+}
+
+function renderProfiles() {
+  const list = $('pList');
+  if (!profiles.length) { list.innerHTML = '<div class="empty">Noch kein Profil.</div>'; return; }
+  list.innerHTML = '';
+  for (const p of profiles) {
+    const n = allSaved.filter(s => s.profileId === p.id).length;
+    const t = THEMES[p.theme] || THEMES.onyx;
+    const row = document.createElement('div');
+    row.className = 'prof' + (profile === p ? ' active' : '');
+    row.innerHTML = `<span class="av" style="background:${t.acc};color:${t.ink}">${esc(p.name.charAt(0).toUpperCase())}</span>
+      <div class="grow"><div class="name">${esc(p.name)}</div><div class="info">${n} ${n === 1 ? 'Training' : 'Trainings'} · ${nf(p.mass, 0)} kg${p.height ? ' · ' + p.height + ' cm' : ''}</div></div>
+      ${profile === p ? '' : '<button class="small" data-a="use">Wählen</button>'}
+      <button class="ghost small" data-a="del">Löschen</button>`;
+    const u = row.querySelector('[data-a=use]');
+    if (u) u.onclick = async () => { await activateProfile(p.id); if (profile === p) closeProfiles(); };
+    row.querySelector('[data-a=del]').onclick = () => deleteProfile(p);
+    list.appendChild(row);
+  }
+}
+
+function openProfiles(force = false) {
+  renderProfiles();
+  $('profiles').hidden = false; document.body.style.overflow = 'hidden';
+  $('pClose').hidden = force || !profile;
+  $('pIntro').textContent = profiles.length
+    ? 'Jedes Profil hat eigene Trainings, eigene Einstellungen und eine eigene Sprungerkennung. Nichts wird zwischen Profilen gemischt.'
+    : 'Willkommen bei Faltum. Leg zuerst ein Profil an. Unter diesem Profil werden deine Trainings gespeichert.';
+  if (!profiles.length) {
+    const old = loadLS('vb_settings', {});
+    if (old.mass && !$('pNewMass').value) $('pNewMass').value = old.mass;
+    setTimeout(() => $('pNewName').focus(), 50);
+  }
+}
+function closeProfiles() { if (!profile) return; $('profiles').hidden = true; document.body.style.overflow = ''; }
+
+
+
+// ======================================================================
+// Home: Sensor-Karte und Wochenübersicht
+// ======================================================================
+const DAY = 86400000;
+const realSessions = () => saved;                          // Statistik: alle Trainings (Demo-Trainings sind markiert)
+const rankSessions = () => saved.filter(s => !s.demo);    // Rangliste: nur echte Sensoren
+function startOfWeek(t = Date.now()) {          // Montag 0:00
+  const d = new Date(t); d.setHours(0, 0, 0, 0);
+  return d.getTime() - ((d.getDay() + 6) % 7) * DAY;
+}
+function sumRange(list, from, to = Infinity) {
+  const L = list.filter(s => s.start >= from && s.start < to);
+  const hs = L.flatMap(s => jumpsOf(s).map(j => j.h));
+  return { trainings: L.length, jumps: hs.length, best: hs.length ? Math.max(...hs) : null, avg: hs.length ? mean(hs) : null, list: L };
+}
+
+function renderHomeSensors() {
+  renderSensorCard($('homeSensors'));
+  // Begrüßung: die zwei Tracker als Bild, blass, solange sie nicht verbunden sind
+  const w = $('wSensors');
+  if (w) w.innerHTML = ['L', 'R'].map(x => { const v = sideTxt(x), on = sideState(x).cls === 'on';
+    return `<span class="s${on ? '' : ' off'}"><i></i><span>${x === 'L' ? 'Links' : 'Rechts'} <b class="${v.c}">${v.t}</b></span></span>`; }).join('');
+}
+// Sensorkarte auf Home: Beschriftung, Zustand als große Zahl, Akkus in Mono, rechts der Sensor in der Gehäusefarbe
+function renderSensorCard(el) {
+  if (!el) return;
+  const on = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
+  const part = side => { const v = sideTxt(side); return `<span>${side} <b class="${v.c}">${v.t}</b></span>`; };
+  const big = on === 2 ? 'Bereit' : on === 1 ? '1 von 2' : 'Nicht verbunden';
+  const line = on ? `<span><i class="ok-dot"></i>${part('L')}</span>${part('R')}` : '<span>Antippen zum Verbinden</span>';
+  el.className = 'sensorcard' + (on ? '' : ' none');
+  el.innerHTML = `<div class="sc"><span class="lbl">Sensoren</span><span class="big">${big}</span><span class="sline">${line}</span></div><i class="obj" aria-hidden="true"></i>`;
+  el.setAttribute('aria-label', 'Sensoren: ' + markLabel());
+}
+
+// Änderung zur Vorwoche: "+4 vs Vorw." (grün, wenn mehr), "−2 vs Vorw.", "= Vorw."
+function deltaHtml(now, before, unit, d = 0) {
+  if (before == null || now == null) return '<div class="delta">&nbsp;</div>';
+  const diff = Math.round((now - before) * 10 ** d) / 10 ** d;
+  if (!diff) return '<div class="delta"><b>=</b> Vorwoche</div>';
+  const txt = (diff > 0 ? '+' : '−') + nf(Math.abs(diff), d) + unit;
+  return `<div class="delta ${diff > 0 ? 'up' : 'down'}"><b>${txt}</b> vs Vorw.</div>`;
+}
+
+function renderHomeWeek() {
+  const el = $('homeWeek');
+  if (!el) return;
+  const list = realSessions();
+  if (!list.length) { el.innerHTML = ''; return; }
+  const w0 = startOfWeek(), cur = sumRange(list, w0), prev = sumRange(list, w0 - 7 * DAY, w0);
+  el.innerHTML = `<h2>Diese Woche</h2><div class="tiles three">
+    <div class="tile"><div class="lbl">Trainings</div><div class="val">${cur.trainings}</div>${deltaHtml(cur.trainings, prev.trainings, '')}</div>
+    <div class="tile"><div class="lbl">Sprünge</div><div class="val">${cur.jumps}</div>${deltaHtml(cur.jumps, prev.jumps, '')}</div>
+    <div class="tile"><div class="lbl">Bester</div><div class="val">${cur.best != null ? nf(cur.best) + '<small> cm</small>' : '–'}</div>${deltaHtml(cur.best, prev.best, ' cm', 1)}</div>
+  </div>`;
+}
+
+// ======================================================================
+// Statistik: Zeitraum, Kacheln, Trend, Wochen, Sprungarten, Rekorde
+// ======================================================================
+let statRange = loadLS('ft_statRange', 30);
+
+function statSessions() {
+  const list = realSessions();
+  return statRange ? list.filter(s => s.start >= Date.now() - statRange * DAY) : list;
+}
+
+// Kurve ohne Überschwinger durch die Punkte (monotone kubische Interpolation nach Fritsch-Carlson)
+function smoothPath(g, pts, start = true) {
+  const n = pts.length; if (!n) return;
+  if (start) g.moveTo(pts[0][0], pts[0][1]); else g.lineTo(pts[0][0], pts[0][1]);
+  if (n === 1) return;
+  if (n === 2) { g.lineTo(pts[1][0], pts[1][1]); return; }
+  const dx = [], dy = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0] || 1e-6; dy[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  m[0] = dy[0]; m[n - 1] = dy[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = dy[i - 1] * dy[i] <= 0 ? 0 : (dy[i - 1] + dy[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (dy[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / dy[i], b = m[i + 1] / dy[i], q = a * a + b * b;
+    if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * dy[i]; m[i + 1] = t * b * dy[i]; }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const k = dx[i] / 3;
+    g.bezierCurveTo(pts[i][0] + k, pts[i][1] + m[i] * k, pts[i + 1][0] - k, pts[i + 1][1] - m[i + 1] * k, pts[i + 1][0], pts[i + 1][1]);
+  }
+}
+const hexA = (hex, a) => { const n = parseInt(hex.replace('#', ''), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+
+// Statistik: oben Sprunghöhe pro Training (bester Sprung in Amber mit Verlauf, Schnitt hell),
+// gespiegelt darunter die Zahl der Sprünge pro Training (neutral). Älteste links.
+function trendChart(c, best, avg, counts, labels) {
+  const { g, w, h } = setupCanvas(c);
+  const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
+  const padL = 32, padR = 10, padT = 8, padB = 22, gap = 12;
+  const plotW = w - padL - padR, inner = h - padT - padB - gap, topH = Math.round(inner * .64), botH = inner - topH;
+  const base = padT + topH, base2 = base + gap, n = best.length;
+  const hs = [...best, ...avg].filter(x => x != null);
+  const maxH = Math.max(40, Math.ceil(Math.max(0, ...hs) * 1.08 / 20) * 20);
+  const mc = Math.max(0, ...counts), stepC = mc > 200 ? 100 : mc > 100 ? 50 : mc > 40 ? 20 : 10, maxC = Math.max(stepC, Math.ceil(mc / stepC) * stepC);
+  const X = i => padL + 4 + (n === 1 ? (plotW - 8) / 2 : i / (n - 1) * (plotW - 8));
+  const Y = x => base - x / maxH * topH, Y2 = x => base2 + x / maxC * botH;
+  g.font = '11px ' + v('--mono'); g.lineWidth = 1;
+  const grid = (y, t) => { y = Math.round(y) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke(); g.fillStyle = v('--dim'); g.fillText(t, 0, y + 4); };
+  for (let t = 0; t <= maxH; t += 20) grid(Y(t), t);
+  grid(Y2(maxC), maxC);
+  if (!n) return;
+  const pts = arr => arr.map((x, i) => x == null ? null : [X(i), x]).filter(Boolean);
+  // Sprünge, gespiegelt
+  const pc = pts(counts.map(x => Y2(x)));
+  if (pc.length) {
+    g.beginPath(); g.moveTo(pc[0][0], base2); smoothPath(g, pc, false); g.lineTo(pc[pc.length - 1][0], base2); g.closePath();
+    g.fillStyle = hexA(v('--chart'), .28); g.fill();
+    g.beginPath(); smoothPath(g, pc); g.strokeStyle = v('--chart'); g.lineWidth = 1.5; g.stroke();
+  }
+  // Schnitt
+  const pa = pts(avg.map(x => x == null ? null : Y(x)));
+  g.beginPath(); smoothPath(g, pa); g.strokeStyle = v('--text2'); g.globalAlpha = .7; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
+  // Bester Sprung mit Verlauf darunter
+  const pb = pts(best.map(x => x == null ? null : Y(x))), acc = v('--acc2');
+  if (pb.length > 1) {
+    const grad = g.createLinearGradient(0, padT, 0, base);
+    grad.addColorStop(0, hexA(acc, .24)); grad.addColorStop(1, hexA(acc, 0));
+    g.beginPath(); g.moveTo(pb[0][0], base); smoothPath(g, pb, false); g.lineTo(pb[pb.length - 1][0], base); g.closePath(); g.fillStyle = grad; g.fill();
+  }
+  g.beginPath(); smoothPath(g, pb); g.strokeStyle = acc; g.lineWidth = 2; g.stroke();
+  if (pb.length) {   // letzter Wert als Punkt
+    const [lx, ly] = pb[pb.length - 1];
+    g.beginPath(); g.arc(lx, ly, 6, 0, Math.PI * 2); g.fillStyle = hexA(acc, .2); g.fill();
+    g.beginPath(); g.arc(lx, ly, 3, 0, Math.PI * 2); g.fillStyle = acc; g.fill();
+  }
+  // Datum unter der Achse: erstes, mittleres, letztes Training
+  g.fillStyle = v('--dim');
+  const idx = n === 1 ? [0] : n === 2 ? [0, 1] : [0, Math.floor((n - 1) / 2), n - 1];
+  for (const i of idx) {
+    const t = labels[i], tw = g.measureText(t).width;
+    g.fillText(t, Math.min(Math.max(X(i) - tw / 2, padL), w - padR - tw), h - 4);
+  }
+}
+
+function lineChart(c, series, step) {
+  // series: [{ values, color, width }] – gleiche Länge, null = Lücke
+  const { g, w, h } = setupCanvas(c);
+  const padL = 30, padT = 10, padB = 8, plotW = w - padL - 10, plotH = h - padT - padB;
+  const all = series.flatMap(s => s.values).filter(v => v != null);
+  const cs = getComputedStyle(document.documentElement);
+  const maxV = Math.max(step * 2, ...all) * 1.1;
+  g.strokeStyle = cs.getPropertyValue('--line').trim(); g.fillStyle = cs.getPropertyValue('--dim').trim(); g.font = '12px ' + cs.getPropertyValue('--font'); g.lineWidth = 1;
+  for (let v = 0; v <= maxV; v += step) {
+    const y = padT + plotH - v / maxV * plotH;
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(w - 6, y); g.stroke(); g.fillText(v, 4, y + 4);
+  }
+  const n = series[0] ? series[0].values.length : 0;
+  if (!n) return;
+  const x = i => padL + 4 + (n === 1 ? plotW / 2 : i / (n - 1) * (plotW - 8));
+  const y = v => padT + plotH - v / maxV * plotH;
+  for (const s of series) {
+    g.strokeStyle = s.color; g.fillStyle = s.color; g.lineWidth = s.width || 2; g.lineJoin = 'round';
+    g.beginPath(); let started = false;
+    s.values.forEach((v, i) => { if (v == null) { started = false; return; } started ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)); started = true; });
+    g.stroke();
+    if (n <= 40) s.values.forEach((v, i) => { if (v != null) { g.beginPath(); g.arc(x(i), y(v), s.dot || 3, 0, Math.PI * 2); g.fill(); } });
+  }
+}
+
+function renderStatsTab() {
+  if (!$('statTiles')) return;
+  document.querySelectorAll('#statRange button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.r === statRange)));
+  $('statTitle').innerHTML = 'Statistik <span class="mute">' + (statRange === 7 ? '7 Tage' : statRange === 30 ? '30 Tage' : 'alles') + '</span>';
+  const L = statSessions(), all = realSessions();
+  const J = L.flatMap(s => jumpsOf(s));
+  const hs = J.map(j => j.h);
+  $('statCharts').hidden = !L.length;
+  if (!L.length) {
+    $('statTiles').innerHTML = `<div class="tile" style="grid-column:1/-1"><div class="lbl">${all.length ? 'In diesem Zeitraum kein Training' : 'Noch keine Trainings'}</div>
+      <div class="hint" style="margin-top:4px">${all.length ? 'Wähl oben einen längeren Zeitraum.' : 'Nach deinem ersten Training stehen hier Trends, Rekorde und alle Trainings.'}</div></div>`;
+    return;
+  }
+  const dur = L.reduce((a, s) => a + ((s.end || Date.now()) - s.start), 0);
+  const top5 = [...hs].sort((a, b) => b - a).slice(0, 5);
+  $('statTiles').innerHTML = [
+    ['Trainings', L.length, fmtDur(dur) + ' gesamt'],
+    ['Sprünge', J.length, nf(J.length / L.length, 0) + ' pro Training'],
+    ['Bester Sprung', nf(Math.max(...hs)) + '<small> cm</small>', 'Top 5: ' + nf(mean(top5)) + ' cm'],
+    ['Schnitt', nf(mean(hs)) + '<small> cm</small>', 'über alle Sprünge']
+  ].map(([l, v, h]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div><div class="hint">${h}</div></div>`).join('');
+
+  // Trend: pro Training bester Sprung und Schnitt (älteste links)
+  requestAnimationFrame(() => {
+    const SL = [...L].reverse().slice(-40), T = SL.map(s => analyze(s));
+    const cs = getComputedStyle(document.documentElement);
+    trendChart($('chartTrend'), T.map(r => r.best ?? null), T.map(r => r.avg ?? null), T.map(r => r.n || 0),
+      SL.map(s => new Date(s.start).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })));
+    // Kopf: bester Sprung im letzten Training und Änderung zum Training davor
+    const bs = T.map(r => r.best).filter(x => x != null), lastB = bs[bs.length - 1], prevB = bs[bs.length - 2];
+    $('trendVal').innerHTML = lastB != null ? nf(lastB) + '<small> cm</small>' : '–';
+    const dB = prevB != null && lastB != null ? Math.round((lastB - prevB) * 10) / 10 : null;
+    $('trendHint').innerHTML = dB == null ? 'erstes Training im Zeitraum'
+      : dB === 0 ? 'gleich wie im Training davor'
+      : `<span style="color:${dB > 0 ? 'var(--ok)' : 'var(--orange)'}">${dB > 0 ? '+' : '−'}${nf(Math.abs(dB))} cm</span> vs Training davor`;
+    // Sprünge pro Woche (bis 12 Wochen, aktuelle Woche rechts)
+    const w0 = startOfWeek(), weeks = statRange === 7 ? 2 : statRange === 30 ? 5 : 12, bins = [];
+    for (let i = weeks - 1; i >= 0; i--) bins.push(sumRange(all, w0 - i * 7 * DAY, w0 - (i - 1) * 7 * DAY).jumps);
+    // Sprünge pro Woche: neutral, die aktuelle Woche (rechts) in Amber
+    const a2 = cs.getPropertyValue('--acc2').trim(), neutral = cs.getPropertyValue('--chart').trim();
+    const maxB = Math.max(...bins), stepW = maxB > 400 ? 200 : maxB > 200 ? 100 : maxB > 80 ? 50 : 20;
+    barChart($('chartWeek'), bins, bins.map((_, i) => i === bins.length - 1 ? a2 : neutral), stepW);
+  });
+
+  // Sprungarten
+  const rows = [...TYPES, '?'].map(t => {
+    const x = J.filter(j => typeOf(j) === t).map(j => j.h);
+    return x.length ? `<tr><td class="l"><span class="dot" style="background:${TYPE_COL[t]};margin-right:8px"></span>${t === '?' ? 'unbekannt' : t}</td><td>${x.length}</td><td>${nf(mean(x))}</td><td>${nf(Math.max(...x))}</td></tr>` : '';
+  }).join('');
+  $('statTypes').innerHTML = `<thead><tr><th class="l">Art</th><th>Anzahl</th><th>Schnitt</th><th>Bester</th></tr></thead><tbody>${rows}</tbody>`;
+
+  // Rekorde (immer über alle Trainings)
+  const recs = [];
+  const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+  let bestJ = null, bestJS = null;
+  for (const s of all) for (const j of jumpsOf(s)) if (!bestJ || j.h > bestJ.h) { bestJ = j; bestJS = s; }
+  if (bestJ) recs.push(['Höchster Sprung', nf(bestJ.h) + ' cm', fmtD(bestJ.at) + ' · ' + typeOf(bestJ), bestJS]);
+  for (const t of TYPES) {
+    let bj = null, bs = null;
+    for (const s of all) for (const j of jumpsOf(s)) if (typeOf(j) === t && (!bj || j.h > bj.h)) { bj = j; bs = s; }
+    if (bj && bj !== bestJ) recs.push(['Höchster ' + t, nf(bj.h) + ' cm', fmtD(bj.at), bs]);
+  }
+  const most = all.reduce((m, s) => !m || jumpsOf(s).length > jumpsOf(m).length ? s : m, null);
+  if (most) recs.push(['Meiste Sprünge', jumpsOf(most).length + '', fmtD(most.start), most]);
+  const bestAvg = all.filter(s => jumpsOf(s).length >= 10).map(s => [s, analyze(s).avg]).sort((a, b) => b[1] - a[1])[0];
+  if (bestAvg) recs.push(['Bester Schnitt (ab 10 Sprüngen)', nf(bestAvg[1]) + ' cm', fmtD(bestAvg[0].start), bestAvg[0]]);
+  const el = $('statRecords');
+  el.innerHTML = recs.map(([l, v, i], k) => `<button class="cell rec" data-k="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`).join('')
+    || '<div class="empty">Noch keine Rekorde.</div>';
+  el.querySelectorAll('button').forEach(b => b.onclick = () => openSaved(recs[+b.dataset.k][3]));
+}
+
+// ======================================================================
+// Trainings aus JSON übernehmen (z. B. aus der Web-App)
+// ======================================================================
+// Eine JSON-Datei kann von überall kommen (Mail, Messenger, Download) und ist deshalb nicht vertrauenswürdig.
+// Übernommen werden nur einfache Werte: endliche Zahlen, true/false und kurze Texte ohne HTML-Zeichen.
+// Objekte, Funktionen und lange oder verdächtige Texte fallen weg. Was die App daraus berechnet
+// (Anlauf, Vorschlag der Sprungart), rechnet sie selbst neu.
+const IMPORT_MAX = { jumps: 10000, steps: 200000, fields: 60 };
+const plainVal = v => v === null || typeof v === 'boolean'
+  || (typeof v === 'number' && isFinite(v))
+  || (typeof v === 'string' && v.length <= 40 && !/[<>&"'`\\]/.test(v));
+function plainFields(o) {
+  const r = {};
+  for (const [k, v] of Object.entries(o).slice(0, IMPORT_MAX.fields)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,30}$/.test(k)) continue;   // auch kein __proto__
+    if (plainVal(v)) r[k] = v;
+    else if (Array.isArray(v) && v.length <= 4 && v.every(plainVal)) r[k] = v.slice();
+  }
+  return r;
+}
+// Schritte: Zeitpunkte oder kurze Zahlenreihen (Zeit, Seite, Messwerte)
+const plainSteps = st => !Array.isArray(st) ? [] : st.slice(0, IMPORT_MAX.steps).filter(x =>
+  (typeof x === 'number' && isFinite(x)) ||
+  (Array.isArray(x) && x.length <= 16 && x.every(v => typeof v === 'boolean' || (typeof v === 'number' && isFinite(v))))
+).map(x => Array.isArray(x) ? x.slice() : x);
+
+async function importBackup(file) {
+  if (!file) return;
+  if (!profile) { toast('Leg zuerst ein Profil an.'); return; }
+  if (session) { toast('Beende erst das laufende Training.'); return; }
+  if (file.size > 30 * 1024 * 1024) { toast('Die Datei ist zu groß.'); return; }
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { toast('Das ist keine gültige JSON-Datei.'); return; }
+  const list = Array.isArray(data) ? data : data && Array.isArray(data.trainings) ? data.trainings : null;
+  if (!list) { toast('In der Datei sind keine Trainings.'); return; }
+  const num = v => typeof v === 'number' && isFinite(v);
+  const have = new Set(allSaved.map(s => s.start));
+  const fresh = [];
+  for (const s of list) {
+    if (!s || typeof s !== 'object' || !num(s.start) || !Array.isArray(s.jumps)) continue;
+    if (have.has(s.start)) continue;
+    const jumps = s.jumps.slice(0, IMPORT_MAX.jumps).filter(j => j && typeof j === 'object' && num(j.h) && num(j.at))
+      .map(j => ({ ...plainFields(j), label: TYPES.includes(j.label) ? j.label : null, pred: null, app: null }));
+    if (!jumps.length) continue;
+    fresh.push({ ...plainFields(s), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: num(s.end) ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0 });
+    have.add(s.start);
+  }
+  if (!fresh.length) { toast('Keine neuen Trainings in der Datei.'); return; }
+  // gleiche id darf es nicht zweimal geben
+  const ids = new Set(allSaved.map(s => s.id));
+  for (const s of fresh) { while (ids.has(s.id)) s.id++; ids.add(s.id); }
+  await prepareSessions(fresh);
+  for (const s of fresh) { try { await dbPutSession(s); } catch {} }
+  allSaved.push(...fresh);
+  saved = allSaved.filter(s => s.profileId === profile.id).sort((a, b) => b.start - a.start);
+  trainCache = null; renderAll();
+  toast(`${fresh.length} ${fresh.length === 1 ? 'Training' : 'Trainings'} übernommen`);
+}
+
+// ======================================================================
+// Rangliste über den Faltum-Server: Freunde und Teams, gleicht sich selbst ab
+// Hochgeladen werden nur Name, Farbschema, Rekord, Top 5 (30 Tage) und Sprünge (7 Tage).
+// Jedes Profil hat sein eigenes Konto (geheimer Schlüssel in profile.rank.token).
+// ======================================================================
+const API_URL = 'https://faltumtracker.de/api/index.php';
+let rankMetric = loadLS('ft_rankMetric', 'best');
+let rankBusy = false, rankLastSync = 0, rankErr = null;
+const METRIC = {
+  best: { unit: 'cm', d: 1, hint: 'Höchster Sprung, den der Sensor je gemessen hat.' },
+  top5: { unit: 'cm', d: 1, hint: 'Schnitt der fünf höchsten Sprünge der letzten 30 Tage. Ein einzelner Ausreißer zählt so weniger.' },
+  j7:   { unit: '', d: 0, hint: 'Sprünge in den letzten 7 Tagen.' }
+};
+const API_ERR = {
+  rate_limited: 'Zu viele Versuche. Probier es in einer Stunde nochmal.',
+  not_found: 'Diesen Code gibt es nicht. Prüf ihn noch einmal.',
+  self: 'Das ist dein eigener Code.',
+  full: 'Du hast das Limit erreicht (200 Freunde, 10 Teams).',
+  team_full: 'Das Team ist voll (100 Leute).',
+  code: 'Ein Code hat 8 Zeichen, z. B. K7Q2-M9XD.',
+  name: 'Bitte einen Namen eingeben (höchstens 30 Zeichen, bei Teams 40).',
+  auth: 'Dein Ranglisten-Konto gibt es auf dem Server nicht mehr.',
+  network: 'Keine Verbindung zum Server. Bist du online?'
+};
+const apiMsg = e => API_ERR[e && e.code] || 'Der Server hat gerade ein Problem. Probier es später nochmal.';
+
+function myRankStats() {
+  const all = rankSessions(), now = Date.now();
+  const hsAll = all.flatMap(s => jumpsOf(s).map(j => j.h));
+  const hs30 = all.filter(s => s.start >= now - 30 * DAY).flatMap(s => jumpsOf(s).map(j => j.h)).sort((a, b) => b - a);
+  const j7 = all.filter(s => s.start >= now - 7 * DAY).reduce((a, s) => a + jumpsOf(s).length, 0);
+  const r1 = v => v == null ? null : Math.round(v * 10) / 10;
+  return { best: hsAll.length ? r1(Math.max(...hsAll)) : null, top5: hs30.length ? r1(mean(hs30.slice(0, 5))) : null, j7 };
+}
+
+const rankToken = () => profile && profile.rank && profile.rank.token || null;
+const boardKey = () => 'ft_board:' + (profile ? profile.id : 'none');
+
+async function api(action, data = {}, withToken = true) {
+  const body = { action, ...data };
+  if (withToken) { const t = rankToken(); if (!t) { const e = new Error('auth'); e.code = 'auth'; throw e; } body.token = t; }
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
+  let res, json;
+  try {
+    res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal, cache: 'no-store', credentials: 'omit' });
+    json = await res.json();
+  } catch { const e = new Error('network'); e.code = 'network'; throw e; }
+  finally { clearTimeout(timer); }
+  if (!res.ok || json.ok === false) { const e = new Error(json && json.error || 'server'); e.code = json && json.error || 'server'; throw e; }
+  return json;
+}
+
+function applyBoard(b) {
+  if (!b || !b.me) return;
+  saveLS(boardKey(), { ...b, fetched: Date.now() });
+  rankErr = null;
+}
+function onApiError(e) {
+  if (e.code === 'auth' && profile && profile.rank) {   // Konto wurde gelöscht oder Schlüssel ungültig
+    delete profile.rank; saveProfiles(); localStorage.removeItem(boardKey());
+  }
+  rankErr = e;
+}
+
+// Werte hochladen und Rangliste holen. Ohne force höchstens einmal pro Minute.
+async function rankSync(force = false) {
+  if (!rankToken() || rankBusy) return;
+  if (!force && Date.now() - rankLastSync < 60000) return;
+  rankBusy = true; rankLastSync = Date.now();
+  if (tab === 'rank') renderRank();
+  try {
+    const m = myRankStats();
+    applyBoard(await api('sync', { name: profile.name, theme: profile.theme || 'onyx', best: m.best, top5: m.top5, j7: m.j7 }));
+  } catch (e) { onApiError(e); }
+  rankBusy = false;
+  if (tab === 'rank') renderRank();
+}
+
+async function rankJoin() {
+  if (!profile || rankBusy) return;
+  rankBusy = true; renderRank();
+  try {
+    const b = await api('register', { name: profile.name, theme: profile.theme || 'onyx' }, false);
+    profile.rank = { token: b.token, since: Date.now() }; saveProfiles();
+    applyBoard(b);
+    rankBusy = false;
+    await rankSync(true);
+    toast('Du bist in der Rangliste');
+  } catch (e) { rankBusy = false; toast(apiMsg(e), 5000); }
+  renderRank();
+}
+
+const fmtCode = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
+const fmtAgo = t => {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return 'gerade eben'; if (m < 60) return 'vor ' + m + ' Min.';
+  const h = Math.floor(m / 60); if (h < 24) return 'vor ' + h + ' Std.';
+  const d = Math.floor(h / 24); return d === 1 ? 'gestern' : 'vor ' + d + ' Tagen';
+};
+
+function rankRows(list, removable) {
+  const M = METRIC[rankMetric];
+  const rows = [...list].sort((a, b) => (b[rankMetric] ?? -1) - (a[rankMetric] ?? -1));
+  let pos = 0, lastV;
+  return rows.map((r, i) => {
+    const v = r[rankMetric];
+    if (v !== lastV) pos = i + 1; lastV = v;
+    const t = THEMES[r.theme] || THEMES.onyx;
+    const sub = r.me ? 'Du' : fmtAgo(r.at);
+    return `<div class="rk${r.me ? ' me' : ''}${v != null && pos <= 3 ? ' p' + pos : ''}">
+      <span class="pos">${v == null ? '–' : pos}</span>
+      <span class="av" style="background:${t.body};color:${t.logo};box-shadow:0 0 0 1px var(--line2)">${esc((r.name || '?').charAt(0).toUpperCase())}</span>
+      <span class="grow" style="min-width:0"><div class="name">${esc(r.name)}</div><div class="info">${esc(sub)}</div></span>
+      <span class="v">${v == null ? '–' : nf(v, M.d) + (M.unit ? '<small> ' + M.unit + '</small>' : '')}</span>
+      ${removable && !r.me ? `<button class="del" data-id="${esc(r.id)}" data-name="${esc(r.name)}" aria-label="${esc(r.name)} entfernen">${ICON_X}</button>` : '<span class="del" aria-hidden="true"></span>'}
+    </div>`;
+  }).join('');
+}
+
+function renderRank() {
+  if (!$('rankList') || !profile) return;
+  const joined = !!rankToken();
+  $('rankJoin').hidden = joined; $('rankMain').hidden = !joined;
+  $('rankJoinBtn').disabled = rankBusy;
+  $('rankJoinBtn').textContent = rankBusy && !joined ? 'Verbinde …' : 'Mitmachen';
+  if (!joined) { $('rankJoinErr').textContent = rankErr && rankErr.code === 'auth' ? apiMsg(rankErr) + ' Du kannst neu mitmachen.' : ''; return; }
+
+  document.querySelectorAll('#rankMetric button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.m === rankMetric)));
+  $('rankHint').textContent = METRIC[rankMetric].hint;
+  const b = loadLS(boardKey(), null);
+  // eigene Werte immer frisch vom Gerät anzeigen
+  const meLocal = { ...(b && b.me || {}), ...myRankStats(), name: profile.name, theme: profile.theme || 'onyx', me: true };
+
+  $('rankList').innerHTML = rankRows([meLocal, ...(b ? b.friends : [])], true);
+  $('rankFoot').textContent = b && b.friends.length ? '' : 'Noch keine Freunde. Teil deinen Freundescode oder füg den Code eines Freundes ein.';
+  $('rankList').querySelectorAll('button.del').forEach(x => x.onclick = () => removeFriend(x.dataset.id, x.dataset.name));
+
+  $('rankTeams').innerHTML = (b ? b.teams : []).map(t => `
+    <h2 class="teamh"><span>${esc(t.name)}</span><span class="teamact"><button class="link" data-share="${esc(t.id)}">Code ${esc(fmtCode(t.code))}</button><button class="link destr" data-leave="${esc(t.id)}">Verlassen</button></span></h2>
+    <div class="group">${rankRows(t.members.map(m => m.me ? { ...m, ...meLocal } : m), false)}</div>`).join('');
+  $('rankTeams').querySelectorAll('[data-share]').forEach(x => x.onclick = () => { const t = b.teams.find(y => y.id === x.dataset.share); if (t) showCode('Team „' + t.name + '“', 'Wer diesen Code in der App unter Rangliste → Team beitreten eingibt, ist im Team.', fmtCode(t.code), `Komm in unser Team „${t.name}“ in der Faltum-App. Code: ${fmtCode(t.code)}`); });
+  $('rankTeams').querySelectorAll('[data-leave]').forEach(x => x.onclick = () => leaveTeam(x.dataset.leave));
+
+  $('myFriendCode').textContent = b && b.me ? fmtCode(b.me.friendCode) : '…';
+  $('rankStatus').textContent = rankBusy ? 'Gleiche ab …'
+    : rankErr ? apiMsg(rankErr) + (b ? ' Angezeigt wird der Stand von ' + fmtAgo(b.fetched) + '.' : '')
+    : b ? 'Aktualisiert ' + fmtAgo(b.fetched) + '. Zum Aktualisieren hier tippen.' : '';
+}
+
+async function rankAction(action, data, okMsg) {
+  try { const b = await api(action, data); applyBoard(b); renderRank(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(b) : okMsg); return b; }
+  catch (e) { if (e.code === 'auth' || e.code === 'network') onApiError(e); renderRank(); throw new Error(apiMsg(e)); }
+}
+function removeFriend(id, name) {
+  if (!confirm(name + ' aus deiner Freundesliste entfernen? Du verschwindest dann auch aus ' + name + 's Liste.')) return;
+  rankAction('removeFriend', { id }, name + ' entfernt').catch(e => toast(e.message, 5000));
+}
+function leaveTeam(id) {
+  const b = loadLS(boardKey(), null), t = b && b.teams.find(x => x.id === id);
+  if (!t || !confirm('Team „' + t.name + '“ verlassen?')) return;
+  rankAction('leaveTeam', { id }, 'Team verlassen').catch(e => toast(e.message, 5000));
+}
+async function leaveRank() {
+  if (!confirm('Aus der Rangliste austreten? Dein Konto auf dem Server wird gelöscht, mit allen Freunden und Teams. Deine Trainings auf dem Handy bleiben.')) return;
+  try { await api('deleteAccount'); } catch (e) { if (e.code !== 'auth') { toast(apiMsg(e), 5000); return; } }
+  delete profile.rank; saveProfiles(); localStorage.removeItem(boardKey()); rankErr = null;
+  renderRank(); toast('Ranglisten-Konto gelöscht');
+}
+
+// ---------- Fenster: Code zeigen ----------
+let showShareText = '';
+function showCode(title, text, code, shareText) {
+  $('codeHead').textContent = title; $('codeCard').innerHTML = `<p class="foot" style="margin:0">${esc(text)}</p>`;
+  $('codeText').value = code; showShareText = shareText || code;
+  $('codeText').classList.toggle('big', code.length <= 12);
+  $('codeBg').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeMyCode() { $('codeBg').hidden = true; document.body.style.overflow = ''; }
+async function copyCode() {
+  const t = $('codeText').value;
+  try { await navigator.clipboard.writeText(t); toast('Kopiert'); }
+  catch { $('codeText').select(); document.execCommand && document.execCommand('copy'); toast('Markiert. Falls nötig, lange drücken und kopieren.'); }
+}
+function shareCode() {
+  if (NATIVE) FaltumNative.shareText(showShareText, 'Faltum').catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000));
+  else if (navigator.share) navigator.share({ text: showShareText }).catch(() => {});
+  else copyCode();
+}
+
+// ---------- Fenster: Code oder Namen eingeben ----------
+let inputSubmit = null;
+function openInput(title, text, placeholder, button, onSubmit, opts = {}) {
+  $('friendHead').textContent = title; $('friendIntro').textContent = text;
+  $('friendText').value = ''; $('friendText').placeholder = placeholder; $('friendText').maxLength = opts.max || 80;
+  $('friendText').classList.toggle('one', !opts.multi); $('friendPaste').hidden = !!opts.noPaste;
+  $('friendAdd').textContent = button; $('friendErr').hidden = true; inputSubmit = onSubmit;
+  $('friendBg').hidden = false; document.body.style.overflow = 'hidden';
+  setTimeout(() => $('friendText').focus(), 50);
+}
+function closeAddFriend() { $('friendBg').hidden = true; document.body.style.overflow = ''; inputSubmit = null; }
+async function pasteFriend() {
+  try { const t = await navigator.clipboard.readText(); if (t) $('friendText').value = t.trim(); }
+  catch { toast('Lange in das Feld drücken und „Einfügen“ wählen.'); $('friendText').focus(); }
+}
+async function submitInput() {
+  if (!inputSubmit) return;
+  const btn = $('friendAdd'); btn.disabled = true;
+  try { await inputSubmit($('friendText').value.trim()); closeAddFriend(); }
+  catch (e) { $('friendErr').textContent = e.message; $('friendErr').hidden = false; }
+  btn.disabled = false;
+}
+// Codes aus geteilten Texten herausfischen ("Code: K7Q2-M9XD")
+const pickCode = v => { const m = String(v).toUpperCase().match(/\b([2-9A-HJKMNP-Z]{4})[\s-]?([2-9A-HJKMNP-Z]{4})\b/); return m ? m[1] + m[2] : String(v); };
+
+function addFriendDlg() {
+  openInput('Freund hinzufügen', 'Gib den Freundescode ein, den dir dein Freund geschickt hat. Ihr seht euch danach gegenseitig.', 'z. B. K7Q2-M9XD', 'Hinzufügen',
+    v => rankAction('addFriend', { code: pickCode(v) }, b => (b.added || 'Freund') + ' hinzugefügt'));
+}
+function joinTeamDlg() {
+  openInput('Team beitreten', 'Gib den Team-Code ein. Alle im Team sehen sich gegenseitig in der Rangliste.', 'z. B. 96RG-EX5S', 'Beitreten',
+    v => rankAction('joinTeam', { code: pickCode(v) }, b => 'Willkommen im Team ' + (b.joined || '')));
+}
+function createTeamDlg() {
+  openInput('Team erstellen', 'Wie heißt dein Team? Danach bekommst du einen Code, den du an dein Team schickst.', 'z. B. SVN Herren 1', 'Erstellen',
+    async v => { if (!v) throw new Error('Bitte einen Namen eingeben.'); await rankAction('createTeam', { name: v.slice(0, 40) }, 'Team erstellt'); },
+    { noPaste: true, max: 40 });
+}
+function showFriendCode() {
+  const b = loadLS(boardKey(), null);
+  if (!b || !b.me) return;
+  const c = fmtCode(b.me.friendCode);
+  showCode('Dein Freundescode', 'Wer diesen Code in der App unter Rangliste → Freund hinzufügen eingibt, sieht deine Werte und du seine.', c,
+    `Vergleich deine Sprünge mit mir in der Faltum-App. Mein Freundescode: ${c}`);
+}
+function showRecovery() {
+  const t = rankToken(); if (!t) return;
+  showCode('Wiederherstellungscode', 'Mit diesem Code holst du dein Ranglisten-Konto auf ein neues Handy. Er ist geheim wie ein Passwort: nicht weitergeben.',
+    t.match(/.{1,8}/g).join(' '), 'Faltum-Wiederherstellungscode: ' + t);
+}
+function restoreDlg() {
+  openInput('Konto wiederherstellen', 'Füg deinen Wiederherstellungscode ein (64 Zeichen). Er steht auf deinem alten Handy unter Rangliste.', '', 'Wiederherstellen',
+    async v => {
+      const t = v.toLowerCase().replace(/[^a-f0-9]/g, '');
+      if (t.length !== 64) throw new Error('Der Code hat 64 Zeichen (Ziffern und a–f).');
+      const old = profile.rank;
+      profile.rank = { token: t, since: Date.now() };
+      try { const b = await api('board'); applyBoard(b); saveProfiles(); await rankSync(true); toast('Konto wiederhergestellt'); }
+      catch (e) { profile.rank = old; throw new Error(apiMsg(e)); }
+      renderRank();
+    }, { multi: true });
+}
+
+// ======================================================================
+// Kalibrierung der Einbaulage (Firmware v3.5)
+// Ablauf: einmal stampfen, 1,5 s still stehen, mit jeder Fußspitze hinter sich auftippen.
+// Der Sensor berechnet daraus eine Drehmatrix. Die App speichert sie pro Sensor und schickt sie
+// nach jedem Verbinden zurück (der Sensor vergisst sie beim Schlafen).
+// ======================================================================
+let calStore = loadLS('ft_cal', {});                 // { 'VB-Schuh-L': { m: [9], u: [3], at } }
+const calKey = s => (s.demo ? 'demo:' : '') + s.name;
+const CAL_MAX_DEG = 10;                               // so weit darf die Lage abweichen, ohne dass die App fragt
+const CAL_FAIL = { 1: 'Kein Stampfen erkannt.', 2: 'Du hast nicht lange genug still gestanden.', 3: 'Kein Tippen erkannt.', 4: 'Das Tippen war nicht eindeutig. Tipp mit der Fußspitze gerade hinter dir auf.', 5: 'Abgebrochen.' };
+let calRun = null;                                    // { sides: { L: {...}, R: {...} }, next, doneT }
+
+function calSensors() {                               // verbundene Sensoren, die kalibrieren können
+  return [...sensors.values()].filter(s => s.status === 'verbunden' && s.calCap && s.ctrl && (s.side === 'L' || s.side === 'R'));
+}
+function calAngle(u, v) {
+  const d = Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]));
+  return Math.acos(d) * 180 / Math.PI;
+}
+// Braucht ein Sensor eine (neue) Kalibrierung?
+function calNeeded(s) {
+  const c = calStore[calKey(s)];
+  if (!c) return true;
+  if (s.restU && calAngle(s.restU, c.u) > CAL_MAX_DEG) return true;
+  return false;
+}
+async function calWrite(s, bytes) { try { await s.ctrl.writeValue(new Uint8Array(bytes)); return true; } catch { return false; } }
+function calMatrixBytes(m) {
+  const b = [6];
+  for (const v of m) { const x = Math.round(v * 10000) & 0xffff; b.push(x & 255, x >> 8); }
+  return b;
+}
+// nach dem Verbinden: gespeicherte Kalibrierung an den Sensor schicken
+function calRestore(s) {
+  if (s.calSent || !s.calCap || !s.ctrl) return;
+  const c = calStore[calKey(s)];
+  s.calSent = true;
+  if (c) calWrite(s, calMatrixBytes(c.m));
+}
+
+// Vor dem Training: nur fragen, wenn nötig. next() startet danach das Training.
+function withCalibration(next) {
+  const list = calSensors();
+  if (!list.length || !list.some(calNeeded)) return next();
+  openCalib(next);
+}
+
+function openCalib(next) {
+  const list = calSensors();
+  if (!list.length) { toast('Kalibrieren geht erst mit verbundenen Sensoren ab Firmware v3.5.', 5000); if (next) next(); return; }
+  calRun = { sides: {}, next: next || null, doneT: null };
+  for (const x of ['L', 'R']) {
+    const s = list.find(y => y.side === x);
+    calRun.sides[x] = s ? { s, phase: 1, pct: 0, fail: 0 } : null;
+  }
+  for (const x of ['L', 'R']) { const st = calRun.sides[x]; if (st) calWrite(st.s, [5]); }
+  $('calib').hidden = false; document.body.style.overflow = 'hidden';
+  renderCalib();
+}
+function closeCalib(ok) {
+  if (!calRun) return;
+  const run = calRun; calRun = null;
+  clearTimeout(run.doneT);
+  if (!ok) for (const st of Object.values(run.sides)) if (st && st.phase < 5) calWrite(st.s, [8]);
+  $('calib').hidden = true; document.body.style.overflow = '';
+  if (run.next) run.next();
+}
+function retryCalib() { const next = calRun && calRun.next; calRun = null; openCalib(next); }
+
+// Ereignis Typ 9 vom Sensor
+function onCalEvent(s, dv) {
+  const phase = dv.getUint8(1), val = dv.byteLength >= 3 ? dv.getUint8(2) : 0;
+  if (phase === 5 && dv.byteLength >= 20) {
+    const m = []; for (let i = 0; i < 9; i++) m.push(dv.getInt16(2 + 2 * i, true) / 10000);
+    calStore[calKey(s)] = { m, u: [m[6], m[7], m[8]], at: Date.now() };
+    s.restU = [m[6], m[7], m[8]];
+    saveLS('ft_cal', Object.fromEntries(Object.entries(calStore).filter(([k]) => !k.startsWith('demo:'))));
+  }
+  const st = calRun && calRun.sides[s.side];
+  if (!st || st.s !== s) return;
+  st.phase = phase;
+  if (phase === 3) st.pct = val;
+  if (phase === 6) st.fail = val;
+  renderCalib();
+}
+
+function renderCalib() {
+  if (!calRun) return;
+  const sides = Object.values(calRun.sides).filter(Boolean);
+  const ph = x => { const st = calRun.sides[x]; return st ? st.phase : null; };
+  // Ringe: Stampfen = 15 %, Stillstehen bis 75 %, Tippen = 100 %
+  for (const x of ['L', 'R']) {
+    const st = calRun.sides[x], box = $('calRing' + x);
+    const frac = !st ? 0 : st.phase >= 5 && st.phase !== 6 ? 1 : st.phase === 4 ? .75 : st.phase === 3 ? .15 + .6 * st.pct / 100 : st.phase === 2 ? .15 : 0;
+    box.querySelector('.rfg').style.strokeDashoffset = String(326.7 * (1 - frac));
+    box.classList.toggle('done', !!st && st.phase === 5);
+    box.classList.toggle('fail', !!st && st.phase === 6);
+    box.classList.toggle('off', !st);
+    box.querySelector('.rlbl').innerHTML = st && st.phase === 5 ? ICON_CHECK : x;
+    const waitL = x === 'R' && ph('L') === 4;          // rechts ist erst nach links dran
+    box.querySelector('.rsub').textContent = !st ? 'nicht verbunden' : st.phase === 5 ? 'fertig' : st.phase === 4 ? (waitL ? 'gleich' : 'jetzt tippen') : '';
+  }
+  const failed = sides.find(st => st.phase === 6);
+  let text, hint = '';
+  if (failed) {
+    text = 'Hat nicht geklappt';
+    hint = (CAL_FAIL[failed.fail] || '') + ' Probier es nochmal.';
+  } else if (sides.some(st => st.phase === 1)) {
+    text = 'Stampf einmal leicht auf';
+    hint = 'Mit beiden Füßen gleichzeitig. Das Handy kannst du weglegen.';
+  } else if (sides.some(st => st.phase === 2 || st.phase === 3)) {
+    text = 'Jetzt still stehen';
+    hint = 'Füße nebeneinander, nicht bewegen.';
+  } else if (ph('L') === 4) {
+    text = 'Links mit der Fußspitze hinter dir auftippen';
+    hint = 'Fuß nach hinten nehmen, Zehen kurz auf den Boden, wieder zurück.';
+  } else if (ph('R') === 4) {
+    text = 'Jetzt rechts auftippen';
+    hint = 'Genauso mit dem rechten Fuß.';
+  } else {
+    text = 'Fertig';
+    hint = 'Die App weiß jetzt, wie deine Sensoren sitzen.';
+    if (!calRun.doneT) calRun.doneT = setTimeout(() => closeCalib(true), 1100);
+  }
+  $('calText').textContent = text; $('calHint').textContent = hint;
+  $('calRetry').hidden = !failed;
+  $('calSkip').textContent = failed ? 'Ohne weiter' : 'Überspringen';
+}
+
+// Demo-Sensoren spielen den Ablauf nach (links tippt nach 1,2 s, rechts nach 2,6 s)
+function demoCal(s, deliver) {
+  const T = [];
+  const at = (ms, bytes) => T.push(setTimeout(() => deliver(bytes), ms));
+  if (s.calTimers) s.calTimers.forEach(clearTimeout);
+  at(0, [9, 1, 0]);
+  at(1400, [9, 2, 0]);
+  for (let p = 0; p <= 100; p += 10) at(1900 + p * 15, [9, 3, p]);
+  at(3500, [9, 4, 0]);
+  const m = [1, 0, 0, 0, 1, 0, 0, 0, 1], res = [9, 5];
+  for (const v of m) { const x = Math.round(v * 10000) & 0xffff; res.push(x & 255, x >> 8); }
+  at(s.side === 'L' ? 4700 : 6100, res);
+  s.calTimers = T;
+}
+
+// ======================================================================
+// Begrüßung beim Öffnen: Training beginnen oder Daten ansehen
+// ======================================================================
+let startOnConnect = false;
+// Sprüche für die Begrüßung (ohne Punkt am Ende), wechseln bei jedem Öffnen (nie zweimal derselbe hintereinander)
+const LINES = [
+  ['How high do you really jump?', 'Find out'],
+  ['Track your sh*t', 'Track it'],
+  ['Felt high? Was it?', 'Find out'],
+  ['Stop guessing', 'Measure it'],
+  ['Guess less, jump more', "Let's go"],
+  ['Your shoes know', 'Ask them'],
+  ['Prove it', "Let's go"],
+  ['Off the ground, on the record', 'Jump']
+];
+function pickLine() {
+  const last = loadLS('ft_lastLine', -1);
+  let i = Math.floor(Math.random() * LINES.length);
+  if (i === last) i = (i + 1) % LINES.length;
+  saveLS('ft_lastLine', i);
+  return LINES[i];
+}
+function openWelcome() {
+  if (!profile || session) return;
+  const [line, go] = pickLine();
+  $('wLine').textContent = line;
+  $('wTrain').textContent = go;
+  $('wHello').textContent = 'Hallo, ' + profile.name.trim().split(/\s+/)[0];
+  $('welcome').hidden = false; document.body.style.overflow = 'hidden';
+  renderHomeSensors();
+  if (NATIVE) {
+    clearTimeout(openWelcome.t);
+    openWelcome.t = setTimeout(() => {
+      if (!$('welcome').hidden && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) connectScan(true);
+    }, [...sensors.values()].some(x => !x.demo) ? 3000 : 400);
+  }
+}
+function startOfDay(t = Date.now()) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function closeWelcome() { if ($('welcome').hidden) return; $('welcome').hidden = true; document.body.style.overflow = ''; }
+function welcomeTrain() {
+  closeWelcome(); switchTab('train');
+  if (sideState('L').cls === 'on' && sideState('R').cls === 'on') { withCalibration(() => { if (!session) startSession(); }); return; }
+  startOnConnect = true; openConnect(true);
+}
+function welcomeStats() { closeWelcome(); viewed = null; renderAll(); switchTab('hist'); }
+
+// ======================================================================
+// Zurück-Taste (Android): oberste Ebene schließen, sonst zu Home, sonst App in den Hintergrund
+// ======================================================================
+function handleBack() {
+  const open = id => $(id) && !$(id).hidden;
+  if (open('infoBg')) return closeInfo();
+  if (open('exportBg')) return closeExport();
+  if (open('codeBg')) return closeMyCode();
+  if (open('friendBg')) return closeAddFriend();
+  if (open('endBg')) { $('endBg').hidden = true; return; }
+  if (open('againBg')) return declineRestart();
+  if (open('detBg')) { $('detBg').hidden = true; return; }
+  if (open('sum')) return closeSummary();
+  if (open('learn')) return closeLearn();
+  if (open('profiles') && profile) return closeProfiles();
+  if (open('calib')) return closeCalib(false);
+  if (open('connect')) return closeConnect();
+  if (open('welcome')) return FaltumNative.minimize();
+  if (open('onb')) {
+    const step = [3, 2].find(n => !$('onb' + n).hidden);
+    if (step) return onbStep(step - 1);
+    return FaltumNative.minimize();
+  }
+  if (viewed) { viewed = null; renderAll(); switchTab('hist'); return; }
+  if (tab !== 'train') return switchTab('train');
+  FaltumNative.minimize();
+}
+
+// ======================================================================
+// Start
+// ======================================================================
+function checkSupport() {
+  const w = $('warn'), msgs = [];
+  if (!window.isSecureContext) msgs.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
+  if (!navigator.bluetooth) msgs.push('Dieser Browser kann kein Web-Bluetooth. Auf Android Chrome verwenden.');
+  if (msgs.length) { w.textContent = msgs.join(' ') + ' Die Demo funktioniert trotzdem.'; w.hidden = false; $('btnConnect').disabled = true; }
+  else if (navigator.bluetooth.getAvailability) {
+    navigator.bluetooth.getAvailability().then(ok => {
+      if (!ok) { w.textContent = NATIVE && FaltumNative.ios ? 'Bluetooth ist aus oder nicht erlaubt. Bluetooth im Kontrollzentrum einschalten.' : 'Bluetooth ist aus oder nicht vorhanden. Bluetooth und Standort einschalten.'; w.hidden = false; }
+    });
+  }
+}
+
+async function init() {
+  checkSupport(); initSettings();
+  $('btnConnect').onclick = connectNew;
+  $('btnDemo').onclick = startDemo;
+  $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
+  $('btnSession').onclick = askEnd;
+  $('btnStart').onclick = () => withCalibration(() => startSession());
+  $('btnCalSensors').onclick = () => openCalib(null);
+  $('calSkip').onclick = () => closeCalib(false); $('calRetry').onclick = retryCalib;
+  $('btnLearn2').onclick = openLearn;
+  $('endYes').onclick = confirmEnd;
+  $('endNo').onclick = () => { $('endBg').hidden = true; };
+  $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
+  $('sumDone').onclick = closeSummary;
+  $('sumKi').onclick = openExport;
+  $('sumView').onclick = () => { closeSummary(); if (sumSes) openSaved(sumSes); };
+  $('btnCsv').onclick = () => viewed && exportCsv(viewed);
+  document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+  $('btnBattLog').onclick = exportBattLog;
+  $('cDetails').onclick = () => { $('detBg').hidden = false; };
+  $('detClose').onclick = () => { $('detBg').hidden = true; };
+  $('detBg').addEventListener('click', e => { if (e.target === $('detBg')) $('detBg').hidden = true; });
+  $('oGo1').onclick = () => onbStep(2);
+  $('oBack2').onclick = () => onbStep(1);
+  $('oBack3').onclick = () => onbStep(2);
+  $('oGo2').onclick = onbCreate;
+  ['oName', 'oMass', 'oHeight'].forEach(id => {
+    $(id).oninput = () => onbCheck();
+    $(id).onblur = () => { $(id).dataset.touched = '1'; onbCheck(); };
+    $(id).onkeydown = e => { if (e.key === 'Enter') { $(id).dataset.touched = '1'; if (id === 'oHeight') onbCreate(); else $(id === 'oName' ? 'oMass' : 'oHeight').focus(); } };
+  });
+  $('oBt').onclick = () => onbFinish(false);
+  $('oDemo').onclick = () => onbFinish(true);
+  $('btnBackup').onclick = exportBackup;
+  $('btnImport').onclick = () => $('fileImport').click();
+  $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
+  $('homeSensors').onclick = () => openConnect(false);
+  $('wSensors').onclick = () => openConnect(false);
+  $('wTrain').onclick = welcomeTrain; $('wStats').onclick = welcomeStats; $('wHome').onclick = () => { closeWelcome(); switchTab('train'); };
+  $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
+  $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
+  document.querySelectorAll('#statRange button').forEach(b => b.onclick = () => { statRange = +b.dataset.r; saveLS('ft_statRange', statRange); renderStatsTab(); });
+  document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
+  $('codeClose').onclick = closeMyCode; $('codeCopy').onclick = copyCode; $('codeShare').onclick = shareCode;
+  $('rankJoinBtn').onclick = rankJoin; $('rankRestore').onclick = restoreDlg;
+  $('btnMyCode').onclick = showFriendCode; $('btnCreateTeam').onclick = createTeamDlg; $('btnJoinTeam').onclick = joinTeamDlg;
+  $('btnRecovery').onclick = showRecovery; $('btnLeaveRank').onclick = leaveRank;
+  $('rankStatus').onclick = () => rankSync(true);
+  $('codeBg').addEventListener('click', e => { if (e.target === $('codeBg')) closeMyCode(); });
+  $('btnAddFriend').onclick = addFriendDlg; $('friendClose').onclick = closeAddFriend; $('friendPaste').onclick = pasteFriend; $('friendAdd').onclick = submitInput;
+  $('friendText').onkeydown = e => { if (e.key === 'Enter' && !$('friendText').classList.contains('multi')) { e.preventDefault(); submitInput(); } };
+  $('friendBg').addEventListener('click', e => { if (e.target === $('friendBg')) closeAddFriend(); });
+  if (NATIVE) {
+    FaltumNative.onBack(handleBack);
+    $('oBtHow').textContent = FaltumNative.ios
+      ? 'Die App sucht beide Sensoren und verbindet sich von selbst. Das iPhone fragt einmal, ob Faltum Bluetooth verwenden darf. Tipp dort auf „Erlauben“.'
+      : 'Die App sucht beide Sensoren und verbindet sich von selbst. Android fragt einmal, ob die App Geräte in der Nähe finden darf. Tipp dort auf „Zulassen“.';
+    renderScanBtn();
+  }
+  $('btnBack').onclick = () => { viewed = null; renderAll(); switchTab('hist'); };
+  $('btnLearn').onclick = openLearn;
+  $('lClose').onclick = closeLearn;
+  $('lBtnStart').onclick = learnStart;
+  $('lBtnConnect').onclick = connectNew;
+  $('lBtnDemo').onclick = startDemo;
+  $('lStop').onclick = askEnd;
+  $('lSkip').onclick = () => { const q = learnQueue(); if (q.length) learnSkip(q[0]); };
+  $('lUndo').onclick = learnUndoLast;
+  $('cGo').onclick = closeConnect;
+  $('pillL').onclick = $('pillR').onclick = () => openConnect(false);
+  $('btnExport').onclick = openExport;
+  $('exportClose').onclick = closeExport;
+  $('exportCopy').onclick = copyExport;
+  $('exportShare').onclick = () => NATIVE ? FaltumNative.shareText($('exportText').value, 'Trainingsdaten').catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)) : navigator.share({ text: $('exportText').value }).catch(() => {});
+  $('exportBg').addEventListener('click', e => { if (e.target === $('exportBg')) closeExport(); });
+  $('stats').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openInfo(b.dataset.k); });
+  $('infoClose').onclick = closeInfo;
+  $('infoBg').addEventListener('click', e => { if (e.target === $('infoBg')) closeInfo(); });
+  $('btnProfile').onclick = () => openProfiles();
+  $('pClose').onclick = closeProfiles;
+  $('pCreate').onclick = createProfile;
+  ['pNewName', 'pNewMass', 'pNewHeight'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') createProfile(); });
+  $('lBtnConnect').disabled = $('btnConnect').disabled;
+  $('btnSensors').onclick = () => openConnect(false);
+  window.addEventListener('resize', () => { renderCharts(view()); if (tab === 'hist') renderStatsTab(); });
+  setInterval(() => {
+    $('sessTime').textContent = session ? fmtDur(Date.now() - session.start) : '00:00';
+    watchdog(); renderSensors();
+    if (learnOpen && session) $('lTime').textContent = fmtDur(Date.now() - session.start);
+    if (dirty) saveCurrent();
+    if (session && !viewed && session.steps.length !== renderAll.lastSteps) {   // neue Schritte -> Kacheln auffrischen
+      renderAll.lastSteps = session.steps.length; renderStats(session);
+    }
+  }, 1000);
+
+  try {
+    db = await idbOpen();
+    // Übernahme aus v0.1 (localStorage)
+    const old = loadLS('vb_sessions', null);
+    if (old && old.length) {
+      for (const s of old) { s.steps = s.steps || []; s.jumps.forEach(j => { j.app = null; j.label = null; j.pred = null; j.contact = 0; }); await dbPutSession(s); }
+      localStorage.removeItem('vb_sessions'); localStorage.removeItem('vb_current');
+      toast(old.length + ' Trainings aus v0.1 übernommen');
+    }
+    allSaved = await dbAllSessions();
+  } catch (e) {
+    toast('Speicher nicht verfügbar: ' + e.message, 6000);
+  }
+  renderThemes();
+  autoConnect();
+  const last = loadLS('vb_activeProfile', null);
+  if (profiles.length) { await activateProfile(profiles.some(p => p.id === last) ? last : profiles[0].id); if (!session) openWelcome(); }
+  else { applyTheme('onyx'); openOnb(); }
+  renderSensors(); renderAll();
+}
+init();

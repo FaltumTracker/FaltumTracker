@@ -1,0 +1,216 @@
+'use strict';
+// ======================================================================
+// FaltumNative: Brücke zwischen der App-Oberfläche und Android bzw. iOS.
+// Im Browser passiert hier nichts, dort gilt weiter Web-Bluetooth von Chrome.
+// In der App (Capacitor) ersetzt diese Datei navigator.bluetooth durch das
+// Bluetooth-Plugin, damit der restliche Code unverändert bleibt.
+// ======================================================================
+(function () {
+  const C = window.Capacitor;
+  const isNative = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
+  const N = window.FaltumNative = { isNative, platform: isNative ? C.getPlatform() : 'web' };
+  if (!isNative) return;
+  const IOS = N.platform === 'ios';
+  N.ios = IOS;
+  document.documentElement.classList.add('native', 'platform-' + N.platform);
+
+  const loadScript = src => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error('Datei fehlt: ' + src));
+    document.head.appendChild(s);
+  });
+
+  // Capacitor-Kern und Bluetooth-Plugin liegen nach "npm run build" in www/vendor/
+  N.ready = loadScript('vendor/capacitor.js')
+    .then(() => loadScript('vendor/bluetooth-le.js'))
+    .then(() => {
+      const reg = window.capacitorExports.registerPlugin;
+      N.plugins = {
+        App: reg('App'), Filesystem: reg('Filesystem'), Share: reg('Share'), Screen: reg('FaltumScreen'),
+        KeepAwake: reg('KeepAwake'), StatusBar: reg('StatusBar'), Keyboard: reg('Keyboard')   // nur iOS
+      };
+      // iOS: Die Leiste über der Tastatur (Pfeile zum nächsten Feld, Fertig) bleibt. Die Zahlentastatur
+      // hat keine Eingabetaste, ohne die Leiste käme man nicht ins nächste Feld.
+      if (IOS) N.plugins.Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => {});
+      return window.capacitorCommunityBluetoothLe.BleClient;
+    });
+  N.ready.catch(e => console.error(e));
+
+  // Plugin-Methode aufrufen, sobald die Plugins geladen sind.
+  // Wichtig: Ein Plugin-Objekt nie aus einem Promise zurückgeben (also kein "async () => plugin").
+  // Capacitor beantwortet jede Eigenschaft mit einer Plugin-Methode, auch "then". Das Promise hält
+  // das Objekt dann für ein Promise, wartet auf dessen "then" und wird nie fertig. So kam bis v0.25
+  // kein Aufruf von Teilen, Bildschirm, Leisten und Zurück-Taste bei Android oder iOS an.
+  const call = async (name, method, ...args) => { await N.ready; return N.plugins[name][method](...args); };
+
+  // ---------------- Bildschirm und Systemleisten ----------------
+  // Android: eigenes Plugin FaltumScreen. iOS: fertige Plugins KeepAwake und StatusBar.
+  // Auf dem iPhone gibt es keine Navigationsleiste, nur die Schriftfarbe der Statusleiste
+  // (DARK = helle Schrift für dunkle Farbschemata, LIGHT = dunkle Schrift für Kreide).
+  N.keepScreenOn = on => (IOS
+    ? call('KeepAwake', on ? 'keepAwake' : 'allowSleep')
+    : call('Screen', 'keepOn', { on: !!on })).catch(() => {});
+  N.setBars = (light, color) => (IOS
+    ? call('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' })
+    : call('Screen', 'setBars', { light: !!light, color: color || (light ? '#f4f1ea' : '#0b0a09') })).catch(() => {});
+
+  // ---------------- Dateien teilen (CSV, JSON) ----------------
+  // Schließt man das Teilen-Fenster ohne Auswahl, meldet das Plugin "canceled". Das ist kein Fehler.
+  const share = opts => call('Share', 'share', opts).catch(e => {
+    if (/cancel/i.test(String(e && e.message || e))) return;
+    throw e;
+  });
+  N.shareFile = async (name, text, title) => {
+    const r = await call('Filesystem', 'writeFile', { path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    await share({ title: title || name, files: [r.uri], dialogTitle: title || name });
+  };
+  N.shareText = (text, title) => share({ title: title || 'Faltum', text, dialogTitle: title || 'Teilen' });
+
+  // ---------------- Zurück-Taste ----------------
+  N.onBack = handler => call('App', 'addListener', 'backButton', handler).catch(() => {});
+  N.minimize = () => call('App', 'minimizeApp').catch(() => {});
+
+  // ---------------- Bluetooth ----------------
+  const BATT_SVC = '0000180f-0000-1000-8000-00805f9b34fb';
+  const BATT_LVL = '00002a19-0000-1000-8000-00805f9b34fb';
+  const norm = u => u === 'battery_service' ? BATT_SVC : u === 'battery_level' ? BATT_LVL : String(u).toLowerCase();
+  const notFound = what => { const e = new Error(what + ' nicht gefunden'); e.name = 'NotFoundError'; return e; };
+
+  // Fehler des Plugins in verständliche Meldungen übersetzen. name 'BtOff' heißt für app.js:
+  // Meldung so anzeigen, wie sie ist.
+  const btErr = msg => { const e = new Error(msg); e.name = 'BtOff'; return e; };
+  const BT_OFF_MSG = IOS ? 'Bluetooth ist aus. Schalte es im Kontrollzentrum ein.'
+                         : 'Bluetooth ist aus. Schalte es in den Schnelleinstellungen ein.';
+
+  // iOS fragt beim ersten initialize() nach der Bluetooth-Erlaubnis. Damit das nicht schon beim
+  // Öffnen der App passiert, sondern erst beim ersten "Sensoren suchen", merkt sich die App,
+  // ob schon gefragt wurde.
+  const ASKED = 'ft_bt_asked';
+  const asked = () => { try { return !!localStorage.getItem(ASKED); } catch { return true; } };
+
+  let blePromise = null;
+  const ble = () => blePromise || (blePromise = N.ready.then(async B => {
+    try { localStorage.setItem(ASKED, '1'); } catch {}
+    try {
+      await B.initialize({ androidNeverForLocation: true });   // fragt beim ersten Mal nach "Geräte in der Nähe" bzw. Bluetooth
+    } catch (e) {
+      const m = String(e && e.message || e);
+      if (/permission|unauthori/i.test(m)) throw btErr(IOS
+        ? 'Faltum darf kein Bluetooth verwenden. Erlaube es unter Einstellungen → Apps → Faltum → Bluetooth.'
+        : 'Faltum darf kein Bluetooth verwenden. Erlaube „Geräte in der Nähe“ in den App-Einstellungen.');
+      if (/unsupported/i.test(m)) throw btErr('Dieses Gerät kann kein Bluetooth LE. Im Simulator geht nur die Demo.');
+      throw e;
+    }
+    return B;
+  }).catch(e => { blePromise = null; throw e; }));
+  N.ble = ble;
+
+  // Sensoren, die schon einmal verbunden waren, merkt sich die App (für das automatische Verbinden beim Start)
+  const KNOWN = 'ft_known_sensors';
+  const known = () => { try { return JSON.parse(localStorage.getItem(KNOWN)) || []; } catch { return []; } };
+  const remember = (id, name) => {
+    const list = known().filter(d => d.id !== id && d.name !== name);
+    list.push({ id, name });
+    try { localStorage.setItem(KNOWN, JSON.stringify(list.slice(-6))); } catch {}
+  };
+  N.forgetSensors = () => { try { localStorage.removeItem(KNOWN); } catch {} };
+
+  class Chr extends EventTarget {
+    constructor(dev, svc, c) { super(); this.dev = dev; this.svc = svc; this.uuid = c.uuid; this.props = c.properties || {}; this.value = null; }
+    async startNotifications() {
+      const B = await ble();
+      await B.startNotifications(this.dev.id, this.svc, this.uuid, dv => {
+        this.value = dv; this.dispatchEvent(new Event('characteristicvaluechanged'));
+      });
+      return this;
+    }
+    async readValue() { const B = await ble(); this.value = await B.read(this.dev.id, this.svc, this.uuid); return this.value; }
+    async writeValue(buf) {
+      const B = await ble();
+      const u8 = buf instanceof DataView ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf.buffer || buf, buf.byteOffset || 0, buf.byteLength);
+      const dv = new DataView(u8.slice().buffer);
+      if (!this.props.write && this.props.writeWithoutResponse) await B.writeWithoutResponse(this.dev.id, this.svc, this.uuid, dv);
+      else await B.write(this.dev.id, this.svc, this.uuid, dv);
+    }
+  }
+  class Svc {
+    constructor(dev, s) { this.dev = dev; this.uuid = s.uuid; this.chars = s.characteristics || []; }
+    async getCharacteristic(u) {
+      const id = norm(u), c = this.chars.find(x => String(x.uuid).toLowerCase() === id);
+      if (!c) throw notFound('Merkmal ' + u);
+      return new Chr(this.dev, this.uuid, c);
+    }
+  }
+  class Gatt {
+    constructor(dev) { this.device = dev; this.connected = false; this.services = []; }
+    async connect() {
+      const B = await ble(), dev = this.device;
+      await B.connect(dev.id, () => {
+        this.connected = false; dev.dispatchEvent(new Event('gattserverdisconnected'));
+      }, { timeout: 12000 });
+      this.connected = true;
+      try { this.services = await B.getServices(dev.id); } catch { this.services = []; }
+      remember(dev.id, dev.name);
+      return this;
+    }
+    disconnect() { this.connected = false; ble().then(B => B.disconnect(this.device.id)).catch(() => {}); }
+    async getPrimaryService(u) {
+      const id = norm(u), s = this.services.find(x => String(x.uuid).toLowerCase() === id);
+      if (!s) throw notFound('Dienst ' + u);
+      return new Svc(this.device, s);
+    }
+  }
+  class Dev extends EventTarget {
+    constructor(id, name) { super(); this.id = id; this.name = name || 'Sensor'; this.gatt = new Gatt(this); }
+  }
+  const devs = new Map();
+  const devOf = (id, name) => { let d = devs.get(id); if (!d) { d = new Dev(id, name); devs.set(id, d); } else if (name) d.name = name; return d; };
+
+  // Sucht ein paar Sekunden nach Sensoren (Name beginnt mit VB-), ohne Auswahlliste.
+  // Hört früher auf, sobald links und rechts gefunden sind.
+  N.scanSensors = async (ms = 6000) => {
+    const B = await ble();
+    if (!(await B.isEnabled())) throw btErr(BT_OFF_MSG);
+    const found = new Map();
+    let done;
+    const finished = new Promise(r => { done = r; });
+    const timer = setTimeout(() => done(), ms);
+    await B.requestLEScan({ namePrefix: 'VB-' }, r => {
+      const name = (r.device && r.device.name) || r.localName || '';
+      if (!/^VB-/.test(name)) return;
+      found.set(r.device.deviceId, devOf(r.device.deviceId, name));
+      const names = [...found.values()].map(d => d.name);
+      if (names.some(n => /-L\b/i.test(n)) && names.some(n => /-R\b/i.test(n))) done();
+    });
+    await finished;
+    clearTimeout(timer);
+    try { await B.stopLEScan(); } catch {}
+    return [...found.values()];
+  };
+
+  const bluetooth = {
+    async requestDevice() {
+      const B = await ble();
+      try {
+        const d = await B.requestDevice({ namePrefix: 'VB-', optionalServices: [norm('a1b20000-5c1d-4e8b-9f00-766f6c6c6579'), BATT_SVC] });
+        return devOf(d.deviceId, d.name);
+      } catch (e) {
+        if (/cancel/i.test(String(e && e.message))) throw notFound('Gerät');
+        throw e;
+      }
+    },
+    async getDevices() {
+      const list = known();
+      // iOS kennt ein Gerät erst, wenn die App es beim System abgefragt hat (retrievePeripherals).
+      // Ohne diesen Schritt scheitert connect() mit "Device not found". Android verbindet direkt über die Adresse.
+      if (IOS && list.length) { try { const B = await ble(); await B.getDevices(list.map(d => d.id)); } catch { return []; } }
+      return list.map(d => devOf(d.id, d.name));
+    },
+    async getAvailability() {
+      if (IOS && !asked()) return true;   // noch nicht nach Bluetooth gefragt: nicht schon beim Öffnen fragen
+      try { const B = await ble(); return await B.isEnabled(); } catch { return false; }
+    }
+  };
+  try { Object.defineProperty(navigator, 'bluetooth', { value: bluetooth, configurable: true }); }
+  catch { window.__ftBluetooth = bluetooth; }
+})();
