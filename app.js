@@ -52,6 +52,9 @@ const sd = a => { if (a.length < 2) return null; const m = mean(a); return Math.
 const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); const i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; };
 const quantile = (a, q) => { const b = [...a].sort((x, y) => x - y); const p = (b.length - 1) * q; const i = Math.floor(p); return b[i] + (b[Math.min(i + 1, b.length - 1)] - b[i]) * (p - i); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// HTML nur schreiben, wenn es sich geändert hat. Die Sensoranzeigen werden jede Sekunde neu berechnet;
+// ein Knopf, der dabei ersetzt wird, verschluckt ein Antippen, das gerade läuft.
+const setHTML = (el, html) => { if (el && el._html !== html) { el._html = html; el.innerHTML = html; } };
 
 function toast(msg, ms = 3000) {
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -776,8 +779,8 @@ function ruleClassify(j) {
 
 function trainingSet() {
   if (trainCache) return trainCache;
-  const all = [...saved];
-  if (session && !saved.some(s => s.id === session.id)) all.push(session);
+  const all = [...realSessions()];
+  if (session && !all.some(s => s.id === session.id)) all.push(session);
   const X = [], y = [];
   for (const ses of all) for (const j of ses.jumps) {
     if (!j.label || j.fake) continue;
@@ -811,8 +814,7 @@ function classify(j) {
 function typeOf(j) { return j.fake ? 'kein Sprung' : (j.label || j.pred || '?'); }
 const jumpsOf = ses => ses ? ses.jumps.filter(j => !j.fake) : [];   // ohne als Fehlerkennung markierte
 
-function setLabel(ses, idx, label) {
-  const j = ses.jumps[idx];
+function setLabel(ses, j, label) {
   if (!j) return;
   j.fake = label === FAKE;
   j.label = (label && label !== FAKE) ? label : null;
@@ -970,6 +972,7 @@ function startSession(auto = false) {
   viewed = null; askRestart = false; restartBuf = []; $('againBg').hidden = true;
   if (typeof closeWelcome === 'function') closeWelcome();
   session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
+  if ([...sensors.values()].some(x => x.demo)) session.demo = true;   // gespeichert, überlebt also auch ein Neuladen
   if (auto) toast('Training automatisch gestartet');
   requestWakeLock();
   markDirty(true); renderAll();
@@ -980,10 +983,15 @@ async function stopSession() {
   if (pending) { clearTimeout(pending.timer); const p = pending; pending = null; commitSingle(p.ev); }
   session.end = Date.now();
   askRestart = true; restartMute = 0;
-  if ([...sensors.values()].some(x => x.demo)) session.demo = true;
   const s = session; session = null;
   if (s.jumps.length) {
-    await dbPutSession(s); saved.unshift(s); allSaved.unshift(s);
+    try { await dbPutSession(s); }
+    catch {   // Speicher voll o. Ä.: Training nicht verschwinden lassen, es läuft weiter
+      session = s; s.end = null; askRestart = false;
+      toast('Speichern fehlgeschlagen. Das Training läuft weiter. Ist der Speicher des Handys voll?', 6000);
+      renderAll(); return null;
+    }
+    saved.unshift(s); allSaved.unshift(s);
   } else toast('Keine Sprünge – nicht gespeichert');
   await dbSetKV(curKey(), null);
   trainCache = null;
@@ -1106,11 +1114,11 @@ function renderConnect() {
   for (const side of ['L', 'R']) {
     const st = sideState(side), el = $('slot' + side);
     el.className = 'slot' + (st.cls === 'on' ? ' on' : '');
-    el.innerHTML = `<div class="big">${side}</div><div class="info">${side === 'L' ? 'Linker Schuh' : 'Rechter Schuh'}</div>
+    setHTML(el, `<div class="big">${side}</div><div class="info">${side === 'L' ? 'Linker Schuh' : 'Rechter Schuh'}</div>
       <div class="st">${st.cls === 'on' && st.q ? barsHtml(st.q) : ''}${esc(st.text)}</div>
-      <div class="sbatt">${battHtml(side, true)}</div>`;
+      <div class="sbatt">${battHtml(side, true)}</div>`);
   }
-  $('cMark').innerHTML = markSvg();
+  setHTML($('cMark'), markSvg());
   const both = sideState('L').cls === 'on' && sideState('R').cls === 'on';
   const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
   $('cGo').textContent = both ? 'Weiter' : nOn ? 'Mit einem Sensor weiter' : 'Weiter ohne Sensoren';
@@ -1124,7 +1132,7 @@ function renderConnect() {
 
 function renderSensorBar() {
   const L = sideTxt('L'), R = sideTxt('R'), p = $('pillL');
-  p.innerHTML = `${markSvg()}<span class="sv"><i>L</i><span class="${L.c}">${L.t}</span></span><span class="sv"><i>R</i><span class="${R.c}">${R.t}</span></span>`;
+  setHTML(p, `${markSvg()}<span class="sv"><i>L</i><span class="${L.c}">${L.t}</span></span><span class="sv"><i>R</i><span class="${R.c}">${R.t}</span></span>`);
   p.setAttribute('aria-label', 'Sensoren: ' + markLabel());
   $('pillR').hidden = true;
   renderBattWarn();
@@ -1133,7 +1141,7 @@ function renderSensorBar() {
 // ---------- Daten für die eigene KI ----------
 function buildExport() {
   const DAY = 86400000, since = Date.now() - 28 * DAY;
-  const all = [...saved]; if (session && !saved.includes(session)) all.push(session);
+  const all = [...realSessions()]; if (session && !all.includes(session)) all.push(session);
   const list = all.filter(x => x.start >= since && jumpsOf(x).length).sort((a, b) => a.start - b.start);
   const p = profile || {};
   const L = [];
@@ -1245,26 +1253,32 @@ function applySyncBias() {
 }
 
 function renderSensors() {
-  renderLearn(); renderConnect(); renderSensorBar(); renderHomeSensors();
+  renderLearnSensors(); renderConnect(); renderSensorBar(); renderHomeSensors();
   const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
   $('sensSum').textContent = nOn === 2 ? 'beide verbunden' : nOn === 1 ? '1 von 2 verbunden' : 'nicht verbunden';
+  // Eine Zeile pro Sensor, die stehen bleibt (Knöpfe nicht jede Sekunde ersetzen), nur Texte werden aktualisiert
   const list = $('sensorList');
+  for (const c of [...list.children]) if (!sensors.has(c.dataset.key)) c.remove();
   if (!sensors.size) { list.innerHTML = '<div class="empty">Noch kein Sensor verbunden.</div>'; return; }
-  list.innerHTML = '';
   for (const s of sensors.values()) {
-    const row = document.createElement('div'); row.className = 'sensor';
-    const L = linkState(s), cls = L.cls;
-    const bb = s.batt;
+    let row = [...list.children].find(r => r.dataset.key === s.key);
+    if (!row) {
+      row = document.createElement('div'); row.className = 'sensor'; row.dataset.key = s.key;
+      row.innerHTML = `<span class="dot"></span><div class="grow"><div class="name"></div><div class="info"></div></div>
+        <button class="ghost small" data-a="reset">Zähler 0</button><button class="ghost small" data-a="off">Trennen</button>`;
+      const cur = () => sensors.get(row.dataset.key);
+      row.querySelector('[data-a=off]').onclick = () => { const x = cur(); if (x) disconnectSensor(x); };
+      row.querySelector('[data-a=reset]').onclick = () => { const x = cur(); if (x) resetSensor(x); };
+      list.appendChild(row);
+    }
+    const L = linkState(s), bb = s.batt;
     const info = [L.text, s.rssi != null && L.cls === 'on' ? s.rssi + ' dBm' : '',
                   bb ? 'Akku ' + (bb.chg ? 'lädt' : bb.pct + ' %') + (bb.mv ? ` (${nf(bb.mv / 1000, 2)} V)` : '') : '', s.replaying ? 'lädt Verpasstes nach …' : '',
                   s.recovered ? `${s.recovered} nachgeholt` : '', s.proto ? 'Firmware v' + s.proto : ''].filter(Boolean).join(' · ');
-    row.innerHTML = `<span class="dot ${cls}"></span>
-      <div class="grow"><div class="name">${L.cls === 'on' && L.q ? barsHtml(L.q) : ''}${esc(s.name)}${s.demo ? ' (Demo)' : ''}</div><div class="info">${esc(info)}</div></div>
-      ${s.ctrl ? '<button class="ghost small" data-a="reset">Zähler 0</button>' : ''}
-      <button class="ghost small" data-a="off">Trennen</button>`;
-    row.querySelector('[data-a=off]').onclick = () => disconnectSensor(s);
-    const rb = row.querySelector('[data-a=reset]'); if (rb) rb.onclick = () => resetSensor(s);
-    list.appendChild(row);
+    row.querySelector('.dot').className = 'dot ' + L.cls;
+    setHTML(row.querySelector('.name'), `${L.cls === 'on' && L.q ? barsHtml(L.q) : ''}${esc(s.name)}${s.demo ? ' (Demo)' : ''}`);
+    row.querySelector('.info').textContent = info;
+    row.querySelector('[data-a=reset]').hidden = !s.ctrl;
   }
 }
 
@@ -1292,7 +1306,7 @@ function renderStats(ses) {
     `<h2>Sprünge</h2><div class="tiles three">` +
       tile('Ermüdung', r.fatigue != null ? U(nf(r.fatigue, 0), '%') : '–', '', 'fatigue') +
       tile('L / R / B', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, '', 'feet') +
-      tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'avg') +
+      tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'sd') +
     `</div>` +
     `<h2>Absprung</h2><div class="tiles three">` +
       tile('Tempo', r.v0 ? U(nf(r.v0, 2), 'm/s') : '–', '', 'v0') +
@@ -1341,12 +1355,15 @@ const INFO = {
     ref: ['Profis im Spiel, alle Sprünge zusammen (VERT an der Hüfte): Männer 57,2 cm, Frauen 41,7 cm.'],
     note: 'Im Training springt man oft nicht voll. Der Schnitt liegt deshalb meist deutlich unter dem besten Sprung.',
     src: 'Biology of Sport 43/2026 (Saison 2024/25, 24 Profis)' },
+  sd: { t: 'Streuung der Sprunghöhe', get: r => r.sd, fmt: v => '± ' + nf(v) + ' cm',
+    what: 'Wie weit deine Sprünge im Schnitt von deinem Durchschnitt abweichen (Standardabweichung). Klein heißt: Du springst gleichmäßig hoch. Angriff, Block und Aufschlag zusammen machen den Wert größer.',
+    ref: ['Vergleichswerte dafür habe ich nicht gefunden. Am aussagekräftigsten ist der Vergleich mit deinen eigenen Trainings.'] },
   rsi: { t: 'Explosivität (RSI)', get: r => r.rsi, fmt: v => nf(v, 2),
     what: 'Sprunghöhe in Metern geteilt durch die Kontaktzeit des letzten Fußes in Sekunden. Hoch ist er, wenn du kurz am Boden bist und trotzdem hoch springst.',
     ref: ['Für Anlaufsprünge im Volleyball habe ich keine veröffentlichten Vergleichswerte gefunden. Die bekannten RSI-Normen stammen aus Niedersprüngen von einer Kiste und sind nicht vergleichbar.'],
     note: 'Am aussagekräftigsten ist der Vergleich mit deinem eigenen Schnitt über die Wochen.' },
   dist: { t: 'Strecke', get: r => r.dist / 1000, fmt: v => nf(v, 2) + ' km',
-    what: 'Schritte mal Schrittlänge. Weil kleine und große Schritte gleich zählen, ist das eine grobe Schätzung. Messe die Schrittlänge in den Einstellungen, dann wird sie genauer.',
+    what: 'Schritte mal Schrittlänge. Weil kleine und große Schritte gleich zählen, ist das eine grobe Schätzung. Miss die Schrittlänge in den Einstellungen, dann wird sie genauer.',
     ref: ['Spieler legen im Spiel im Schnitt 1221 m zurück (3 Sätze) und 1757 m (4 Sätze). Am meisten laufen die Zuspieler, am wenigsten die Mittelblocker.'],
     src: 'Januszkiewicz u. a., Messung von Spielern in Spielen' },
   fatigue: { t: 'Ermüdung', get: r => r.fatigue, fmt: v => nf(v, 0) + ' %',
@@ -1402,7 +1419,7 @@ const INFO = {
 function myAverage(key) {
   const info = INFO[key];
   if (!info.get) return null;
-  const all = [...saved]; if (session && !saved.includes(session)) all.push(session);
+  const all = [...realSessions()]; if (session && !all.includes(session)) all.push(session);
   const vals = all.filter(x => x.jumps.length).map(x => info.get(analyze(x))).filter(v => v != null && isFinite(v));
   return vals.length ? { v: mean(vals), n: vals.length } : null;
 }
@@ -1444,7 +1461,7 @@ function renderLast(ses, flash) {
       b.textContent = t;
       if (last.label === t) { b.className = 'sel'; b.style.background = TYPE_COL[t] + '33'; b.style.borderColor = TYPE_COL[t]; }
       else if (!last.label && last.pred === t) { b.className = 'pred'; b.style.borderColor = TYPE_COL[t]; }
-      b.onclick = () => setLabel(ses, ses.jumps.indexOf(last), last.label === t ? null : t);
+      b.onclick = () => setLabel(ses, last, last.label === t ? null : t);
       tb.appendChild(b);
     });
   }
@@ -1486,7 +1503,7 @@ function renderJumpRows(ses) {
     tr.innerHTML = `<td class="l">${fmtTime(j.at)}</td><td class="l">${sel}</td><td class="l">${feet}</td>
       <td>${nf(j.h)} cm</td><td>${j.app ? esc(j.app.n) : '–'}</td><td>${j.app && j.app.gaps.length ? esc(j.app.gaps.join(' / ')) : '–'}</td>
       <td>${j.contact ? esc(j.contact) + ' ms' : '–'}</td><td>${nf(rsiOf(j), 2)}</td><td>${nf(j.peak)} g${j.clipped ? '+' : ''}</td>`;
-    tr.querySelector('select').onchange = e => setLabel(ses, i, e.target.value);
+    tr.querySelector('select').onchange = e => setLabel(ses, j, e.target.value);
     rows.appendChild(tr);
   }
 }
@@ -1716,14 +1733,10 @@ function greeting() {
 // Lernmodus: jeder erkannte Sprung wird nacheinander zum Bestätigen angezeigt
 // ======================================================================
 let learnOpen = false;
-let learnUndo = [];          // zuletzt markierte Sprünge (Index), für "Rückgängig"
+let learnUndo = [];          // zuletzt markierte Sprünge, für "Rückgängig"
 
-function learnQueue() {
-  if (!session || !session.learnFrom) return [];
-  const q = [];
-  session.jumps.forEach((j, i) => { if (j.at >= session.learnFrom && !j.label && !j.fake && !j.skip) q.push(i); });
-  return q;
-}
+const learnQueue = () => !session || !session.learnFrom ? []
+  : session.jumps.filter(j => j.at >= session.learnFrom && !j.label && !j.fake && !j.skip);
 
 function openLearn() {
   viewed = null; learnOpen = true; $('learn').hidden = false;
@@ -1739,40 +1752,58 @@ function learnStart() {
   markDirty(true); renderLearn();
 }
 
-function learnMark(idx, label) {
-  const j = session.jumps[idx];
+// Markiert wird immer der Sprung, der gerade angezeigt wird (nicht eine Stelle in der Liste:
+// nachgeladene ältere Sprünge schieben sich sonst davor).
+function learnMark(j, label) {
+  if (!session || !j) return;
   if (label !== FAKE && j.pred) j.hit = j.pred === label;   // Trefferquote der Erkennung
-  setLabel(session, idx, label);
+  setLabel(session, j, label);
   learnUndo.push(j);
   renderLearn();
 }
 
-function learnSkip(idx) { session.jumps[idx].skip = true; learnUndo.push(session.jumps[idx]); markDirty(true); renderLearn(); }
+function learnSkip(j) { if (!j) return; j.skip = true; learnUndo.push(j); markDirty(true); renderLearn(); }
 
 function learnUndoLast() {
   const j = learnUndo.pop();
-  if (!j) return;
-  const idx = session.jumps.indexOf(j);
-  if (idx < 0) return;
+  if (!j || !session || !session.jumps.includes(j)) return;
   j.skip = false; delete j.hit;
-  setLabel(session, idx, null);
+  setLabel(session, j, null);
   j.manual = false; checkSingle(j);
   renderLearn();
 }
 
+// Sensoranzeige im Lernmodus (läuft jede Sekunde, darum ohne die Knöpfe)
+function renderLearnSensors() {
+  if (!learnOpen) return;
+  setHTML($('lDots'), markSvg());
+  $('lSensorHint').textContent = sensors.size ? `${sensors.size} Sensor(en) verbunden.` : 'Noch kein Sensor verbunden.';
+}
+
 function renderLearn() {
   if (!learnOpen) return;
-  // Sensoren
-  $('lDots').innerHTML = markSvg();
+  renderLearnSensors();
   const running = !!(session && session.learnFrom);
   $('lStart').hidden = running; $('lRun').hidden = !running;
   if (!running) {
-    $('lSensorHint').textContent = sensors.size ? `${sensors.size} Sensor(en) verbunden.` : 'Noch kein Sensor verbunden.';
     $('lBtnStart').textContent = session ? 'Lernen im laufenden Training starten' : 'Training starten';
     return;
   }
-  const q = learnQueue(), idx = q.length ? q[0] : null, j = idx != null ? session.jumps[idx] : null;
-  const grid = $('lGrid'); grid.innerHTML = '';
+  const q = learnQueue(), j = q[0] || null;
+  const grid = $('lGrid');
+  if (!grid.children.length) for (const t of [...TYPES, FAKE]) {   // Knöpfe einmal anlegen, danach nur auffrischen
+    const b = document.createElement('button');
+    b.dataset.t = t; b.textContent = t === FAKE ? 'Kein Sprung (Fehlerkennung)' : t;
+    if (t === FAKE) b.classList.add('wide');
+    b.onclick = () => learnMark(grid.j, t);
+    grid.appendChild(b);
+  }
+  grid.j = j;
+  for (const b of grid.children) {
+    const pred = !!j && j.pred === b.dataset.t;
+    b.classList.toggle('pred', pred); b.style.borderColor = pred ? TYPE_COL[b.dataset.t] : '';
+    b.disabled = !j;
+  }
   if (j) {
     $('lHead').textContent = `Sprung um ${fmtTime(j.at)}` + (q.length > 1 ? ` · noch ${q.length - 1} weitere offen` : '');
     $('lNum').className = 'num'; $('lNum').textContent = nf(j.h) + ' cm';
@@ -1789,16 +1820,6 @@ function renderLearn() {
     $('lHead').textContent = '';
     $('lNum').className = 'num wait'; $('lNum').textContent = 'Warte auf die nächste Bewegung …';
     $('lSub').textContent = '';
-  }
-  for (const t of [...TYPES, FAKE]) {
-    const b = document.createElement('button');
-    b.textContent = t === FAKE ? 'Kein Sprung (Fehlerkennung)' : t;
-    if (t === FAKE) b.classList.add('wide');
-    const col = TYPE_COL[t] || 'var(--bad)';
-    if (j && j.pred === t) { b.classList.add('pred'); b.style.borderColor = col; if (t === FAKE) b.style.color = col; }
-    b.disabled = !j;
-    b.onclick = () => learnMark(idx, t);
-    grid.appendChild(b);
   }
   $('lSkip').disabled = !j;
   $('lUndo').disabled = !learnUndo.length;
@@ -1899,6 +1920,7 @@ function demoOffline(off) {
 }
 
 function startDemo() {
+  if (session && !session.demo) { session.demo = true; markDirty(true); }   // gemischte Daten zählen nicht in der Rangliste
   const t0 = Date.now() - 5000;                                   // Sensoruhr läuft "seit dem Einschalten"
   for (const side of ['L', 'R']) if (!sensors.has('demo-' + side)) sensors.set('demo-' + side, makeDemoSensor(side, t0));
   renderSensors();
@@ -1973,7 +1995,11 @@ function initSettings() {
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
   $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
   $('inDays').onchange = e => { if (profile) { profile.days = e.target.value.trim(); saveProfiles(); } };
-  $('inName').onchange = e => { const v = e.target.value.trim(); if (profile && v) { profile.name = v; saveProfiles(); renderProfileChip(); } else fillSettings(); };
+  $('inName').onchange = e => {
+    const v = e.target.value.trim();
+    if (profiles.some(p => p !== profile && p.name.toLowerCase() === v.toLowerCase())) { toast('Diesen Namen gibt es schon.'); fillSettings(); return; }
+    if (profile && v) { profile.name = v; saveProfiles(); renderProfileChip(); } else fillSettings();
+  };
   $('inMass').onchange = e => { const v = numIn(e.target.value); if (v >= 30 && v <= 200) { settings.mass = v; saveProfiles(); renderAll(); } else fillSettings(); };
   $('inHeight').onchange = e => {
     const v = parseFloat(e.target.value);
@@ -2109,8 +2135,16 @@ async function createProfileFrom(name, mass, height, fromList = false) {
 
 async function deleteProfile(p) {
   if (session && profile && profile.id === p.id) { toast('Beende erst das laufende Training.'); return; }
-  const mine = allSaved.filter(s => s.profileId === p.id);
-  if (!confirm(`Profil „${p.name}“ mit ${mine.length} Trainings endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
+  const mine = allSaved.filter(s => s.profileId === p.id), token = p.rank && p.rank.token;
+  if (!confirm(`Profil „${p.name}“ mit ${mine.length} ${mine.length === 1 ? 'Training' : 'Trainings'} endgültig löschen?` +
+    (token ? ' Sein Ranglisten-Konto wird auf dem Server mitgelöscht.' : '') + ' Das lässt sich nicht rückgängig machen.')) return;
+  // Ranglisten-Konto zuerst auf dem Server löschen. Sonst bliebe es dort, bis es nach 12 Monaten ohne Nutzung verfällt.
+  if (token) {
+    try { await api('deleteAccount', { token }, false); }
+    catch (e) {
+      if (e.code !== 'auth' && !confirm(apiMsg(e) + ' Profil trotzdem löschen? Das Ranglisten-Konto bleibt dann auf dem Server, bis es nach 12 Monaten ohne Nutzung von selbst gelöscht wird.')) return;
+    }
+  }
   for (const s of mine) { try { await dbDelSession(s.id); } catch {} }
   try { await dbSetKV('current:' + p.id, null); } catch {}
   allSaved = allSaved.filter(s => s.profileId !== p.id);
@@ -2164,7 +2198,8 @@ function closeProfiles() { if (!profile) return; $('profiles').hidden = true; do
 // Home: Sensor-Karte und Wochenübersicht
 // ======================================================================
 const DAY = 86400000;
-const realSessions = () => saved;                          // Statistik: alle Trainings (Demo-Trainings sind markiert)
+// Statistik, Rekorde, Erkennung, KI-Text: Demo-Trainings zählen nur, solange es noch kein echtes gibt (zum Ausprobieren)
+const realSessions = () => saved.some(s => !s.demo) ? saved.filter(s => !s.demo) : saved;
 const rankSessions = () => saved.filter(s => !s.demo);    // Rangliste: nur echte Sensoren
 function startOfWeek(t = Date.now()) {          // Montag 0:00
   const d = new Date(t); d.setHours(0, 0, 0, 0);
@@ -2180,8 +2215,8 @@ function renderHomeSensors() {
   renderSensorCard($('homeSensors'));
   // Begrüßung: die zwei Tracker als Bild, blass, solange sie nicht verbunden sind
   const w = $('wSensors');
-  if (w) w.innerHTML = ['L', 'R'].map(x => { const v = sideTxt(x), on = sideState(x).cls === 'on';
-    return `<span class="s${on ? '' : ' off'}"><i></i><span>${x === 'L' ? 'Links' : 'Rechts'} <b class="${v.c}">${v.t}</b></span></span>`; }).join('');
+  setHTML(w, ['L', 'R'].map(x => { const v = sideTxt(x), on = sideState(x).cls === 'on';
+    return `<span class="s${on ? '' : ' off'}"><i></i><span>${x === 'L' ? 'Links' : 'Rechts'} <b class="${v.c}">${v.t}</b></span></span>`; }).join(''));
 }
 // Sensorkarte auf Home: Beschriftung, Zustand als große Zahl, Akkus in Mono, rechts der Sensor in der Gehäusefarbe
 function renderSensorCard(el) {
@@ -2191,7 +2226,7 @@ function renderSensorCard(el) {
   const big = on === 2 ? 'Bereit' : on === 1 ? '1 von 2' : 'Nicht verbunden';
   const line = on ? `<span><i class="ok-dot"></i>${part('L')}</span>${part('R')}` : '<span>Antippen zum Verbinden</span>';
   el.className = 'sensorcard' + (on ? '' : ' none');
-  el.innerHTML = `<div class="sc"><span class="lbl">Sensoren</span><span class="big">${big}</span><span class="sline">${line}</span></div><i class="obj" aria-hidden="true"></i>`;
+  setHTML(el, `<div class="sc"><span class="lbl">Sensoren</span><span class="big">${big}</span><span class="sline">${line}</span></div><i class="obj" aria-hidden="true"></i>`);
   el.setAttribute('aria-label', 'Sensoren: ' + markLabel());
 }
 
@@ -2478,9 +2513,12 @@ const API_ERR = {
   code: 'Ein Code hat 8 Zeichen, z. B. K7Q2-M9XD.',
   name: 'Bitte einen Namen eingeben (höchstens 30 Zeichen, bei Teams 40).',
   auth: 'Dein Ranglisten-Konto gibt es auf dem Server nicht mehr.',
-  network: 'Keine Verbindung zum Server. Bist du online?'
+  network: 'Keine Internetverbindung. Die Rangliste gleicht sich ab, sobald du wieder online bist.'
 };
-const apiMsg = e => API_ERR[e && e.code] || 'Der Server hat gerade ein Problem. Probier es später nochmal.';
+// Kommt keine Antwort, obwohl das Handy online ist, liegt es am Server (z. B. Wartung), nicht an der Verbindung.
+const apiMsg = e => e && e.code === 'network' && navigator.onLine !== false
+  ? 'Der Ranglisten-Server ist gerade nicht erreichbar. Probier es später nochmal.'
+  : API_ERR[e && e.code] || 'Der Server hat gerade ein Problem. Probier es später nochmal.';
 
 function myRankStats() {
   const all = rankSessions(), now = Date.now();
@@ -2989,9 +3027,10 @@ async function init() {
   $('btnMyCode').onclick = showFriendCode; $('btnCreateTeam').onclick = createTeamDlg; $('btnJoinTeam').onclick = joinTeamDlg;
   $('btnRecovery').onclick = showRecovery; $('btnLeaveRank').onclick = leaveRank;
   $('rankStatus').onclick = () => rankSync(true);
+  $('rankStatus').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rankSync(true); } };
   $('codeBg').addEventListener('click', e => { if (e.target === $('codeBg')) closeMyCode(); });
   $('btnAddFriend').onclick = addFriendDlg; $('friendClose').onclick = closeAddFriend; $('friendPaste').onclick = pasteFriend; $('friendAdd').onclick = submitInput;
-  $('friendText').onkeydown = e => { if (e.key === 'Enter' && !$('friendText').classList.contains('multi')) { e.preventDefault(); submitInput(); } };
+  $('friendText').onkeydown = e => { if (e.key === 'Enter' && $('friendText').classList.contains('one')) { e.preventDefault(); submitInput(); } };
   $('friendBg').addEventListener('click', e => { if (e.target === $('friendBg')) closeAddFriend(); });
   if (NATIVE) {
     FaltumNative.onBack(handleBack);
@@ -3007,7 +3046,7 @@ async function init() {
   $('lBtnConnect').onclick = connectNew;
   $('lBtnDemo').onclick = startDemo;
   $('lStop').onclick = askEnd;
-  $('lSkip').onclick = () => { const q = learnQueue(); if (q.length) learnSkip(q[0]); };
+  $('lSkip').onclick = () => learnSkip($('lGrid').j);
   $('lUndo').onclick = learnUndoLast;
   $('cGo').onclick = closeConnect;
   $('pillL').onclick = $('pillR').onclick = () => openConnect(false);
@@ -3046,6 +3085,8 @@ async function init() {
       toast(old.length + ' Trainings aus v0.1 übernommen');
     }
     allSaved = await dbAllSessions();
+    // Ohne diese Bitte darf der Browser die Trainings löschen, wenn der Speicher knapp wird. Gibt es keine Erlaubnis, ändert sich nichts.
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) {
     toast('Speicher nicht verfügbar: ' + e.message, 6000);
   }

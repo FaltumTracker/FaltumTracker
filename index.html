@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Faltum</title>
 <style>
-  /* Faltum v0.27. Farben wie die Website: warmes Schwarz, Kreide, Amber. Aufbau nach Apples HIG:
+  /* Faltum v0.28. Farben wie die Website: warmes Schwarz, Kreide, Amber. Aufbau nach Apples HIG:
      gruppierte Listen, Tab-Leiste unten, Sheets von unten, alles Antippbare mindestens 44 px hoch.
      Abstände im 4-px-Raster. Amber (--acc2) nur für Bestwert und die Hauptreihe in Diagrammen.
      Schrift: Inter (Text), Tektur Regular (Titel, Sprüche, große Zahlen). Beide OFL, liegen in fonts/.
@@ -644,9 +644,9 @@
     <a class="cell tint" href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
     <a class="cell tint" href="https://faltumtracker.de/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
   </div>
-  <p class="foot">Profile, Trainings und Einstellungen bleiben nur auf diesem Gerät. Trainings bleiben auf dem Handy. Nur wenn du bei der Rangliste mitmachst, gehen Name, Farbschema, Rekord, Top 5 und Sprünge der Woche an den Faltum-Server. Auf einem geteilten Gerät (z. B. Team-Tablet) sieht jeder, der die App öffnet, alle Profile. Wer die App löscht (oder in der Web-App die Websitedaten), löscht auch die Trainings. Sichern kannst du sie im Tab „Statistik“ als JSON-Datei.</p>
+  <p class="foot">Profile, Trainings und Einstellungen bleiben nur auf diesem Gerät. Nur wenn du bei der Rangliste mitmachst, gehen Name, Farbschema, Rekord, Top 5 und Sprünge der Woche an den Faltum-Server. Auf einem geteilten Gerät (z. B. Team-Tablet) sieht jeder, der die App öffnet, alle Profile. Wer die App löscht (oder in der Web-App die Websitedaten), löscht auch die Trainings. Sichern kannst du sie im Tab „Statistik“ als JSON-Datei.</p>
 
-  <p class="foot" style="text-align:center;margin-top:28px">Faltum <span class="ver">v0.27</span></p>
+  <p class="foot" style="text-align:center;margin-top:28px">Faltum <span class="ver">v0.28</span></p>
 </div>
 
 <!-- ================= Tab-Leiste ================= -->
@@ -673,9 +673,9 @@
     <div class="group">
       <label class="field"><span>Name</span><input id="oName" class="wide" type="text" maxlength="30" autocomplete="given-name" placeholder="Pflicht"></label>
       <div id="oNameErr" class="ferr" hidden></div>
-      <label class="field"><span>Körpergewicht</span><input id="oMass" type="number" min="30" max="200" step="0.5" inputmode="decimal" placeholder="75"><span class="unit">kg</span></label>
+      <label class="field"><span>Körpergewicht</span><input id="oMass" type="number" min="30" max="200" step="0.5" inputmode="decimal" placeholder="z. B. 75"><span class="unit">kg</span></label>
       <div id="oMassErr" class="ferr" hidden></div>
-      <label class="field"><span>Körpergröße</span><input id="oHeight" type="number" min="120" max="230" step="1" inputmode="numeric" placeholder="185"><span class="unit">cm</span></label>
+      <label class="field"><span>Körpergröße</span><input id="oHeight" type="number" min="120" max="230" step="1" inputmode="numeric" placeholder="z. B. 185"><span class="unit">cm</span></label>
       <div id="oHeightErr" class="ferr" hidden></div>
     </div>
     <p class="foot">Gewicht und Größe braucht die App, um Absprungkraft und Laufstrecke zu berechnen. Alles bleibt auf diesem Handy.</p>
