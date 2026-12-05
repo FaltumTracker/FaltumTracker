@@ -8,8 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Faltum</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-192.png">
 <style>
-  /* Faltum v0.28. Farben wie die Website: warmes Schwarz, Kreide, Amber. Aufbau nach Apples HIG:
+  /* Faltum v0.29. Farben wie die Website: warmes Schwarz, Kreide, Amber. Aufbau nach Apples HIG:
      gruppierte Listen, Tab-Leiste unten, Sheets von unten, alles Antippbare mindestens 44 px hoch.
      Abstände im 4-px-Raster. Amber (--acc2) nur für Bestwert und die Hauptreihe in Diagrammen.
      Schrift: Inter (Text), Tektur Regular (Titel, Sprüche, große Zahlen). Beide OFL, liegen in fonts/.
@@ -126,6 +128,12 @@
   .info { color: var(--dim); font-size: 15px; }
   .empty { color: var(--dim); font-size: 15px; padding: 16px; }
   .grow { flex: 1; }
+  .warn.soft::before { background: var(--orange); }
+  #homeWeek .warn { margin-top: 16px; }
+  .warn .small { flex: none; margin: -6px -6px -6px 0; }
+  button.homenote { display: block; min-height: 0; margin: 10px 16px 0; padding: 0; border-radius: 0; background: none; color: var(--dim); font-size: 13px; line-height: 1.4; text-align: left; }
+  button.homenote b { color: var(--text2); font-weight: 600; }
+  button.homenote .more { color: var(--tint); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; display: inline-block; }
   .dot.on { background: var(--ok); } .dot.wait { background: var(--orange); } .dot.off { background: var(--bad); }
 
@@ -541,6 +549,7 @@
     <button id="btnImport" class="cell tint">Trainings aus JSON-Datei übernehmen</button>
   </div>
   <input id="fileImport" type="file" accept=".json,application/json" hidden>
+  <p id="backupInfo" class="foot"></p>
   <p class="foot">Mit „Übernehmen“ holst du Trainings aus der Web-App oder von einem anderen Gerät in dieses Profil. Schon vorhandene Trainings werden übersprungen.</p>
 </div>
 
@@ -646,7 +655,7 @@
   </div>
   <p class="foot">Profile, Trainings und Einstellungen bleiben nur auf diesem Gerät. Nur wenn du bei der Rangliste mitmachst, gehen Name, Farbschema, Rekord, Top 5 und Sprünge der Woche an den Faltum-Server. Auf einem geteilten Gerät (z. B. Team-Tablet) sieht jeder, der die App öffnet, alle Profile. Wer die App löscht (oder in der Web-App die Websitedaten), löscht auch die Trainings. Sichern kannst du sie im Tab „Statistik“ als JSON-Datei.</p>
 
-  <p class="foot" style="text-align:center;margin-top:28px">Faltum <span class="ver">v0.28</span></p>
+  <p class="foot" style="text-align:center;margin-top:28px">Faltum <span class="ver">v0.29</span></p>
 </div>
 
 <!-- ================= Tab-Leiste ================= -->

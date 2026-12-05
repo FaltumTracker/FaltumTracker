@@ -386,7 +386,7 @@ function battIcon(b) {
 function battText(b) { return b.chg ? 'lädt' : b.pct + ' %'; }
 function agoText(t) {
   const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : `vor ${Math.round(m / 1440)} Tagen`;
+  return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : Math.round(m / 1440) === 1 ? 'vor 1 Tag' : `vor ${Math.round(m / 1440)} Tagen`;
 }
 function battHtml(side, long = false) {
   const b = battOf(side);
@@ -1411,6 +1411,9 @@ const INFO = {
   load: { t: 'Landebelastung', get: r => r.load, fmt: v => nf(v, 0),
     what: 'Alle Landespitzen zusammengezählt. Viele Sprünge oder harte Landungen erhöhen den Wert. Nützlich, um Trainings miteinander zu vergleichen.',
     ref: ['Ein eigener Wert der App, dafür gibt es keine Vergleichswerte.'] },
+  trend: { t: 'Sprünge der letzten 7 Tage', get: null,
+    what: 'Alle Sprünge der letzten 7 Tage, verglichen mit deinem Schnitt pro Woche in den 4 Wochen davor. So siehst du, ob du gerade mehr oder weniger springst als sonst. Der Vergleich erscheint, sobald du in mindestens 3 dieser 4 Wochen trainiert hast.',
+    ref: ['Ein Vergleich mit dir selbst, dafür gibt es keine Vergleichswerte.', 'Viele Trainer steigern die Zahl der Sprünge lieber Woche für Woche in kleinen Schritten als auf einen Schlag.'] },
   asym: { t: 'Seitenunterschied', get: r => r.asym != null ? Math.abs(r.asym) : null, fmt: v => nf(v, 0) + ' %',
     what: 'Wie viel härter ein Fuß bei beidbeinigen Landungen aufkommt als der andere. Braucht mindestens 5 beidbeinige Landungen.',
     ref: ['Vergleichswerte für diese Messung am Schuh habe ich nicht gefunden.'] }
@@ -1720,7 +1723,7 @@ function renderAll(flash = false) {
   renderLastSess();
   renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses);
   renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
-  renderHomeSensors(); renderHomeWeek();
+  renderHomeSensors(); renderHomeWeek(); renderBackupInfo();
   if (tab === 'hist') renderStatsTab();
   if (tab === 'rank') renderRank();
 }
@@ -1860,6 +1863,19 @@ function exportCsv(ses) {
 function exportBackup() {
   const slug = (profile ? profile.name : 'profil').toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-');
   download(`faltumtracker-${slug}.json`, JSON.stringify({ exportiert: new Date().toISOString(), profil: profile ? profile.name : null, trainings: saved }), 'application/json');
+  // Ob die Datei wirklich irgendwo gespeichert wurde, sieht die App nicht. Gezählt wird der Versuch.
+  if (profile) { saveLS(backupKey(), Date.now()); renderAll(); }
+}
+const backupKey = () => 'ft_backup:' + (profile ? profile.id : 'none');
+// Die Trainings liegen nur auf dem Handy: nach 30 Tagen ohne Sicherung und mit neuen Trainings erinnern.
+function backupState() {
+  const last = loadLS(backupKey(), null), real = saved.filter(s => !s.demo);
+  return { last, real: real.length, due: real.length >= 3 && Date.now() - (last || 0) > 30 * DAY && real[0].start > (last || 0) };
+}
+function renderBackupInfo() {
+  const b = backupState();
+  $('backupInfo').textContent = !b.real ? '' : (b.last ? `Zuletzt gesichert ${agoText(b.last)}.` : 'Noch nie gesichert.') +
+    ' Die Trainings liegen nur auf diesem Handy. Sichere die Datei ab und zu woanders, z. B. in deiner Cloud oder per Mail an dich.';
 }
 
 // ======================================================================
@@ -2245,11 +2261,22 @@ function renderHomeWeek() {
   const list = realSessions();
   if (!list.length) { el.innerHTML = ''; return; }
   const w0 = startOfWeek(), cur = sumRange(list, w0), prev = sumRange(list, w0 - 7 * DAY, w0);
+  const t = jumpTrend(list), b = backupState();
   el.innerHTML = `<h2>Diese Woche</h2><div class="tiles three">
     <div class="tile"><div class="lbl">Trainings</div><div class="val">${cur.trainings}</div>${deltaHtml(cur.trainings, prev.trainings, '')}</div>
     <div class="tile"><div class="lbl">Sprünge</div><div class="val">${cur.jumps}</div>${deltaHtml(cur.jumps, prev.jumps, '')}</div>
     <div class="tile"><div class="lbl">Bester</div><div class="val">${cur.best != null ? nf(cur.best) + '<small> cm</small>' : '–'}</div>${deltaHtml(cur.best, prev.best, ' cm', 1)}</div>
-  </div>`;
+  </div>` +
+    (t ? `<button class="homenote" data-k="trend">Letzte 7 Tage: <b>${t.acute} Sprünge</b>, ${t.txt} in den 4 Wochen davor (Schnitt ${nf(t.base, 0)} pro Woche). <span class="more">Info</span></button>` : '') +
+    (b.due ? `<div class="warn soft"><span class="grow">Deine Trainings liegen nur auf diesem Handy. ${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Noch nie gesichert'}.</span><button class="tinted small" data-a="backup">Sichern</button></div>` : '');
+}
+// Sprünge der letzten 7 Tage gegen den Wochenschnitt der 4 Wochen davor. Erst ab 3 Wochen mit Training, sonst sagt der Schnitt nichts.
+function jumpTrend(list, now = Date.now()) {
+  const weeks = [1, 2, 3, 4].map(k => sumRange(list, now - (k + 1) * 7 * DAY, now - k * 7 * DAY).jumps);
+  if (weeks.filter(n => n > 0).length < 3) return null;
+  const acute = sumRange(list, now - 7 * DAY).jumps, base = mean(weeks), pct = (acute / base - 1) * 100;
+  if (!acute) return null;   // eine Woche Pause zeigen schon die Kacheln oben
+  return { acute, base, txt: pct >= 30 ? `${nf(pct, 0)} % mehr als` : pct <= -30 ? `${nf(-pct, 0)} % weniger als` : 'etwa so viele wie' };
 }
 
 // ======================================================================
@@ -3013,6 +3040,10 @@ async function init() {
   $('oBt').onclick = () => onbFinish(false);
   $('oDemo').onclick = () => onbFinish(true);
   $('btnBackup').onclick = exportBackup;
+  $('homeWeek').addEventListener('click', e => {
+    const k = e.target.closest('[data-k]'); if (k) openInfo(k.dataset.k);
+    if (e.target.closest('[data-a="backup"]')) exportBackup();
+  });
   $('btnImport').onclick = () => $('fileImport').click();
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
   $('homeSensors').onclick = () => openConnect(false);
@@ -3087,6 +3118,8 @@ async function init() {
     allSaved = await dbAllSessions();
     // Ohne diese Bitte darf der Browser die Trainings löschen, wenn der Speicher knapp wird. Gibt es keine Erlaubnis, ändert sich nichts.
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    // Web-App auch ohne Netz starten (sw.js). Die Android- und iPhone-App haben ihre Dateien ohnehin auf dem Gerät.
+    if (!NATIVE && 'serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   } catch (e) {
     toast('Speicher nicht verfügbar: ' + e.message, 6000);
   }
