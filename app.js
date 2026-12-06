@@ -1839,12 +1839,14 @@ function renderLearn() {
 // ======================================================================
 // Export
 // ======================================================================
-function download(name, text, type) {
-  if (NATIVE) { FaltumNative.shareFile(name, text, name).catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)); return; }
+// Ergebnis: false, wenn das Teilen in der App abgebrochen wurde oder scheiterte.
+async function download(name, text, type) {
+  if (NATIVE) return FaltumNative.shareFile(name, text, name).catch(e => { toast('Teilen ging nicht: ' + (e.message || e), 5000); return false; });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return true;
 }
 
 function exportCsv(ses) {
@@ -1862,9 +1864,9 @@ function exportCsv(ses) {
 
 function exportBackup() {
   const slug = (profile ? profile.name : 'profil').toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-');
-  download(`faltumtracker-${slug}.json`, JSON.stringify({ exportiert: new Date().toISOString(), profil: profile ? profile.name : null, trainings: saved }), 'application/json');
-  // Ob die Datei wirklich irgendwo gespeichert wurde, sieht die App nicht. Gezählt wird der Versuch.
-  if (profile) { saveLS(backupKey(), Date.now()); renderAll(); }
+  // Ob die Datei danach wirklich irgendwo liegt, sieht die App nicht. Gezählt wird ein Download oder ein nicht abgebrochenes Teilen.
+  download(`faltumtracker-${slug}.json`, JSON.stringify({ exportiert: new Date().toISOString(), profil: profile ? profile.name : null, trainings: saved }), 'application/json')
+    .then(ok => { if (ok && profile) { saveLS(backupKey(), Date.now()); renderAll(); } });
 }
 const backupKey = () => 'ft_backup:' + (profile ? profile.id : 'none');
 // Die Trainings liegen nur auf dem Handy: nach 30 Tagen ohne Sicherung und mit neuen Trainings erinnern.

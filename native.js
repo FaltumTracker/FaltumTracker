@@ -56,13 +56,14 @@
 
   // ---------------- Dateien teilen (CSV, JSON) ----------------
   // Schließt man das Teilen-Fenster ohne Auswahl, meldet das Plugin "canceled". Das ist kein Fehler.
-  const share = opts => call('Share', 'share', opts).catch(e => {
-    if (/cancel/i.test(String(e && e.message || e))) return;
+  // true = geteilt, false = abgebrochen (kein Fehler, keine Meldung)
+  const share = opts => call('Share', 'share', opts).then(() => true, e => {
+    if (/cancel/i.test(String(e && e.message || e))) return false;
     throw e;
   });
   N.shareFile = async (name, text, title) => {
     const r = await call('Filesystem', 'writeFile', { path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
-    await share({ title: title || name, files: [r.uri], dialogTitle: title || name });
+    return share({ title: title || name, files: [r.uri], dialogTitle: title || name });
   };
   N.shareText = (text, title) => share({ title: title || 'Faltum', text, dialogTitle: title || 'Teilen' });
 
