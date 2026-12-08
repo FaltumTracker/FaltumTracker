@@ -1684,7 +1684,7 @@ function onbVals() {
 function onbCheck(show = true) {
   const v = onbVals();
   const errs = {
-    oName: !v.name ? 'Gib einen Namen ein.' : profiles.some(p => p.name.toLowerCase() === v.name.toLowerCase()) ? 'Diesen Namen gibt es schon.' : '',
+    oName: !v.name ? 'Gib einen Namen ein.' : profiles.some(p => p !== profile && p.name.toLowerCase() === v.name.toLowerCase()) ? 'Diesen Namen gibt es schon.' : '',
     oMass: !(v.mass >= 30 && v.mass <= 200) ? 'Bitte zwischen 30 und 200 kg.' : '',
     oHeight: !(v.height >= 120 && v.height <= 230) ? 'Bitte zwischen 120 und 230 cm.' : ''
   };
@@ -1699,7 +1699,16 @@ function onbCheck(show = true) {
 async function onbCreate() {
   if (!onbCheck()) return;
   const v = onbVals();
-  if (!profile || profile.name !== v.name) await createProfileFrom(v.name, v.mass, v.height);
+  // Nach „Zurück“ gibt es das Profil aus diesem Einstieg schon: anpassen statt ein zweites anlegen
+  if (profile) {
+    Object.assign(profile, v); if (!profile.stepMeasured) profile.stepLen = stepFromHeight(v.height);
+    saveProfiles(); fillSettings(); renderProfileChip();
+  } else if (!(await createProfileFrom(v.name, v.mass, v.height))) return;
+  onbStep(3);
+}
+// Die Web-Version ist nur eine Demo: kein Name, keine Körperdaten. Gewicht und Größe wie in den Beispielen der Eingabefelder.
+async function onbDemoProfile() {
+  if (!profile && !(await createProfileFrom('Demo', 75, 185))) return;
   onbStep(3);
 }
 function onbFinish(demo) {
@@ -2644,6 +2653,9 @@ function rankRows(list, removable) {
 
 function renderRank() {
   if (!$('rankList') || !profile) return;
+  // Web-Demo: Demo-Trainings zählen nicht, und ohne Namen gibt es keine Rangliste
+  $('rankWeb').hidden = NATIVE;
+  if (!NATIVE) { $('rankJoin').hidden = $('rankMain').hidden = true; return; }
   const joined = !!rankToken();
   $('rankJoin').hidden = joined; $('rankMain').hidden = !joined;
   $('rankJoinBtn').disabled = rankBusy;
@@ -3030,9 +3042,9 @@ async function init() {
   $('cDetails').onclick = () => { $('detBg').hidden = false; };
   $('detClose').onclick = () => { $('detBg').hidden = true; };
   $('detBg').addEventListener('click', e => { if (e.target === $('detBg')) $('detBg').hidden = true; });
-  $('oGo1').onclick = () => onbStep(2);
+  $('oGo1').onclick = () => NATIVE ? onbStep(2) : onbDemoProfile();
   $('oBack2').onclick = () => onbStep(1);
-  $('oBack3').onclick = () => onbStep(2);
+  $('oBack3').onclick = () => onbStep(NATIVE ? 2 : 1);
   $('oGo2').onclick = onbCreate;
   ['oName', 'oMass', 'oHeight'].forEach(id => {
     $(id).oninput = () => onbCheck();
