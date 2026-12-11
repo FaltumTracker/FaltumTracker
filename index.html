@@ -4,39 +4,37 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src https://faltumtracker.de; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0b0a09">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Faltum</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <style>
-  /* Faltum v0.30.1. Sportlich, ruhig, hochwertig. Farben wie die Website: warmes Schwarz, Kreide, Amber.
-     Schrift: Archivo (variabel, Breite 62–125 %, Gewicht 100–900, OFL, liegt in fonts/).
-     Text normal breit. Titel halbfett. Große Zahlen aufrecht und schmal wie auf einer Anzeigetafel (v0.30.1, vorher kursiv und extrafett).
-     Tab-Beschriftung schmal, damit „Einstellungen“ in fünf Felder passt.
-     Karten 24 px rund, Knöpfe als Pillen, alles Antippbare mindestens 44 px hoch, Abstände im 4-px-Raster.
-     Bewegung mit Feder-Kurve, bei „Bewegung reduzieren“ ohne Animation.
-     Amber (--acc2) nur für Bestwerte, Ringe und die Hauptreihe in Diagrammen. */
-  @font-face { font-family: "Archivo"; src: url(fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: swap; }
+  /* Faltum v0.30.2, Designregel „Höhenleiter“ (siehe DESIGN-Hoehenleiter.md im Versionsordner).
+     Ein Bildschirm, eine Zahl: riesig und dünn, alles andere klein und ruhig. Die Höhenleiter zeigt, wie hoch gesprungen wurde.
+     Reines Schwarz, Weiß in drei Stufen. Orange höchstens einmal pro Bildschirm: oberster Strich der Leiter, höchster Punkt der Flugkurve oder Live-Punkt.
+     Nur Inter (variabel, Gewicht 100–900, optische Größe 14–32: ab 32 px wird sie von selbst zu Inter Display). OFL, liegt in fonts/.
+     Keine Karten, keine Rahmen, keine runden Ecken außer Start-Knopf (Kreis 64) und Beenden (Pille 56). Seitenrand 24, Abstände 4, 8, 14, 22, 34, 48. */
+  @font-face { font-family: "Inter"; src: url(fonts/InterVariable.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
   :root {
-    --bg: #0b0a09; --card: #1a1816; --card2: #24211e; --line: rgba(247,241,232,.08); --line2: rgba(247,241,232,.2);
-    --edge: rgba(247,241,232,.06); --hi: inset 0 1px 0 rgba(247,241,232,.04); --hi2: none;
-    --text: #f7f1e8; --text2: #c9c1b5; --dim: #8c857b;
-    --acc: #f7f1e8; --acc-ink: #0b0a09; --acc2: #e9b45f; --tint: var(--acc); --sage: #9aa68a;
-    --ok: #7fc08f; --bad: #e5484d; --orange: #e57a3c;
-    --bar: rgba(26,24,22,.82); --scrim: rgba(0,0,0,.55); --float: rgba(36,33,30,.97); --shadow: 0 12px 32px rgba(0,0,0,.45);
-    --chart: #6b645b; --t-blk: #8f877b; --t-srv: #8a9a7a; --t-oth: #5c564e; --t-unk: #3a3631;
-    --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.34,1.56,.64,1);
-    --r: 24px; --r2: 16px;
+    --bg: #000; --s1: #0e0e0e; --s2: #1a1a1a; --t: #fff; --t2: rgba(255,255,255,.62); --t3: rgba(255,255,255,.50); --hair: rgba(255,255,255,.10); --acc-o: #ff6a2b;
+    /* die alten Namen zeigen auf die neuen Werte, damit alle Teile der App mitziehen */
+    --card: transparent; --card2: var(--s2); --line: var(--hair); --line2: rgba(255,255,255,.28);
+    --edge: transparent; --hi: none; --hi2: none;
+    --text: var(--t); --text2: var(--t2); --dim: var(--t3);
+    --acc: #fff; --acc-ink: #000; --acc2: #fff; --tint: #fff; --sage: var(--t2);
+    --ok: #fff; --bad: #fff; --orange: var(--t2);
+    --bar: #000; --scrim: rgba(0,0,0,.72); --float: var(--s1); --shadow: none;
+    --chart: rgba(255,255,255,.3); --t-blk: rgba(255,255,255,.62); --t-srv: rgba(255,255,255,.42); --t-oth: rgba(255,255,255,.26); --t-unk: #1a1a1a;
+    --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.22,1,.36,1);
+    --r: 0; --r2: 0;
     --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-    --font: "Archivo", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font: "Inter", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
     --display: var(--font);
-    /* Schriftschnitte an einer Stelle: Titel, große Zahlen, Startbild-Spruch */
-    /* v0.30.1 „Sportlich schmal“: aufrecht statt kursiv, halbfett statt extrafett, Zahlen schmal wie auf einer Anzeigetafel */
-    --title-w: 700; --title-s: 94%;
-    --num-st: normal; --num-w: 650; --num-s: 84%;
-    --hero-st: normal; --hero-w: 700; --hero-s: 92%; --hero-tt: uppercase;
+    --title-w: 300; --title-s: normal;
+    --num-st: normal; --num-w: 200; --num-s: normal;
+    --hero-st: normal; --hero-w: 200; --hero-s: normal; --hero-tt: none;
     --mono: var(--font);
   }
   :root.light {
@@ -591,67 +589,234 @@
     padding: 12px 20px; border-radius: 999px; font: 500 14px var(--font); display: none; max-width: 90vw; z-index: 10; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.3); animation: pop .4s var(--spring); }
   @media (max-width: 380px) { .last .num { font-size: 92px; } h1.large { font-size: 30px; } .ring { width: 100px; height: 100px; } .week { gap: 16px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0s !important; } }
+  /* ======================= v0.30.2: Designregel „Höhenleiter“ =======================
+     Diese Schicht steht zuletzt und gilt vor allem, was darüber steht. */
+  *, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; text-shadow: none !important; }
+  html, body { background: #000; font: 400 15px/1.45 var(--font); font-optical-sizing: auto; }
+  .page { padding: 0 24px calc(104px + env(safe-area-inset-bottom)); animation: none; }
+  .nav { margin: 0 -24px; padding: calc(4px + env(safe-area-inset-top)) 24px 4px; background: #000; min-height: 56px; }
+  :focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+  /* Schrift: Zahlen immer dünn, Beschriftungen als einzige in Versalien */
+  .num, .tile .val, .runbar span, .slot .big, .chartbox .chead .val, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rl, .v2, .sk-n {
+    font-family: var(--font); font-weight: 200; font-stretch: normal; font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .rk .v, .rec .v, .hb, .trow .tv b { font: 500 20px var(--font); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  .eyebrow, h2, .lbl, .tile .lbl, .chartbox .chead .lbl, .runbar .cap, .sensorcard .lbl, .coach .ch, .wk .l, .badge, .sk-week span, .mcal .wd, .wbars .d, .tabbar button[data-tab] {
+    font: 600 11px/1.3 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--t3); }
+  h1.large { font: 300 34px/1.1 var(--font); letter-spacing: -.02em; margin: 8px 0 22px; text-transform: none; }
+  h2 { margin: 34px 0 8px; }
+  .foot, .info, .hint, .sub { color: var(--t2); }
+  .unit, small { font: 500 15px var(--font); color: var(--t2); letter-spacing: 0; }
+  /* Flächen: keine Karten, keine Rahmen. Gruppen durch Abstand und Haarlinien */
+  .group, .tile, .chartbox, .coach, .note, .tablewrap, .sensorcard, .tiles .tile, .mcal, .streak-card, .fold, .slot { background: none; }
+  .group { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+  .group + .group { margin-top: 22px; }
+  .cell { padding: 12px 0; min-height: 52px; }
+  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .prof + .prof::before { left: 0; }
+  .cell:active { background: var(--s1); }
+  .swfront { background: #000; }
+  .tiles { gap: 14px; }
+  .tile { padding: 0; }
+  .chartbox { padding: 8px 0 0; }
+  .chartbox .chead { padding: 0 0 14px; }
+  .coach { padding: 14px 0 4px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+  .coach .ch svg { display: none; }
+  .note { padding: 0; }
+  .sheet { background: var(--s1); border-top: 1px solid var(--hair); }
+  .full { background: #000; padding-left: calc(24px + env(safe-area-inset-left)); padding-right: calc(24px + env(safe-area-inset-right)); }
+  .full .top h1 { font-weight: 500; }
+  .asheet button { font-weight: 500; }
+  label.field { background: none; padding: 12px 0; }
+  input, textarea, select { border-radius: 0; }
+  /* Knöpfe: rechteckig. Hauptknopf weiß, sonst eine ruhige Fläche --s2 */
+  button { font: 500 15px var(--font); min-height: 48px; transition: opacity .12s var(--ease), background-color .15s var(--ease); }
+  button:active { transform: none; opacity: .7; }
+  button.wide, .wide-btn { min-height: 56px; font-size: 16px; }
+  button.ghost, button.tinted { background: var(--s2); color: #fff; }
+  button.link { background: none; color: var(--t2); min-height: 48px; padding: 0; font-weight: 500; }
+  .seg { background: none; border-bottom: 1px solid var(--hair); padding: 0; gap: 0; }
+  .seg button { background: none; color: var(--t3); border-bottom: 2px solid transparent; min-height: 44px; font-weight: 500; }
+  .seg button[aria-selected="true"] { background: none; color: #fff; border-bottom-color: #fff; }
+  .seg.sm { border: 0; }
+  .seg.sm button { min-height: 44px; padding: 0 8px; border: 0; font-size: 13px; }
+  .seg.sm button[aria-selected="true"] { color: #fff; text-decoration: underline; text-underline-offset: 6px; }
+  /* Tab-Leiste: nur Wörter, in der Mitte der Start-Knopf (Kreis 64, weiß, schwarzes Dreieck) */
+  .tabbar { background: #000; border-top: 1px solid var(--hair); padding-bottom: env(safe-area-inset-bottom); pointer-events: auto; }
+  .tabbar .in { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; max-width: 700px; min-height: 80px; padding: 0 24px; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tabbar button[data-tab] { min-height: 48px; padding: 0; display: block; background: none; }
+  .tabbar button[data-tab="train"] { text-align: left; } .tabbar button[data-tab="rank"] { text-align: right; }
+  .tabbar button[aria-selected="true"] { color: #fff; }
+  .tabbar .tstart { min-height: 64px; padding: 0; background: none; }
+  .tabbar .tstart .tsb { width: 64px; height: 64px; border-radius: 50% !important; background: #fff; color: #000; animation: none; }
+  .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: #000; margin-left: 3px; }
+  .tabbar .tstart.live .tsb { background: #fff; color: #000; animation: none; }
+  .tabbar .tstart.live .tsb svg { margin-left: 0; fill: #000; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  /* Sensoren oben: Kreis voll = verbunden, leer = getrennt oder kein Sensor */
+  .spill { background: none; padding: 0 4px; min-height: 48px; gap: 14px; font: 600 11px var(--font); letter-spacing: .14em; color: var(--t3); }
+  .sd { display: inline-flex; align-items: center; gap: 6px; }
+  .sd i { width: 10px; height: 10px; border-radius: 50% !important; border: 1px solid var(--t2); }
+  .sd i.on, .sd i.on.low, .sd i.on.crit { background: #fff; border-color: #fff; }
+  .sd i.wait { border-style: dashed; animation: blink 1.2s ease-in-out infinite; }
+  .sd b { font-weight: 500; color: var(--t2); letter-spacing: 0; }
+  .pbadge { width: 48px; min-height: 48px; padding: 0; background: none; color: #fff; font: 500 15px var(--font); border: 0; }
+  /* Live-Uhr und Beenden */
+  .liveclock { display: inline-flex; align-items: center; gap: 8px; color: var(--acc-o); font: 500 17px var(--font); font-variant-numeric: tabular-nums; }
+  .ldot { width: 8px; height: 8px; border-radius: 50% !important; background: var(--acc-o); animation: blink 1.6s ease-in-out infinite; }
+  #btnSession.endpill { position: relative; overflow: hidden; min-height: 56px; height: 56px; padding: 0 18px; border-radius: 28px !important; background: none; color: #fff; white-space: nowrap; flex: none;
+    border: 1px solid var(--t2); font: 500 13px var(--font); -webkit-touch-callout: none; touch-action: none; }
+  .nav .liveclock + .spill { padding: 0; gap: 10px; }
+  .endpill .fill { position: absolute; inset: 0; background: #fff; transform: scaleX(var(--p, 0)); transform-origin: left; }
+  .endpill .t { position: relative; mix-blend-mode: difference; }
+  /* Hauptzahl und Leiter */
+  .hero { display: flex; align-items: flex-end; gap: 22px; margin-top: 14px; }
+  .heronum { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; padding: 0; min-height: 0; color: #fff; text-align: left; }
+  .heronum .num.xl { display: block; width: 100%; white-space: nowrap; overflow: hidden; font-size: 176px; line-height: .9; color: #fff; }
+  .heronum .unit { margin-top: 4px; }
+  .ladder { position: relative; flex: none; width: 44px; height: 260px; display: flex; flex-direction: column-reverse; justify-content: space-between; }
+  .ladder.tall { height: 320px; }
+  .ladder i { display: block; height: 2px; width: 60%; margin-left: auto; background: var(--s2); transition: background-color 90ms linear; }
+  .ladder i.maj { width: 100%; }
+  .ladder i.on { background: #fff; }
+  .ladder i.at { background: #fff; height: 3px; width: 100%; }
+  .ladder i.at.acc { background: var(--acc-o); }
+  .ladder .bestline { position: absolute; left: -8px; right: 0; border-top: 1px dashed var(--t2); }
+  .hero.rev .ladder i { margin-left: 0; margin-right: auto; }
+  .hero.rev .heronum { align-items: flex-end; text-align: right; }
+  /* Zweite Zahlen: höchstens drei nebeneinander */
+  .trio, .duo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 34px; }
+  .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 22px; }
+  .v2 { font-size: 48px; line-height: 1; margin-top: 4px; white-space: nowrap; color: #fff; }
+  .v2 small { margin-left: 4px; }
+  #live .sub { margin-top: 14px; min-height: 20px; font-size: 13px; }
+  #live .sub b { color: #fff; font-weight: 500; }
+  /* Woche als sieben Balken, heute weiß */
+  .wbars { display: block; width: 100%; margin-top: 34px; padding: 0; min-height: 0; background: none; color: inherit; text-align: left; }
+  .wbars .wh { display: flex; justify-content: space-between; margin-bottom: 14px; }
+  .wbars .wrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; }
+  .wbars .c { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .wbars .b { height: 56px; display: flex; align-items: flex-end; }
+  .wbars .b i { display: block; width: 100%; min-height: 2px; background: var(--s2); }
+  .wbars .c.today .b i { background: #fff; }
+  .wbars .d { text-align: center; }
+  .wbars .c.today .d { color: #fff; }
+  .tdnote { margin-top: 14px; }
+  .tdnote button { min-height: 48px; padding: 0; background: none; color: var(--t2); font-weight: 400; text-align: left; }
+  /* Sprungart: nur Wörter, gewählt weiß und unterstrichen */
+  .typebtns { gap: 0; margin: 22px 0 4px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+  .typebtns button { min-height: 48px; background: none !important; border: 0 !important; color: var(--t3); font: 500 14px var(--font); padding: 0; }
+  .typebtns button.pred { color: var(--t2); text-decoration: underline dashed; text-underline-offset: 6px; }
+  .typebtns button.sel { color: #fff; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  #clfInfo { font-size: 12px; color: var(--t3); }
+  #btnLearn2 { font-size: 13px; }
+  /* Verlauf: Serie und Monatskalender in Schwarz-Weiß */
+  .streak-card { padding: 0; border: 0; }
+  .sk-n { font-size: 96px; line-height: .9; color: #fff; }
+  .sk-n.off { color: var(--t2); }
+  .sk-l { font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--t3); margin-top: 8px; }
+  .sk-flame { display: none; }
+  .sk-week i { background: var(--s2); color: #000; }
+  .sk-week i.on { background: #fff; }
+  .sk-week i.today { outline: 1px solid #fff; outline-offset: 2px; }
+  .sk-week i.fut { background: none; outline: 1px solid var(--s2); outline-offset: -1px; }
+  .mcal { padding: 0; margin-top: 22px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+  .mcal .mh b { font-weight: 500; }
+  .mcal button.d { color: #000; font-weight: 500; }
+  .mcal button.d::before { background: #fff; }
+  .mcal .d.today { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+  .mcal .d.today::after { display: none; }
+  #statTiles { margin: 22px 0 4px; }
+  .tiles.strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .tiles.strip .tile { padding: 0; }
+  .tiles.strip .val { font-size: 34px; }
+  /* Listen */
+  .trow { padding: 10px 0; }
+  .trow .dot, .legend i { border-radius: 0 !important; }
+  /* Ein Sprung im Detail */
+  #jdet .heronum .num.xl { font-size: 112px; }
+  #jdTrio .v2 { font-size: 34px; }
+  #jdTrio .u { font: 500 13px var(--font); color: var(--t2); margin-top: 4px; }
+  #live .heronum .num.xl { font-size: 190px; }
+  #liveCtrl .v2 { font: 500 22px var(--font); margin-top: 4px; }
+  #live .heronum { cursor: pointer; }
+  .hero.rev .ladder .bestline { left: 0; right: -8px; }
+  .sum-hero .v { font-weight: 200; }
+  .sum-hero .v small { font: 500 15px var(--font); }
+  #jdCurve { display: block; width: 100%; height: 200px; margin-top: 34px; }
+  .shimg { display: block; width: 100%; max-height: 64vh; object-fit: contain; margin-top: 8px; }
+  /* Willkommen und Einstieg ohne Versalien-Titel */
+  .hero-q, .wq { text-transform: none; font-weight: 200; letter-spacing: -.02em; }
+  @media (max-width: 359px) { .heronum .num.xl, #live .heronum .num.xl { font-size: 120px; } .v2 { font-size: 40px; } .ladder { height: 220px; } .ladder.tall { height: 280px; } }
+  @media (prefers-reduced-motion: reduce) { .ladder i { transition: none; } .ldot, .sd i.wait { animation: none; } }
 </style>
 </head>
 <body>
 <!-- ================= Tab: Training ================= -->
 <div id="tabTrain" class="page">
   <div class="nav">
-    <button id="btnBack" class="navback" hidden><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Statistik</button>
+    <button id="btnBack" class="navback" hidden><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Verlauf</button>
+    <span id="liveClock" class="liveclock" hidden><i class="ldot"></i><span id="sessTime">00:00</span></span>
+    <button id="pillL" class="spill" aria-label="Sensoren"></button>
+    <button id="pillR" class="spill" hidden aria-label="Rechter Sensor"></button>
     <span class="grow"></span>
-    <button id="pillL" class="spill" aria-label="Linker Sensor"></button>
-    <button id="pillR" class="spill" aria-label="Rechter Sensor"></button>
-    <button id="btnSession" class="navbtn destr" hidden>Beenden</button>
+    <button id="btnSession" class="endpill" hidden aria-label="Training beenden: gedrückt halten"><span class="fill"></span><span class="t">Halten zum Beenden</span></button>
+    <button id="btnMe" class="pbadge" aria-label="Einstellungen"></button>
   </div>
   <div id="trainEyebrow" class="eyebrow"></div>
-  <h1 id="trainTitle" class="large">Training</h1>
+  <h1 id="trainTitle" class="large" hidden>Training</h1>
   <div id="viewBanner" class="subtitle" hidden><span id="viewTitle"></span></div>
   <div id="battWarn"></div>
 
+  <!-- Heute: höchster Sprung des Tages, Leiter rechts, darunter Sprünge, Schnitt, Zeit, unten die Woche -->
   <div id="idle">
-    <button id="homeSensors" class="sensorcard" aria-label="Sensoren"></button>
-    <div id="homeWeek"></div>
-    <div id="homeCoach"></div>
-    <div id="lastSess"></div>
+    <div class="hero">
+      <button id="tdOpen" class="heronum" aria-label="Training ansehen"><span id="tdNum" class="num xl">–</span><span class="unit">cm</span></button>
+      <div id="tdLadder" class="ladder" aria-hidden="true"></div>
+    </div>
+    <div id="tdTrio" class="trio"></div>
+    <button id="tdWeek" class="wbars" aria-label="Verlauf ansehen"></button>
+    <div id="tdNote" class="tdnote"></div>
   </div>
 
+  <!-- Live: letzter Sprung, Leiter links, darunter Bestwert und Sprünge. Beim Ansehen eines Trainings: bester Sprung und alle Werte -->
   <div id="live" hidden>
-    <div id="liveCtrl" class="runbar">
-      <div><div class="cap"><i class="live"></i>Zeit</div><span id="sessTime">00:00</span></div>
-      <div><div class="cap">Sprünge</div><span id="sessCount">0</span></div>
-      <button id="btnLearn2" class="tinted small">Lernmodus</button>
+    <div class="hero rev">
+      <div id="lvLadder" class="ladder tall" aria-hidden="true"></div>
+      <div class="heronum"><span id="lastH" class="num xl" aria-live="polite">–</span><span class="unit">cm</span></div>
     </div>
-
-    <div class="group last">
-      <div><span id="lastH" class="num" aria-live="polite">–</span> <span class="unit">cm</span></div>
-      <div id="lastSub" class="sub">Letzter Sprung</div>
-      <div id="typeBtns" class="typebtns"></div>
-      <div id="clfInfo" class="info"></div>
+    <div id="lastSub" class="sub"></div>
+    <div id="liveCtrl" class="duo">
+      <div><div class="lbl">Bestwert</div><div class="v2"><span id="sessBest">–</span><small>cm</small></div></div>
+      <div><div class="lbl">Sprünge</div><div class="v2"><span id="sessCount">0</span></div></div>
     </div>
+    <div id="typeBtns" class="typebtns"></div>
+    <div id="clfInfo" class="info"></div>
+    <button id="btnLearn2" class="link">Lernmodus</button>
 
-    <h2>Sprunghöhen</h2>
-    <div class="chartbox"><canvas id="chartH"></canvas><div id="legend" class="legend"></div></div>
+    <div id="detail">
+      <h2>Sprunghöhen</h2>
+      <div class="chartbox"><canvas id="chartH"></canvas><div id="legend" class="legend"></div></div>
 
-    <div id="stats"></div>
+      <div id="stats"></div>
 
-    <h2>Sprünge pro 5 Minuten</h2>
-    <div class="chartbox"><canvas id="chartF" style="height:120px"></canvas></div>
+      <h2>Sprünge pro 5 Minuten</h2>
+      <div class="chartbox"><canvas id="chartF" style="height:120px"></canvas></div>
 
-    <h2>Nach Sprungart</h2>
-    <div id="typeTable" class="group tlist"></div>
+      <h2>Nach Sprungart</h2>
+      <div id="typeTable" class="group tlist"></div>
 
-    <h2>Was noch drin ist</h2>
-    <div id="insight" class="note"></div>
+      <h2>Auffällig</h2>
+      <div id="insight" class="note"></div>
 
-    <details class="fold">
-      <summary>Alle Sprünge</summary>
-      <div id="jumpRows" class="group tlist"></div>
-    </details>
+      <details class="fold">
+        <summary>Alle Sprünge</summary>
+        <div id="jumpRows" class="group tlist"></div>
+      </details>
 
-    <div id="viewActions" hidden>
-      <h2>Exportieren</h2>
-      <div class="group">
-        <button id="btnCsv" class="cell tint">Als CSV-Datei sichern</button>
+      <div id="viewActions" hidden>
+        <h2>Exportieren</h2>
+        <div class="group">
+          <button id="btnCsv" class="cell tint">Als CSV-Datei sichern</button>
+        </div>
       </div>
     </div>
   </div>
@@ -659,13 +824,13 @@
 
 <!-- ================= Tab: Statistik ================= -->
 <div id="tabHist" class="page" hidden>
-  <div class="nav"></div>
-  <div class="titlerow"><h1 id="statTitle" class="large">Statistik</h1>
+  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Heute</button></div>
+  <div class="titlerow"><h1 id="statTitle" class="large">Verlauf</h1>
   <div id="statRange" class="seg sm" role="tablist" aria-label="Zeitraum">
     <button data-r="7" role="tab">7 Tage</button><button data-r="30" role="tab">30 Tage</button><button data-r="0" role="tab">Alles</button>
   </div></div>
   <div id="statView" class="seg" role="tablist" aria-label="Ansicht">
-    <button data-v="sum" role="tab">Überblick</button><button data-v="chart" role="tab">Verlauf</button><button data-v="rec" role="tab">Rekorde</button><button data-v="list" role="tab">Trainings</button>
+    <button data-v="sum" role="tab">Überblick</button><button data-v="chart" role="tab">Kurven</button><button data-v="rec" role="tab">Bestwerte</button><button data-v="list" role="tab">Trainings</button>
   </div>
   <div data-view="sum">
     <div id="statStreak" class="group streak-card"></div>
@@ -684,7 +849,7 @@
   <div data-view="rec"><div id="statRecWrap">
     <h2>Nach Sprungart</h2>
     <div id="statTypes" class="group tlist"></div>
-    <h2>Rekorde</h2>
+    <h2>Bestwerte</h2>
     <div id="statRecords" class="group"></div>
   </div></div>
 
@@ -698,7 +863,7 @@
 <!-- ================= Tab: Rangliste ================= -->
 <div id="tabRank" class="page" hidden>
   <div class="nav"></div>
-  <h1 class="large">Rangliste</h1>
+  <h1 class="large">Team</h1>
 
   <div id="rankWeb" class="group hero" hidden><p class="info">Die Rangliste gibt es in der App für iPhone und Android. Die Web-Version ist eine Demo.</p></div>
   <div id="rankJoin" hidden>
@@ -707,13 +872,13 @@
       <div class="stack"><button id="rankJoinBtn" class="wide">Mitmachen</button></div>
     </div>
     <p id="rankJoinErr" class="foot" style="color:var(--orange)"></p>
-    <p class="foot">Hochgeladen werden nur Name, Farbschema, Rekord, Top 5 und die Sprünge der Woche. Unter 16: frag vorher deine Eltern. <button class="link" data-sub="subLegal">Mehr zum Datenschutz</button></p>
+    <p class="foot">Hochgeladen werden nur Name, Farbschema, Bestwert, Top 5 und die Sprünge der Woche. Unter 16: frag vorher deine Eltern. <button class="link" data-sub="subLegal">Mehr zum Datenschutz</button></p>
     <div class="group" style="margin-top:20px"><button id="rankRestore" class="cell tint">Ich habe einen Wiederherstellungscode</button></div>
   </div>
 
   <div id="rankMain" hidden>
     <div id="rankMetric" class="seg" role="tablist" aria-label="Wertung">
-      <button data-m="best" role="tab">Rekord</button><button data-m="top5" role="tab">Top 5</button><button data-m="j7" role="tab">Sprünge</button>
+      <button data-m="best" role="tab">Bestwert</button><button data-m="top5" role="tab">Top 5</button><button data-m="j7" role="tab">Sprünge</button>
     </div>
     <p id="rankHint" class="foot" style="margin:-4px 16px 12px"></p>
     <h2>Freunde</h2>
@@ -742,7 +907,7 @@
 <!-- ================= Tab: Einstellungen ================= -->
 <div id="tabSet" class="page" hidden>
   <div id="setMain">
-  <div class="nav"></div>
+  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Heute</button></div>
   <h1 class="large">Einstellungen</h1>
 
   <div class="group">
@@ -755,14 +920,13 @@
     <button class="cell" data-sub="subAI"><span class="grow">Angaben für die KI</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
 
-  <h2>Farbschema</h2>
-  <div class="group"><div id="themes" class="themes"></div></div>
+  <div id="themes" class="themes" hidden></div>
 
   <div class="group">
     <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
-  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.30.1</span></p>
+  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.30.2</span></p>
   </div>
 
   <div id="subBody" class="sub" hidden>
@@ -842,7 +1006,7 @@
     </div>
     <h2>Rangliste (freiwillig)</h2>
     <div class="group facts">
-      <p>Hochgeladen werden nur Name, Farbschema, Rekord, Top 5 und die Sprünge der letzten 7 Tage. Keine Trainings, kein Gewicht, keine Größe.</p>
+      <p>Hochgeladen werden nur Name, Farbschema, Bestwert, Top 5 und die Sprünge der letzten 7 Tage. Keine Trainings, kein Gewicht, keine Größe.</p>
       <p>Sehen können das nur Freunde, die du hinzufügst, und deine Teams. Ein Spitzname reicht, eine E-Mail brauchst du nicht.</p>
       <p>Austreten löscht alles auf dem Server. Bist du jünger als 16, frag vorher deine Eltern.</p>
       <p>Den Wiederherstellungscode brauchst du beim Handywechsel. Ohne ihn ist das Ranglisten-Konto dann weg.</p>
@@ -856,11 +1020,9 @@
 
 <!-- ================= Tab-Leiste ================= -->
 <nav class="tabbar" role="tablist"><div class="in">
-  <button data-tab="train" role="tab" aria-selected="true"><svg viewBox="0 0 26 26"><path d="M3.5 12 13 4l9.5 8"/><path d="M6 10v11.5h5v-6.5h4v6.5h5V10"/></svg>Home</button>
-  <button data-tab="hist" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><path d="M4 22h18"/><path d="M7 18v-5M12 18V7M17 18v-8"/></svg>Statistik</button>
-  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg></span>Start</button>
-  <button data-tab="rank" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><path d="M8 4h10v6a5 5 0 0 1-10 0z"/><path d="M8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M18 6h3.5v1.5A3.5 3.5 0 0 1 18 11"/><path d="M13 15v4M9 22h8M10 19h6"/></svg>Rangliste</button>
-  <button data-tab="set" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><path d="M20.84 10.60 L23.41 10.98 L23.41 15.02 L20.84 15.40 L20.24 16.85 L21.79 18.93 L18.93 21.79 L16.85 20.24 L15.40 20.84 L15.02 23.41 L10.98 23.41 L10.60 20.84 L9.15 20.24 L7.07 21.79 L4.21 18.93 L5.76 16.85 L5.16 15.40 L2.59 15.02 L2.59 10.98 L5.16 10.60 L5.76 9.15 L4.21 7.07 L7.07 4.21 L9.15 5.76 L10.60 5.16 L10.98 2.59 L15.02 2.59 L15.40 5.16 L16.85 5.76 L18.93 4.21 L21.79 7.07 L20.24 9.15Z"/><circle cx="13" cy="13" r="3.4"/></svg>Einstellungen</button>
+  <button data-tab="train" role="tab" aria-selected="true">Heute</button>
+  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></button>
+  <button data-tab="rank" role="tab" aria-selected="false">Team</button>
 </div></nav>
 
 <!-- ================= Einstieg beim ersten Öffnen ================= -->
@@ -1103,6 +1265,24 @@
       <button id="friendAdd" style="flex:1">Hinzufügen</button>
     </div>
   </div>
+</div>
+
+<!-- ================= Ein Sprung im Detail ================= -->
+<div id="jdet" class="full" hidden>
+  <div class="top"><button id="jdBack" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Training</button><span class="spacer"></span><button id="jdShare" class="navbtn">Teilen</button></div>
+  <div id="jdLabel" class="eyebrow"></div>
+  <div class="heronum"><span id="jdNum" class="num xl"></span><span class="unit">cm</span></div>
+  <canvas id="jdCurve" aria-label="Flugkurve"></canvas>
+  <div id="jdTrio" class="trio"></div>
+  <p id="jdNote" class="foot"></p>
+</div>
+
+<!-- ================= Teilen-Karte ================= -->
+<div id="shareBg" class="full" hidden>
+  <div class="top"><button id="shClose" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Zurück</button><span class="spacer"></span></div>
+  <img id="shImg" class="shimg selectable" alt="Teilen-Karte mit der Sprunghöhe">
+  <span class="spacer"></span>
+  <div class="bottom"><button id="shGo" class="wide">Teilen</button><p id="shHint" class="foot" style="text-align:center"></p></div>
 </div>
 
 <div id="toast"></div>

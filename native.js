@@ -76,6 +76,10 @@
     const r = await call('Filesystem', 'writeFile', { path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
     return share({ title: title || name, files: [r.uri], dialogTitle: title || name });
   };
+  N.shareImage = async (name, b64, title) => {   // Bild (PNG) als base64
+    const r = await call('Filesystem', 'writeFile', { path: name, data: b64, directory: 'CACHE' });
+    return share({ title: title || name, files: [r.uri], dialogTitle: title || name });
+  };
   N.shareText = (text, title) => share({ title: title || 'Faltum', text, dialogTitle: title || 'Teilen' });
 
   // ---------------- Zurück-Taste ----------------

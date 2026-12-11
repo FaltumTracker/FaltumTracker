@@ -1148,8 +1148,9 @@ function renderConnect() {
 }
 
 function renderSensorBar() {
-  const L = sideTxt('L'), R = sideTxt('R'), p = $('pillL');
-  setHTML(p, `${markSvg()}<span class="sv"><i>L</i><span class="${L.c}">${L.t}</span></span><span class="sv"><i>R</i><span class="${R.c}">${R.t}</span></span>`);
+  const p = $('pillL');
+  const dot = x => { const c = sideState(x).cls; return `<span class="sd"><i class="${c === 'on' || c === 'wait' ? c : ''}"></i>${x}</span>`; };
+  setHTML(p, dot('L') + dot('R'));
   p.setAttribute('aria-label', 'Sensoren: ' + markLabel());
   $('pillR').hidden = true;
   renderBattWarn();
@@ -1463,15 +1464,20 @@ function renderLast(ses, flash) {
   const J = jumpsOf(ses);
   const last = J[J.length - 1];
   const el = $('lastH');
-  el.textContent = last ? nf(last.h) : '–';
+  const top = viewed && J.length ? J.reduce((a, j) => j.h > a.h ? j : a) : last;   // beim Ansehen: der beste Sprung
+  heroJump = top;
+  el.textContent = top ? Math.round(top.h) : '–';
+  const best = J.length ? Math.max(...J.map(j => j.h)) : null;
+  $('sessBest').textContent = best != null ? Math.round(best) : '–';
+  drawLadder($('lvLadder'), top ? top.h : null, best, !!viewed, flash);
   if (last) {
     const a = last.app, parts = [FEET_TXT[last.feet]];
     if (a) parts.push(a.n ? `${a.n} ${a.n === 1 ? 'Schritt' : 'Schritte'} Anlauf` : 'ohne Anlauf');
     if (last.contact) parts.push(`${last.contact} ms Kontakt`);
     const best = J.length > 1 && last.h >= Math.max(...J.map(j => j.h));
     el.classList.toggle('best', best);
-    $('lastSub').innerHTML = parts.map(esc).join(' · ') + (best ? ' · <b>neuer Bestwert</b>' : '');
-  } else { el.classList.remove('best'); $('lastSub').textContent = 'Letzter Sprung'; }
+    $('lastSub').innerHTML = viewed ? `Bester Sprung · ${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}` : parts.map(esc).join(' · ') + (best ? ' · <b>neuer Bestwert</b>' : '');
+  } else { el.classList.remove('best'); $('lastSub').textContent = viewed ? 'Keine Sprünge' : 'Warte auf den ersten Sprung'; }
   if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); haptic(el.classList.contains('best') ? 'success' : 'light'); }
 
   const tb = $('typeBtns'); tb.innerHTML = '';
@@ -1479,8 +1485,8 @@ function renderLast(ses, flash) {
     TYPES.forEach(t => {
       const b = document.createElement('button');
       b.textContent = t;
-      if (last.label === t) { b.className = 'sel'; b.style.background = TYPE_COL[t] + '33'; b.style.borderColor = TYPE_COL[t]; }
-      else if (!last.label && last.pred === t) { b.className = 'pred'; b.style.borderColor = TYPE_COL[t]; }
+      if (last.label === t) b.className = 'sel';
+      else if (!last.label && last.pred === t) b.className = 'pred';
       b.onclick = () => setLabel(ses, last, last.label === t ? null : t);
       tb.appendChild(b);
     });
@@ -1530,6 +1536,7 @@ function renderJumpRows(ses) {
     row.className = 'trow' + (j.fake ? ' fake' : '');
     row.innerHTML = `<div class="grow"><div class="name">${fmtTime(j.at)} · ${esc(feet)}</div><select aria-label="Sprungart">${opts}</select><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>${nf(j.h)}</b><small> cm</small></div>`;
     row.querySelector('select').onchange = e => setLabel(ses, j, e.target.value);
+    if (!j.fake) row.onclick = e => { if (!e.target.closest('select')) openJump(j); };
     rows.appendChild(row);
   }
 }
@@ -1555,9 +1562,9 @@ function barChart(c, values, colors, step, avg = null) {
   if (!values.length) return;
   const slot = plotW / values.length, bw = Math.max(2, Math.min(18, slot - 2));
   values.forEach((v, i) => {
-    const bh = v / maxV * plotH, x = padL + i * slot + 1, y = padT + plotH - bh, r = Math.min(3, bw / 2, bh);
+    const bh = v / maxV * plotH, x = padL + i * slot + 1, y = padT + plotH - bh;
     g.fillStyle = colors[i];
-    if (g.roundRect && r > 0) { g.beginPath(); g.roundRect(x, y, bw, bh, [r, r, 0, 0]); g.fill(); } else g.fillRect(x, y, bw, bh);
+    g.fillRect(x, y, bw, bh);
   });
   // Schnitt als gestrichelte Linie mit Beschriftung
   if (avg != null && values.length > 1) {
@@ -1643,14 +1650,6 @@ function renderHistory() {
   });
 }
 
-function renderLastSess() {
-  const el = $('lastSess');
-  if (!saved.length) { el.innerHTML = ''; return; }
-  const ses = saved[0], h = histLine(ses);
-  el.innerHTML = `<div class="group"><button class="cell hist" aria-label="Letztes Training"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button></div>`;
-  el.querySelector('button').onclick = () => openSaved(ses);
-}
-
 // ---------- Tabs ----------
 let tab = 'train';
 // ---------- Einstellungen: Unterseiten (Profil, Messung, KI, Daten, Datenschutz) ----------
@@ -1669,7 +1668,7 @@ function setStatView(v) {
 function switchTab(t) {
   tab = t;
   for (const [k, id] of [['train', 'tabTrain'], ['hist', 'tabHist'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
-  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === (t === 'rank' ? 'rank' : 'train')));
   if (t === 'set') { fillSettings(); closeSub(); }
   if (t === 'hist') $('tabHist').dataset.v = statView;
   if (t === 'hist') { renderStatsTab(); countUp($('statTiles')); }
@@ -1693,7 +1692,7 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.6
 function showSummary(ses) {
   const r = analyze(ses), tips = coachSession(ses), pb = tips.some(x => x.c === 'pb');
   $('sumDate').textContent = new Date(ses.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  $('sumHero').innerHTML = (pb ? `<span class="badge">${STAR}Neuer Rekord</span>` : '') +
+  $('sumHero').innerHTML = (pb ? '<span class="badge">neuer Bestwert</span>' : '') +
     `<div class="v"><span data-n="${r.best}" data-d="1">${nf(r.best)}</span><small>cm</small></div><div class="l">Bester Sprung</div>`;
   $('sumTiles').innerHTML = [['Sprünge', `<span data-n="${r.n}">${r.n}</span>`], ['Schnitt', `<span data-n="${r.avg}" data-d="1">${nf(r.avg)}</span><small> cm</small>`], ['Dauer', fmtDur(ses.end - ses.start)]]
     .map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
@@ -1764,32 +1763,238 @@ function onbFinish(demo) {
 function renderAll(flash = false) {
   const ses = view(), live = !!(viewed || session);
   $('idle').hidden = live; $('live').hidden = !live;
-  $('viewBanner').hidden = !viewed; $('viewActions').hidden = !viewed;
+  $('viewBanner').hidden = true; $('viewActions').hidden = !viewed;   // Datum steht schon als Label oben
   $('liveCtrl').hidden = !!viewed;
   $('btnBack').hidden = !viewed;
   $('btnSession').hidden = !session || !!viewed;
+  $('liveClock').hidden = !session || !!viewed;
+  $('pillL').hidden = !!viewed; $('btnMe').hidden = !!(session && !viewed) || !!viewed;
+  setHTML($('btnMe'), esc(initials()));
+  ['typeBtns', 'clfInfo', 'btnLearn2'].forEach(id => $(id).hidden = !!viewed);
   const dShort = t => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-  $('trainEyebrow').textContent = viewed ? 'Training' : session ? 'Live' : new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (live) $('trainEyebrow').textContent = viewed ? new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
   $('trainTitle').textContent = viewed ? dShort(viewed.start) : session ? 'Training läuft' : greeting();
   const ts = $('tabStart');
   ts.classList.toggle('live', !!session);
   ts.setAttribute('aria-label', session ? 'Zum laufenden Training' : 'Training starten');
-  setHTML(ts, `<span class="tsb">${session ? ICON_LIVE : ICON_PLAY}</span>${session ? 'Live' : 'Start'}`);
-  if (!live) setHTML($('homeCoach'), coachCard(coachHome().slice(0, 1)));   // Home: nur die wichtigste Aussage, damit alles auf einen Bildschirm passt
+  setHTML(ts, `<span class="tsb">${session ? ICON_LIVE : ICON_PLAY}</span>`);
   if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   $('sessCount').textContent = session ? jumpsOf(session).length : 0;
-  renderLastSess();
   renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses);
   renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
-  renderHomeSensors(); renderHomeWeek(); renderBackupInfo();
+  renderHomeSensors(); if (!live) renderToday(); renderBackupInfo();
   if (tab === 'hist') renderStatsTab();
   if (tab === 'rank') renderRank();
 }
-const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>';
+const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
 const ICON_LIVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="9" width="3.5" height="6" rx="1.75"/><rect x="10.25" y="4.5" width="3.5" height="15" rx="1.75"/><rect x="16" y="7.5" width="3.5" height="9" rx="1.75"/></svg>';
+function initials() {
+  const w = profile ? profile.name.trim().split(/\s+/) : [];
+  return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '·';
+}
 function greeting() {
   const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
   return n ? `Hallo, ${n}` : 'Hallo';
+}
+
+// ======================================================================
+// v0.30.2: Höhenleiter, Heute, Halten zum Beenden, Sprung im Detail, Teilen-Karte
+// ======================================================================
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const easeOut = x => 1 - Math.pow(1 - x, 5);   // entspricht cubic-bezier(.22,1,.36,1)
+// Höhenleiter: 1 Strich = 1 cm, 30–70 cm, nach oben erweitert, wenn jemand höher springt.
+// Unter der Höhe weiß, auf der Höhe dicker (orange, wenn acc), darüber --s2. Bestwert gestrichelt, wenn höher.
+function drawLadder(el, h, best, acc) {
+  const lo = 30, hi = Math.max(70, Math.ceil(Math.max(h || 0, best || 0) / 10) * 10), n = hi - lo + 1;
+  const key = [h, best, acc, n].join('|');
+  if (el._key === key) return;   // unverändert: laufende Füllung nicht abbrechen
+  el._key = key;
+  if (el._n !== n) {
+    el.innerHTML = Array.from({ length: n }, (_, k) => `<i${(lo + k) % 10 ? '' : ' class="maj"'}></i>`).join('') + '<b class="bestline" hidden></b>';
+    el._n = n;
+  }
+  const ticks = el.querySelectorAll('i'), at = h == null ? -1 : Math.round(h) - lo;
+  const bl = el.querySelector('.bestline'), kb = best == null ? -1 : Math.round(best) - lo;
+  bl.hidden = !(kb > at && kb >= 0);
+  if (!bl.hidden) bl.style.bottom = `calc(${kb / (n - 1)} * (100% - 3px))`;
+  const paint = upto => ticks.forEach((t, k) => {
+    const on = k === at && upto > at;
+    t.classList.toggle('on', k < at && k < upto); t.classList.toggle('at', on); t.classList.toggle('acc', on && acc);
+  });
+  cancelAnimationFrame(el._raf);
+  if (RM.matches || at < 0) return paint(n);
+  const t0 = performance.now();
+  const step = now => { const p = Math.min(1, (now - t0) / 600); paint(Math.round(easeOut(p) * (at + 1))); if (p < 1) el._raf = requestAnimationFrame(step); };
+  paint(0); el._raf = requestAnimationFrame(step);
+}
+
+// ---------- Heute: höchster Sprung des Tages, darunter Sprünge, Schnitt, Zeit, unten die Woche ----------
+let todayList = [];
+function renderToday() {
+  const list = realSessions(), d0 = startOfDay();
+  let day = list.filter(s => s.start >= d0);
+  if (!day.length && list.length) {   // heute noch nichts: der letzte Trainingstag
+    const d1 = startOfDay(Math.max(...list.map(s => s.start)));
+    day = list.filter(s => startOfDay(s.start) === d1);
+  }
+  todayList = day.slice().sort((a, b) => a.start - b.start);
+  const J = day.flatMap(jumpsOf), hs = J.map(j => j.h), top = hs.length ? Math.max(...hs) : null;
+  const allH = list.flatMap(s => jumpsOf(s).map(j => j.h)), best = allH.length ? Math.max(...allH) : null;
+  const isToday = !day.length || startOfDay(day[0].start) === d0;
+  $('trainEyebrow').textContent = (isToday ? '' : 'Zuletzt · ') +
+    new Date(day.length ? day[0].start : Date.now()).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('tdNum').textContent = top != null ? Math.round(top) : '–';
+  $('tdOpen').disabled = !day.length;
+  drawLadder($('tdLadder'), top, best, true);
+  const ms = day.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), min = Math.round(ms / 60000);
+  const time = !ms ? ['–', ''] : min < 60 ? [Math.max(1, min), 'min'] : [`${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`, 'h'];
+  setHTML($('tdTrio'), [['Sprünge', J.length || '–', ''], ['Schnitt', hs.length ? Math.round(mean(hs)) : '–', hs.length ? 'cm' : ''], ['Zeit', ...time]]
+    .map(([l, v, u]) => `<div><div class="lbl">${l}</div><div class="v2">${v}${u ? `<small>${u}</small>` : ''}</div></div>`).join(''));
+  // Woche: sieben Balken, Höhe = bester Sprung des Tages, heute weiß
+  const w0 = startOfWeek(), names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const per = names.map((n, i) => { const t = startOfDay(w0 + i * DAY + 12 * 3600000);
+    const h = list.filter(s => startOfDay(s.start) === t).flatMap(s => jumpsOf(s).map(j => j.h));
+    return { n, t, b: h.length ? Math.max(...h) : 0 }; });
+  const mx = Math.max(1, ...per.map(x => x.b));
+  setHTML($('tdWeek'), `<span class="wh"><span class="lbl">Diese Woche</span><span class="lbl">Verlauf ›</span></span><span class="wrow">` +
+    per.map(x => `<span class="c${x.t === d0 ? ' today' : ''}"><span class="b"><i style="height:${Math.round(x.b / mx * 100)}%"></i></span><span class="d">${x.n}</span></span>`).join('') + '</span>');
+  const b = backupState();
+  setHTML($('tdNote'), !list.length ? 'Noch kein Training. Tipp auf Start.'
+    : b.due ? `<button data-a="backup">${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Noch nie gesichert'} · Jetzt sichern</button>` : '');
+}
+
+// ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
+function holdToEnd(btn) {
+  let raf = 0, t0 = 0;
+  const reset = () => { cancelAnimationFrame(raf); raf = 0; btn.style.setProperty('--p', 0); };
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / 1200); btn.style.setProperty('--p', p);
+    if (p < 1) raf = requestAnimationFrame(tick); else { reset(); haptic('heavy'); confirmEnd(); }
+  };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); t0 = performance.now(); haptic('light'); raf = requestAnimationFrame(tick); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => {
+    if (!raf) return;
+    if (performance.now() - t0 < 400) toast('Zum Beenden gedrückt halten');
+    reset();
+  }));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('click', e => { if (e.detail === 0) askEnd(); });   // Tastatur und Vorlesefunktion: mit Rückfrage
+}
+
+// ---------- Ein Sprung im Detail: Höhe, Flugkurve, Flugzeit, Absprung, zuerst gelandet ----------
+let heroJump = null, jdJump = null;
+// Flugzeit eines Fußes aus seiner Sensorhöhe (der Sensor rechnet h = g·t²/8)
+const footFlight = h => h != null && h > 0 ? Math.sqrt(8 * (h / 100) / G) * 1000 : null;
+function jumpFacts(j) {
+  const both = j.feet === 'B' && j.toL != null && j.toR != null;
+  const order = (a, b) => Math.abs(a - b) <= 10 ? ['L+R', 'gleich'] : a < b ? ['L', `${Math.round(b - a)} ms früher`] : ['R', `${Math.round(a - b)} ms früher`];
+  const off = both ? order(j.toL, j.toR) : j.feet === 'L' || j.feet === 'R' ? [j.feet, 'ein Fuß'] : ['–', ''];
+  const fL = footFlight(j.hLRaw ?? j.hL), fR = footFlight(j.hRRaw ?? j.hR);
+  const land = both && fL && fR ? order(j.toL + fL, j.toR + fR) : ['–', ''];
+  return { off, land };
+}
+function openJump(j) {
+  if (!j) return;
+  jdJump = j;
+  $('jdLabel').textContent = new Date(j.at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (j.label ? ' · ' + j.label : '');
+  $('jdNum').textContent = nf(j.h);
+  const f = jumpFacts(j), drop = settings.landDrop || 0, free = G * (j.flight / 1000) ** 2 / 8 * 100;
+  setHTML($('jdTrio'), [['Flugzeit', j.flight, 'ms'], ['Absprung', ...f.off], ['Zuerst gelandet', ...f.land]]
+    .map(([l, v, u]) => `<div><div class="lbl">${l}</div><div class="v2">${esc(v)}</div>${u ? `<div class="u">${esc(u)}</div>` : ''}</div>`).join(''));
+  $('jdNote').textContent = `Aus ${j.flight} ms Flugzeit: h = g·t²/8 = ${nf(free)} cm.` +
+    (drop ? ` Eingerechnet: Landung ${nf(drop, 0)} cm tiefer als der Absprung, das ergibt ${nf(j.h)} cm.` : '') +
+    (f.land[0] !== '–' ? ' Landung je Fuß aus der Sensorhöhe berechnet.' : '');
+  $('jdet').hidden = false; document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => drawCurve($('jdCurve'), j));
+}
+function closeJump() { $('jdet').hidden = true; document.body.style.overflow = ''; }
+// Flugkurve: Wurfparabel aus Höhe und Flugzeit. Steigen sqrt(2h/g), der Rest ist Fallen bis zur Landung.
+function drawCurve(c, j) {
+  const { g, w, h } = setupCanvas(c), cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  const T = j.flight / 1000, H = j.h / 100, up = Math.min(T, Math.sqrt(2 * H / G)), v0 = G * up;
+  const yEnd = v0 * T - G * T * T / 2;           // Landehöhe gegenüber dem Absprung (negativ = tiefer)
+  const pad = T * .18, x = t => (t + pad) / (T + 2 * pad) * w;
+  const lo = Math.min(0, yEnd), top = 18, bot = h - 22, y = m => bot - (m - lo) / (H - lo) * (bot - top);
+  g.fillStyle = v('--s1'); g.fillRect(x(0), 0, x(T) - x(0), h);      // Flugphase etwas heller
+  g.strokeStyle = v('--hair'); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, Math.round(y(0)) + .5); g.lineTo(w, Math.round(y(0)) + .5); g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
+  g.moveTo(0, y(0)); g.lineTo(x(0), y(0));
+  for (let k = 0; k <= 60; k++) { const t = T * k / 60; g.lineTo(x(t), y(v0 * t - G * t * t / 2)); }
+  g.lineTo(w, y(yEnd)); g.stroke();
+  g.fillStyle = v('--acc-o'); g.beginPath(); g.arc(x(up), y(H), 5, 0, 7); g.fill();
+  g.fillStyle = v('--t3'); g.font = '600 10px ' + v('--font');
+  g.textAlign = 'left'; g.fillText('ABSPRUNG', x(0) + 4, h - 6);
+  g.textAlign = 'right'; g.fillText('LANDUNG', x(T) - 4, h - 6);
+}
+
+// ---------- Teilen-Karte: 1080 × 1920, schwarz, Leiter links, Zahl rechts ----------
+const PROTOTYP = true;   // solange der Sensor ein Prototyp ist, steht "Testwert · Prototyp" auf der Karte
+let shareBlob = null;
+async function openShare(j) {
+  if (!j) return;
+  await document.fonts.load('200 100px Inter').catch(() => {});
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), F = 'Inter, -apple-system, system-ui, sans-serif', sp = px => { if ('letterSpacing' in g) g.letterSpacing = px + 'px'; };
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(680, 1120, 0, 680, 1120, 640);
+  glow.addColorStop(0, 'rgba(255,255,255,.07)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(96, 110); g.scale(1.05, 1.05); g.translate(-12.97, 1); g.fillStyle = '#fff'; MARK_D.forEach(d => g.fill(new Path2D(d))); g.restore();
+  g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; sp(-1);
+  g.font = `300 76px ${F}`; g.fillText('How high do you', 96, 400); g.fillText('really jump?', 96, 490);
+  // Leiter: 30–70 cm (oder höher), der Strich auf der Höhe orange
+  const lo = 30, hi = Math.max(70, Math.ceil(j.h / 10) * 10), y0 = 1540, y1 = 700, at = Math.round(j.h) - lo;
+  for (let k = 0; k <= hi - lo; k++) {
+    const yy = y0 - k * (y0 - y1) / (hi - lo), maj = (lo + k) % 10 === 0;
+    g.fillStyle = k === at ? '#ff6a2b' : k < at ? '#fff' : '#1a1a1a';
+    g.fillRect(96, Math.round(yy) - (k === at ? 4 : 2), k === at || maj ? 150 : 90, k === at ? 8 : 4);
+  }
+  g.textAlign = 'right'; sp(-10); g.fillStyle = '#fff';
+  g.font = `200 520px ${F}`; g.fillText(String(Math.round(j.h)), 1000, 1360);
+  sp(0); g.font = `500 52px ${F}`; g.fillStyle = 'rgba(255,255,255,.62)'; g.fillText('cm', 1000, 1450);
+  g.font = `600 30px ${F}`; sp(4); g.fillStyle = 'rgba(255,255,255,.5)';
+  g.fillText(new Date(j.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(), 1000, 860);
+  g.textAlign = 'left';
+  if (PROTOTYP) g.fillText('TESTWERT · PROTOTYP', 96, 1660);
+  sp(0); g.fillStyle = '#fff'; g.font = `500 48px ${F}`; g.fillText('Faltum', 96, 1810);
+  g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.62)'; g.font = `400 40px ${F}`; g.fillText('faltumtracker.de', 984, 1810);
+  shareBlob = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (!shareBlob) return toast('Bild ging nicht', 4000);
+  const img = $('shImg'); if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(shareBlob);
+  const f = new File([shareBlob], 'faltum-sprung.png', { type: 'image/png' });
+  const canFile = NATIVE || (navigator.canShare && navigator.canShare({ files: [f] }));
+  $('shGo').textContent = canFile ? 'Teilen' : 'Bild speichern';
+  $('shHint').textContent = PROTOTYP ? 'Mit Prototyp-Sensor gemessen, deshalb steht „Testwert“ auf dem Bild.' : '';
+  $('shareBg').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeShare() { $('shareBg').hidden = true; document.body.style.overflow = $('jdet').hidden ? '' : 'hidden'; }
+async function doShare() {
+  if (!shareBlob) return;
+  const name = 'faltum-sprung.png', f = new File([shareBlob], name, { type: 'image/png' });
+  try {
+    if (NATIVE) {
+      const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(shareBlob); });
+      return await FaltumNative.shareImage(name, b64, 'Sprung teilen');
+    }
+    if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f] });
+    const a = document.createElement('a'); a.href = $('shImg').src; a.download = name; a.click();
+  } catch (e) { if (e.name !== 'AbortError') toast('Teilen ging nicht: ' + (e.message || e), 5000); }
+}
+
+// ---------- Wischen: auf Heute nach links zum Verlauf, im Verlauf nach rechts zurück ----------
+function swipeNav(el, dir, ok, go) {
+  let x0 = null, y0 = 0;
+  el.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    x0 = e.touches.length === 1 && ok() && !e.target.closest('.swrow, canvas, input, select, .seg, .mcal') ? t.clientX : null; y0 = t.clientY;
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) / 2 && Math.sign(dx) === dir) go();
+  }, { passive: true });
 }
 
 // ======================================================================
@@ -1864,7 +2069,7 @@ function renderLearn() {
   grid.j = j;
   for (const b of grid.children) {
     const pred = !!j && j.pred === b.dataset.t;
-    b.classList.toggle('pred', pred); b.style.borderColor = pred ? TYPE_COL[b.dataset.t] : '';
+    b.classList.toggle('pred', pred);
     b.disabled = !j;
   }
   if (j) {
@@ -2106,17 +2311,11 @@ function initSettings() {
 // ======================================================================
 // Profile und Farbschema
 // ======================================================================
-function applyTheme(key) {
-  if (!THEMES[key]) { key = 'onyx'; if (profile && profile.theme && profile.theme !== key) { profile.theme = key; saveProfiles(); } }
-  const t = THEMES[key], r = document.documentElement;
-  r.classList.toggle('light', !!t.light); r.dataset.theme = key;
-  r.style.setProperty('--acc', t.acc); r.style.setProperty('--acc-ink', t.ink); r.style.setProperty('--acc2', t.acc2);
-  if (t.tint) r.style.setProperty('--tint', t.tint); else r.style.removeProperty('--tint');
+function applyTheme() {
+  // v0.30.2: immer reines Schwarz. profile.theme bleibt gespeichert (Rangliste), wirkt aber nicht mehr.
   readTypeCols();
-  const bg = cssVar('--bg');
-  document.querySelector('meta[name="theme-color"]').content = bg;
-  if (NATIVE) FaltumNative.setBars(!!t.light, bg);
-  document.querySelectorAll('#themes .th').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === key));
+  document.querySelector('meta[name="theme-color"]').content = '#000000';
+  if (NATIVE) FaltumNative.setBars(false, '#000000');
 }
 
 function renderThemes() {
@@ -2243,7 +2442,7 @@ function renderProfiles() {
   list.innerHTML = '';
   for (const p of profiles) {
     const n = allSaved.filter(s => s.profileId === p.id).length;
-    const t = THEMES[p.theme] || THEMES.onyx;
+    const t = THEMES.onyx;
     const row = document.createElement('div');
     row.className = 'prof' + (profile === p ? ' active' : '');
     row.innerHTML = `<span class="av" style="background:${t.acc};color:${t.ink}">${esc(p.name.charAt(0).toUpperCase())}</span>
@@ -2292,7 +2491,6 @@ function sumRange(list, from, to = Infinity) {
 }
 
 function renderHomeSensors() {
-  renderSensorCard($('homeSensors'));
   // Begrüßung: die zwei Tracker als Bild, blass, solange sie nicht verbunden sind
   const w = $('wSensors');
   setHTML(w, ['L', 'R'].map(x => { const v = sideTxt(x), on = sideState(x).cls === 'on';
@@ -2328,32 +2526,6 @@ function weekStreak(list) {
   return n;
 }
 const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.5 2-4.5.2 1.6 1 2.6 2 3 .3-3.4 1-6.3 1-9Zm0 20a7 7 0 0 1-7-7h2a5 5 0 0 0 10 0h2a7 7 0 0 1-7 7Z"/></svg>';
-function renderHomeWeek() {
-  const el = $('homeWeek');
-  if (!el) return;
-  const list = realSessions();
-  if (!list.length) { setHTML(el, ''); return; }
-  const w0 = startOfWeek(), cur = sumRange(list, w0), prev = sumRange(list, startOfWeek(w0 - DAY), w0);
-  const b = backupState(), goal = weekGoal(), streak = weekStreak(list);
-  const off = 314.16 * (1 - Math.min(1, cur.trainings / goal));
-  const html = `<h2>Diese Woche</h2><div class="group"><div class="week">
-    <div class="ring${cur.trainings >= goal ? ' full' : ''}" role="img" aria-label="${cur.trainings} von ${goal} Trainings">
-      <svg viewBox="0 0 120 120"><circle class="rbg" cx="60" cy="60" r="50"/><circle class="rfg" cx="60" cy="60" r="50" data-off="${off}"/></svg>
-      <div class="rc"><span class="rv"><span data-n="${cur.trainings}">${cur.trainings}</span><small>/${goal}</small></span><span class="rl">Trainings</span></div></div>
-    <div class="wks">
-      <div class="wk"><div class="l">Sprünge</div><div class="v"><span data-n="${cur.jumps}">${cur.jumps}</span></div>${deltaHtml(cur.jumps, prev.jumps, '')}</div>
-      <div class="wk"><div class="l">Bester Sprung</div><div class="v">${cur.best != null ? `<span data-n="${cur.best}" data-d="1">${nf(cur.best)}</span><small> cm</small>` : '–'}</div>${deltaHtml(cur.best, prev.best, ' cm', 1)}</div>
-    </div></div>` +
-    // eine Zeile unter dem Ring: Sicherung fällig geht vor der Serie (Datenverlust vermeiden)
-    (b.due ? `<div class="streak"><span class="grow">${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Trainings noch nie gesichert'}</span><button class="tinted small" data-a="backup">Sichern</button></div>`
-      : streak >= 2 ? `<div class="streak">${FLAME}<span><b>${streak} Wochen</b> in Folge trainiert</span></div>` : '') + '</div>';
-  if (el._html === html) return;
-  setHTML(el, html);
-  // Ring füllen und Zahlen hochzählen, sobald sich etwas geändert hat
-  const fg = el.querySelector('.rfg');
-  requestAnimationFrame(() => requestAnimationFrame(() => { fg.style.strokeDashoffset = fg.dataset.off; }));
-  countUp(el);
-}
 // Sprünge der letzten 7 Tage gegen den Wochenschnitt der 4 Wochen davor. Erst ab 3 Wochen mit Training, sonst sagt der Schnitt nichts.
 function jumpTrend(list, now = Date.now()) {
   const weeks = [1, 2, 3, 4].map(k => sumRange(list, now - (k + 1) * 7 * DAY, now - k * 7 * DAY).jumps);
@@ -2393,7 +2565,11 @@ function smoothPath(g, pts, start = true) {
     g.bezierCurveTo(pts[i][0] + k, pts[i][1] + m[i] * k, pts[i + 1][0] - k, pts[i + 1][1] - m[i + 1] * k, pts[i + 1][0], pts[i + 1][1]);
   }
 }
-const hexA = (hex, a) => { const n = parseInt(hex.replace('#', ''), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+const hexA = (c, a) => {   // Farbe (#rgb, #rrggbb oder rgb/rgba) mit neuer Deckkraft
+  if (c.startsWith('rgb')) { const m = c.match(/[\d.]+/g); return `rgba(${m[0]},${m[1]},${m[2]},${a})`; }
+  let h = c.replace('#', ''); if (h.length === 3) h = h.replace(/./g, x => x + x);
+  const n = parseInt(h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+};
 
 // Statistik: oben Sprunghöhe pro Training (bester Sprung in Amber mit Verlauf, Schnitt hell),
 // gespiegelt darunter die Zahl der Sprünge pro Training (neutral). Älteste links.
@@ -2424,17 +2600,11 @@ function trendChart(c, best, avg, counts, labels) {
   // Schnitt
   const pa = pts(avg.map(x => x == null ? null : Y(x)));
   g.beginPath(); smoothPath(g, pa); g.strokeStyle = v('--text2'); g.globalAlpha = .7; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
-  // Bester Sprung mit Verlauf darunter
+  // Bester Sprung
   const pb = pts(best.map(x => x == null ? null : Y(x))), acc = v('--acc2');
-  if (pb.length > 1) {
-    const grad = g.createLinearGradient(0, padT, 0, base);
-    grad.addColorStop(0, hexA(acc, .24)); grad.addColorStop(1, hexA(acc, 0));
-    g.beginPath(); g.moveTo(pb[0][0], base); smoothPath(g, pb, false); g.lineTo(pb[pb.length - 1][0], base); g.closePath(); g.fillStyle = grad; g.fill();
-  }
   g.beginPath(); smoothPath(g, pb); g.strokeStyle = acc; g.lineWidth = 2; g.stroke();
   if (pb.length) {   // letzter Wert als Punkt
     const [lx, ly] = pb[pb.length - 1];
-    g.beginPath(); g.arc(lx, ly, 6, 0, Math.PI * 2); g.fillStyle = hexA(acc, .2); g.fill();
     g.beginPath(); g.arc(lx, ly, 3, 0, Math.PI * 2); g.fillStyle = acc; g.fill();
   }
   // Datum unter der Achse: erstes, mittleres, letztes Training
@@ -2484,7 +2654,7 @@ function renderStatsTab() {
   $('statCoach').innerHTML = coachCard(coachStats(L).slice(0, 1));
   if (!L.length) {
     $('statTiles').innerHTML = `<div class="tile" style="grid-column:1/-1"><div class="lbl">${all.length ? 'In diesem Zeitraum kein Training' : 'Noch keine Trainings'}</div>
-      <div class="hint" style="margin-top:4px">${all.length ? 'Wähl oben einen längeren Zeitraum.' : 'Nach deinem ersten Training stehen hier Trends, Rekorde und alle Trainings.'}</div></div>`;
+      <div class="hint" style="margin-top:4px">${all.length ? 'Wähl oben einen längeren Zeitraum.' : 'Nach deinem ersten Training stehen hier Trends, Bestwerte und alle Trainings.'}</div></div>`;
     return;
   }
   // eine Zeile mit vier Werten statt 2 x 2 Kacheln, damit der Überblick auf einen Bildschirm passt
@@ -2541,7 +2711,7 @@ function renderStatsTab() {
   if (bestAvg) recs.push(['Bester Schnitt (ab 10 Sprüngen)', nf(bestAvg[1]) + ' cm', fmtD(bestAvg[0].start), bestAvg[0]]);
   const el = $('statRecords');
   el.innerHTML = recs.map(([l, v, i], k) => `<button class="cell rec" data-k="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`).join('')
-    || '<div class="empty">Noch keine Rekorde.</div>';
+    || '<div class="empty">Noch keine Bestwerte.</div>';
   el.querySelectorAll('button').forEach(b => b.onclick = () => openSaved(recs[+b.dataset.k][3]));
 }
 
@@ -2768,7 +2938,7 @@ function rankRows(list, removable) {
   return rows.map((r, i) => {
     const v = r[rankMetric];
     if (v !== lastV) pos = i + 1; lastV = v;
-    const t = THEMES[r.theme] || THEMES.onyx;
+    const t = { body: '#000', logo: '#fff' };
     const sub = r.me ? 'Du' : fmtAgo(r.at);
     return `<div class="rk${r.me ? ' me' : ''}${v != null && pos <= 3 ? ' p' + pos : ''}">
       <span class="pos">${v == null ? '–' : pos}</span>
@@ -3122,6 +3292,8 @@ function handleBack() {
   if (open('endBg')) { $('endBg').hidden = true; return; }
   if (open('againBg')) return declineRestart();
   if (open('detBg')) { $('detBg').hidden = true; return; }
+  if (open('shareBg')) return closeShare();
+  if (open('jdet')) return closeJump();
   if (open('sum')) return closeSummary();
   if (open('learn')) return closeLearn();
   if (open('profiles') && profile) return closeProfiles();
@@ -3159,7 +3331,17 @@ async function init() {
   $('btnConnect').onclick = connectNew;
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
-  $('btnSession').onclick = askEnd;
+  holdToEnd($('btnSession'));
+  $('btnMe').onclick = () => switchTab('set');
+  document.querySelectorAll('.toToday').forEach(b => b.onclick = () => switchTab('train'));
+  $('tdOpen').onclick = () => todayList.length === 1 ? openSaved(todayList[0]) : todayList.length && openDay(todayList);
+  $('tdWeek').onclick = () => switchTab('hist');
+  $('tdNote').addEventListener('click', e => { if (e.target.closest('[data-a="backup"]')) exportBackup(); });
+  $('lastH').parentElement.onclick = () => openJump(heroJump);
+  $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
+  $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
+  swipeNav($('tabTrain'), -1, () => !session && !viewed, () => switchTab('hist'));
+  swipeNav($('tabHist'), 1, () => true, () => switchTab('train'));
   $('btnCalSensors').onclick = () => openCalib(null);
   $('calSkip').onclick = () => closeCalib(false); $('calRetry').onclick = retryCalib;
   $('btnLearn2').onclick = openLearn;
@@ -3187,13 +3369,8 @@ async function init() {
   $('oBt').onclick = () => onbFinish(false);
   $('oDemo').onclick = () => onbFinish(true);
   $('btnBackup').onclick = exportBackup;
-  $('homeWeek').addEventListener('click', e => {
-    const k = e.target.closest('[data-k]'); if (k) openInfo(k.dataset.k);
-    if (e.target.closest('[data-a="backup"]')) exportBackup();
-  });
   $('btnImport').onclick = () => $('fileImport').click();
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
-  $('homeSensors').onclick = () => openConnect(false);
   $('wSensors').onclick = () => openConnect(false);
   $('wTrain').onclick = welcomeTrain; $('wStats').onclick = welcomeStats; $('wHome').onclick = () => { closeWelcome(); switchTab('train'); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
