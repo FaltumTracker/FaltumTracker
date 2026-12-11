@@ -1714,7 +1714,7 @@ function onbStep(n) {
   if (n === 2) { $('oLadder')._key = null; drawLadder($('oLadder'), 44, 48, true); }
   if (n === 3) {
     setHTML($('oTrends'), trGrid([
-      { l: 'Bester Sprung', u: 'cm', d: 1, now: 42.5, before: 38.2, dir: 1 }, { l: 'Schnitt', u: 'cm', d: 1, now: 36.1, before: 34.4, dir: 1 },
+      { l: 'Bester Sprung', pre: 'Ø ', u: 'cm', d: 1, now: 42.5, before: 38.2, dir: 1 }, { l: 'Schnitt', u: 'cm', d: 1, now: 36.1, before: 34.4, dir: 1 },
       { l: 'Sprünge', u: 'pro Woche', d: 0, now: 48, before: 45, dir: 0 }, { l: 'Trainings', u: 'pro Woche', d: 1, now: 1.3, before: 1.5, dir: -1 }]));
     $('oGo3').textContent = onbReplay ? 'Fertig' : 'Weiter';
   }
@@ -1896,7 +1896,7 @@ function trendStats(list, now = Date.now()) {
   const jumps = L => L.reduce((a, s) => a + jumpsOf(s).length, 0);
   const okH = R.length >= 1 && B.length >= 2, okW = B.length >= 2 && bWeeks >= 2;
   const rows = [
-    { k: 'best', l: 'Bester Sprung', s: 'Höhe', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
+    { k: 'best', l: 'Bester Sprung', pre: 'Ø ', s: 'Höhe', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
     { k: 'avg', l: 'Schnitt', s: 'Schnitt', u: 'cm', d: 1, now: R.length ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
     { k: 'jw', l: 'Sprünge', s: 'Sprünge', u: 'pro Woche', d: 0, now: R.length ? jumps(R) / rWeeks : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
     { k: 'tw', l: 'Trainings', s: 'Trainings', u: 'pro Woche', d: 1, now: R.length ? R.length / rWeeks : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
@@ -1919,10 +1919,12 @@ function renderTrends() {
   setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span>` + trGrid(T));
   row.setAttribute('aria-label', 'Trends ansehen: ' + T.map(r => `${r.l} ${r.dir == null ? (r.now == null ? 'noch keine Daten' : 'noch kein Vergleich') : trWord(r.dir)}`).join(', '));
 }
+// Bester Sprung (pre 'Ø') ist der Schnitt der besten Sprünge je Training: ein einzelner Ausreißer kippt den Trend nicht,
+// und 12 Wochen haben nicht automatisch den höheren Höchstwert als 4. Deshalb weicht er von „Bestwerte“ ab.
 const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? (r.now == null ? 'noch keine Daten' : 'noch kein Vergleich') : trWord(r.dir)}">` +
   `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}</div>` +
-  `<div class="tv">${r.now == null ? '–' : nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
-  `<div class="tb">${r.before != null ? 'vorher ' + nf(r.before, r.d) + (r.u ? ' ' + r.u : '') : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
+  `<div class="tv">${r.now == null ? '–' : (r.pre || '') + nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
+  `<div class="tb">${r.before != null ? 'vorher ' + (r.pre || '') + nf(r.before, r.d) + (r.u ? ' ' + r.u : '') : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
 function holdToEnd(btn) {
