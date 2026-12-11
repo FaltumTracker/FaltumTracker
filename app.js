@@ -986,7 +986,6 @@ function declineRestart() {
 
 function startSession(auto = false) {
   viewed = null; askRestart = false; restartBuf = []; $('againBg').hidden = true;
-  if (typeof closeWelcome === 'function') closeWelcome();
   session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
   if ([...sensors.values()].some(x => x.demo)) session.demo = true;   // gespeichert, überlebt also auch ein Neuladen
   if (auto) toast('Training automatisch gestartet');
@@ -1271,7 +1270,7 @@ function applySyncBias() {
 }
 
 function renderSensors() {
-  renderLearnSensors(); renderConnect(); renderSensorBar(); renderHomeSensors();
+  renderLearnSensors(); renderConnect(); renderSensorBar();
   const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
   $('sensSum').textContent = nOn === 2 ? 'beide verbunden' : nOn === 1 ? '1 von 2 verbunden' : 'nicht verbunden';
   // Eine Zeile pro Sensor, die stehen bleibt (Knöpfe nicht jede Sekunde ersetzen), nur Texte werden aktualisiert
@@ -1707,12 +1706,23 @@ let sumSes = null;
 function closeSummary() { $('sum').hidden = true; document.body.style.overflow = ''; }
 
 // ---------- Einstieg ----------
-function openOnb() { $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1);
+// 1 Marke, 2 Höhe (Beispiel), 3 Trends (Beispiel), 4 Profil (nur App), 5 Bluetooth. Aus den Einstellungen nur 1 bis 3.
+let onbReplay = false;
+function openIntro() { onbReplay = true; $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1); }
+function closeIntro() { onbReplay = false; $('onb').hidden = true; document.body.style.overflow = ''; }
+function openOnb() { onbReplay = false; $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1);
   const old = loadLS('vb_settings', {}); if (old.mass && !$('oMass').value) $('oMass').value = old.mass; }
 function onbStep(n) {
-  for (let i = 1; i <= 3; i++) $('onb' + i).hidden = i !== n;
-  if (n === 2) { onbCheck(false); setTimeout(() => $('oName').focus(), 80); }
+  for (let i = 1; i <= 5; i++) $('onb' + i).hidden = i !== n;
+  if (n === 2) { $('oLadder')._key = null; drawLadder($('oLadder'), 44, 48, true); }
   if (n === 3) {
+    setHTML($('oTrends'), trGrid([
+      { l: 'Bester Sprung', u: 'cm', d: 1, now: 42.5, before: 38.2, dir: 1 }, { l: 'Schnitt', u: 'cm', d: 1, now: 36.1, before: 34.4, dir: 1 },
+      { l: 'Sprünge', u: 'pro Woche', d: 0, now: 48, before: 45, dir: 0 }, { l: 'Trainings', u: 'pro Woche', d: 1, now: 1.3, before: 1.5, dir: -1 }]));
+    $('oGo3').textContent = onbReplay ? 'Fertig' : 'Weiter';
+  }
+  if (n === 4) { onbCheck(false); setTimeout(() => $('oName').focus(), 80); }
+  if (n === 5) {
     const w = [];
     if (!window.isSecureContext) w.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
     else if (!navigator.bluetooth) w.push('Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Mit den Demo-Sensoren kannst du sie trotzdem ausprobieren.');
@@ -1735,7 +1745,7 @@ function onbCheck(show = true) {
     $(k + 'Err').textContent = errs[k]; $(k + 'Err').hidden = !(show && touched && errs[k]);
   }
   const ok = !errs.oName && !errs.oMass && !errs.oHeight;
-  $('oGo2').disabled = !ok;
+  $('oGo4').disabled = !ok;
   return ok;
 }
 async function onbCreate() {
@@ -1746,12 +1756,12 @@ async function onbCreate() {
     Object.assign(profile, v); if (!profile.stepMeasured) profile.stepLen = stepFromHeight(v.height);
     saveProfiles(); fillSettings(); renderProfileChip();
   } else if (!(await createProfileFrom(v.name, v.mass, v.height))) return;
-  onbStep(3);
+  onbStep(5);
 }
 // Die Web-Version ist nur eine Demo: kein Name, keine Körperdaten. Gewicht und Größe wie in den Beispielen der Eingabefelder.
 async function onbDemoProfile() {
   if (!profile && !(await createProfileFrom('Demo', 75, 185))) return;
-  onbStep(3);
+  onbStep(5);
 }
 function onbFinish(demo) {
   $('onb').hidden = true; document.body.style.overflow = '';
@@ -1783,7 +1793,7 @@ function renderAll(flash = false) {
   $('sessCount').textContent = session ? jumpsOf(session).length : 0;
   renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses);
   renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
-  renderHomeSensors(); if (!live) renderToday(); renderBackupInfo();
+  if (!live) renderToday(); renderBackupInfo();
   if (tab === 'hist') renderStatsTab();
   if (tab === 'rank') renderRank();
 }
@@ -1895,19 +1905,19 @@ function renderTrends() {
   const cnt = d => ok.filter(r => r.dir === d).length;
   const sum = !ok.length ? 'Trends erscheinen, sobald es mindestens 2 Trainings gibt, die älter als 4 Wochen sind.'
     : '4 Wochen gegen die 12 davor: ' + [[1, 'höher'], [0, 'gleich'], [-1, 'niedriger']].filter(([d]) => cnt(d)).map(([d, w]) => `${cnt(d)} ${w}`).join(', ');
-  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + (!ok.length ? '' : '<div class="tg">' +
-    T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}">` +
-      `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}</div>` +
-      `<div class="tv">${r.now == null ? '–' : nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
-      `<div class="tb">${r.before == null ? '&nbsp;' : 'vorher ' + nf(r.before, r.d) + (r.u ? ' ' + r.u : '')}</div></div>`).join('') + '</div>'));
-  // Begrüßung beim App-Start und Heute: dieselben Trends als eine Zeile, nur Pfeil und Wort
-  for (const row of [$('tdTrends'), $('wTrends')]) {
-    row.hidden = !ok.length;
-    if (ok.length) setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span><span class="tr4">` +
-      T.map(r => `<span class="t ${trCls(r.dir)}">${trIcon(r.dir)}${esc(r.s)}</span>`).join('') + '</span>');
-    row.setAttribute('aria-label', 'Trends ansehen: ' + T.map(r => `${r.l} ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}`).join(', '));
-  }
+  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + (!ok.length ? '' : trGrid(T)));
+  // Heute (die Seite beim Öffnen der App): dieselben Trends als eine Zeile, nur Pfeil und Wort.
+  // Ohne Vergleich bleibt die Zeile stehen und sagt, warum noch keine Pfeile da sind.
+  const row = $('tdTrends');
+  setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span>` + (ok.length
+    ? '<span class="tr4">' + T.map(r => `<span class="t ${trCls(r.dir)}">${trIcon(r.dir)}${esc(r.s)}</span>`).join('') + '</span>'
+    : '<span class="tnone">Noch zu wenige Trainings für einen Vergleich</span>'));
+  row.setAttribute('aria-label', 'Trends ansehen: ' + (ok.length ? T.map(r => `${r.l} ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}`).join(', ') : 'noch zu wenige Trainings'));
 }
+const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}">` +
+  `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}</div>` +
+  `<div class="tv">${r.now == null ? '–' : nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
+  `<div class="tb">${r.before == null ? '&nbsp;' : 'vorher ' + nf(r.before, r.d) + (r.u ? ' ' + r.u : '')}</div></div>`).join('') + '</div>';
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
 function holdToEnd(btn) {
@@ -2536,12 +2546,6 @@ function sumRange(list, from, to = Infinity) {
   return { trainings: L.length, jumps: hs.length, best: hs.length ? Math.max(...hs) : null, avg: hs.length ? mean(hs) : null, list: L };
 }
 
-function renderHomeSensors() {
-  // Begrüßung: die zwei Tracker als Bild, blass, solange sie nicht verbunden sind
-  const w = $('wSensors');
-  setHTML(w, ['L', 'R'].map(x => { const v = sideTxt(x), on = sideState(x).cls === 'on';
-    return `<span class="s${on ? '' : ' off'}"><i></i><span>${x === 'L' ? 'Links' : 'Rechts'} <b class="${v.c}">${v.t}</b></span></span>`; }).join(''));
-}
 // Sensorkarte auf Home: Beschriftung, Zustand als große Zahl, Akkus in Mono, rechts der Sensor in der Gehäusefarbe
 function renderSensorCard(el) {
   if (!el) return;
@@ -3270,55 +3274,24 @@ function demoCal(s, deliver) {
 }
 
 // ======================================================================
-// Begrüßung beim Öffnen: Training beginnen oder Daten ansehen
+// Beim Öffnen: gleich Heute. Die App sucht still nach Sensoren, die noch nicht verbunden sind.
 // ======================================================================
 let startOnConnect = false;
-// Sprüche für die Begrüßung (ohne Punkt am Ende), wechseln bei jedem Öffnen (nie zweimal derselbe hintereinander)
-const LINES = [
-  ['How high do you really jump?', 'Find out'],
-  ['Track your sh*t', 'Track it'],
-  ['Felt high? Was it?', 'Find out'],
-  ['Stop guessing', 'Measure it'],
-  ['Guess less, jump more', "Let's go"],
-  ['Your shoes know', 'Ask them'],
-  ['Prove it', "Let's go"],
-  ['Off the ground, on the record', 'Jump']
-];
-function pickLine() {
-  const last = loadLS('ft_lastLine', -1);
-  let i = Math.floor(Math.random() * LINES.length);
-  if (i === last) i = (i + 1) % LINES.length;
-  saveLS('ft_lastLine', i);
-  return LINES[i];
-}
-function openWelcome() {
-  if (!profile || session) return;
-  const [line, go] = pickLine();
-  $('wLine').textContent = line;
-  $('wTrain').textContent = go;
-  $('wHello').textContent = 'Hallo, ' + profile.name.trim().split(/\s+/)[0];
-  renderTrends();
-  $('welcome').hidden = false; document.body.style.overflow = 'hidden';
-  renderHomeSensors();
-  if (NATIVE) {
-    clearTimeout(openWelcome.t);
-    openWelcome.t = setTimeout(() => {
-      if (!$('welcome').hidden && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) connectScan(true);
-    }, [...sensors.values()].some(x => !x.demo) ? 3000 : 400);
-  }
+function scanOnOpen() {
+  if (!NATIVE) return;
+  setTimeout(() => {
+    if (!session && $('onb').hidden && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) connectScan(true);
+  }, [...sensors.values()].some(x => !x.demo) ? 3000 : 400);
 }
 function startOfDay(t = Date.now()) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
-function closeWelcome() { if ($('welcome').hidden) return; $('welcome').hidden = true; document.body.style.overflow = ''; }
-// Start-Knöpfe (Begrüßung, Home, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
+// Start-Knöpfe (Heute, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
 // Sonst starten, wenn beide Sensoren verbunden sind, und vorher die Sensoren verbinden lassen.
 function goTrain() {
-  closeWelcome(); viewed = null; switchTab('train');
+  viewed = null; switchTab('train');
   if (session) { renderAll(); return; }
   if (sideState('L').cls === 'on' && sideState('R').cls === 'on') { withCalibration(() => { if (!session) startSession(); }); return; }
   startOnConnect = true; openConnect(true);
 }
-const welcomeTrain = goTrain;
-function welcomeStats() { closeWelcome(); viewed = null; renderAll(); switchTab('hist'); }
 
 // ======================================================================
 // Zurück-Taste (Android): oberste Ebene schließen, sonst zu Home, sonst App in den Hintergrund
@@ -3339,11 +3312,10 @@ function handleBack() {
   if (open('profiles') && profile) return closeProfiles();
   if (open('calib')) return closeCalib(false);
   if (open('connect')) return closeConnect();
-  if (open('welcome')) return FaltumNative.minimize();
   if (open('onb')) {
-    const step = [3, 2].find(n => !$('onb' + n).hidden);
+    const step = [5, 4, 3, 2].find(n => !$('onb' + n).hidden);
     if (step) return onbStep(step - 1);
-    return FaltumNative.minimize();
+    return onbReplay ? closeIntro() : FaltumNative.minimize();
   }
   if (tab === 'set' && $('setMain').hidden) return closeSub();
   if (viewed) { viewed = null; renderAll(); switchTab('hist'); return; }
@@ -3376,7 +3348,7 @@ async function init() {
   document.querySelectorAll('.toToday').forEach(b => b.onclick = () => switchTab('train'));
   $('tdOpen').onclick = () => todayList.length === 1 ? openSaved(todayList[0]) : todayList.length && openDay(todayList);
   $('tdWeek').onclick = () => switchTab('hist');
-  $('tdTrends').onclick = $('wTrends').onclick = () => { closeWelcome(); viewed = null; renderAll(); switchTab('hist'); setStatView('chart'); };
+  $('tdTrends').onclick = () => { viewed = null; renderAll(); switchTab('hist'); setStatView('chart'); };
   $('tdNote').addEventListener('click', e => { if (e.target.closest('[data-a="backup"]')) exportBackup(); });
   $('lastH').parentElement.onclick = () => openJump(heroJump);
   $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
@@ -3398,10 +3370,15 @@ async function init() {
   $('cDetails').onclick = () => { $('detBg').hidden = false; };
   $('detClose').onclick = () => { $('detBg').hidden = true; };
   $('detBg').addEventListener('click', e => { if (e.target === $('detBg')) $('detBg').hidden = true; });
-  $('oGo1').onclick = () => NATIVE ? onbStep(2) : onbDemoProfile();
+  $('oGo1').onclick = () => onbStep(2);
   $('oBack2').onclick = () => onbStep(1);
-  $('oBack3').onclick = () => onbStep(NATIVE ? 2 : 1);
-  $('oGo2').onclick = onbCreate;
+  $('oGo2').onclick = () => onbStep(3);
+  $('oBack3').onclick = () => onbStep(2);
+  $('oGo3').onclick = () => onbReplay ? closeIntro() : NATIVE ? onbStep(4) : onbDemoProfile();
+  $('oBack4').onclick = () => onbStep(3);
+  $('oBack5').onclick = () => onbStep(NATIVE ? 4 : 3);
+  $('oGo4').onclick = onbCreate;
+  $('btnIntro').onclick = openIntro;
   ['oName', 'oMass', 'oHeight'].forEach(id => {
     $(id).oninput = () => onbCheck();
     $(id).onblur = () => { $(id).dataset.touched = '1'; onbCheck(); };
@@ -3412,8 +3389,6 @@ async function init() {
   $('btnBackup').onclick = exportBackup;
   $('btnImport').onclick = () => $('fileImport').click();
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
-  $('wSensors').onclick = () => openConnect(false);
-  $('wTrain').onclick = welcomeTrain; $('wStats').onclick = welcomeStats; $('wHome').onclick = () => { closeWelcome(); switchTab('train'); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
   document.querySelectorAll('#statView button').forEach(b => b.onclick = () => setStatView(b.dataset.v));
@@ -3494,7 +3469,7 @@ async function init() {
   renderThemes();
   autoConnect();
   const last = loadLS('vb_activeProfile', null);
-  if (profiles.length) { await activateProfile(profiles.some(p => p.id === last) ? last : profiles[0].id); if (!session) openWelcome(); }
+  if (profiles.length) { await activateProfile(profiles.some(p => p.id === last) ? last : profiles[0].id); scanOnOpen(); }
   else { applyTheme('onyx'); openOnb(); }
   renderSensors(); renderAll();
 }

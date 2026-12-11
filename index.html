@@ -549,24 +549,7 @@
   #sum h1.large { font-size: 28px; }
 
   /* Begrüßung: oben das Logo, seine zwei Balken zeigen die Sensoren */
-  #welcome .wmark { display: flex; justify-content: center; margin-top: 12px; }
-  #welcome .wmark svg { width: 40px; height: auto; fill: var(--text); display: block; }
-  #welcome .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
-  #welcome .whello { color: var(--dim); font: 600 12px var(--font); letter-spacing: .09em; text-transform: uppercase; min-height: 20px; }
-  #welcome .hero-q { margin: 14px 0 36px; max-width: 13ch; animation: pop .6s var(--spring); }
-  #welcome .wgo { max-width: 320px; }
-  #welcome .wfoot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 4px; }
-  .wsens { background: none; color: var(--dim); min-height: 44px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 360px; border-radius: var(--r2); }
-  .wsens .s { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 13px var(--font); }
-  .wsens .s i { display: block; width: 148px; height: 86px; background: url(img/sensor-onyx.webp) center / contain no-repeat;
     filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); transition: opacity .4s var(--ease), filter .4s var(--ease), transform .6s var(--spring); }
-  .wsens .s.off i { opacity: .28; filter: grayscale(1) drop-shadow(0 12px 18px rgba(0,0,0,.5)); transform: translateY(4px); }
-  :root[data-theme="kreide"] .wsens .s i { background-image: url(img/sensor-kreide.webp); filter: drop-shadow(0 10px 14px rgba(26,23,20,.16)); }
-  :root[data-theme="court"] .wsens .s i { background-image: url(img/sensor-court.webp); }
-  .wsens .s b { color: var(--text2); font-weight: 500; }
-  .wsens .s b.low { color: var(--orange); } .wsens .s b.crit { color: var(--bad); }
-  .wlinks { display: flex; align-items: center; gap: 4px; color: var(--dim); }
-  .wlinks .navbtn { color: var(--dim); font-size: 14px; font-weight: 500; padding: 0 8px; }
 
   /* Kalibrieren */
   .calmid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
@@ -744,7 +727,7 @@
   #jdCurve { display: block; width: 100%; height: 200px; margin-top: 34px; }
   .shimg { display: block; width: 100%; max-height: 64vh; object-fit: contain; margin-top: 8px; }
   /* Willkommen und Einstieg ohne Versalien-Titel */
-  .hero-q, .wq { text-transform: none; font-weight: 200; letter-spacing: -.02em; }
+  .hero-q { text-transform: none; font-weight: 200; letter-spacing: -.02em; }
   /* Trends (wie Apple Fitness): Pfeil, Wert der letzten 4 Wochen, darunter der Wert davor */
   .trends { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
   .tsum { font-size: 13px; color: var(--t2); }
@@ -770,7 +753,15 @@
   #idle .trio, #idle .wbars { margin-top: 22px; }
   #idle .wbars .b { height: 44px; }
   .tdnote { margin-top: 8px; }
-  #welcome .wtr { max-width: 340px; margin-top: 40px; }
+  /* Einführung: Beispiel-Seiten mit Leiter und Trends */
+  #onb2 .hero, #onb3 .otr { margin: 10px 0 30px; }
+  #onb2 .heronum .num.xl { font-size: 150px; }
+  #onb2 .ladder { height: 220px; }
+  .otr { border-bottom: 0; padding-bottom: 0; }
+  .otr .tg { margin-top: 0; }
+  #onb2 .mid > .lbl, #onb3 .mid > .lbl { align-self: flex-start; }
+  /* Heute: Trends, solange es noch keinen Vergleich gibt */
+  .tdtr .tnone { font: 500 13px var(--font); color: var(--t3); }
   /* Verlauf, Kalender: Serie kompakt neben den Wochentagen */
   .streak-card { display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: end; }
   .sk-top { grid-column: 1; }
@@ -808,7 +799,7 @@
     </div>
     <div id="tdTrio" class="trio"></div>
     <button id="tdWeek" class="wbars" aria-label="Verlauf ansehen"></button>
-    <button id="tdTrends" class="tdtr" hidden></button>
+    <button id="tdTrends" class="tdtr"></button>
     <div id="tdNote" class="tdnote"></div>
   </div>
 
@@ -959,6 +950,7 @@
   <div class="group">
     <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
   <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.30.2</span></p>
   </div>
@@ -1071,6 +1063,28 @@
 
   <div id="onb2" class="ostep" hidden>
     <div class="top"><button id="oBack2" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+    <div class="mid">
+      <span class="lbl">Beispiel</span>
+      <div class="hero"><div class="heronum"><span class="num xl">44</span><span class="unit">cm</span></div><div id="oLadder" class="ladder"></div></div>
+      <h1 class="large">Jeder Sprung in Zentimetern</h1>
+      <p>Ein Sensor an jedem Schuh misst, wie lange du in der Luft bist. Daraus rechnet die App die Höhe deines Sprungs.</p>
+    </div>
+    <div class="bottom"><button id="oGo2" class="wide">Weiter</button></div>
+  </div>
+
+  <div id="onb3" class="ostep" hidden>
+    <div class="top"><button id="oBack3" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+    <div class="mid">
+      <span class="lbl">Beispiel</span>
+      <div id="oTrends" class="trends otr"></div>
+      <h1 class="large">Trends zeigen, ob du höher springst</h1>
+      <p>Wenn du die App öffnest, siehst du dein letztes Training und die Trends: die letzten 4 Wochen gegen die 12 Wochen davor.</p>
+    </div>
+    <div class="bottom"><button id="oGo3" class="wide">Weiter</button></div>
+  </div>
+
+  <div id="onb4" class="ostep" hidden>
+    <div class="top"><button id="oBack4" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
     <h1 class="large">Dein Profil</h1>
     <div class="group">
       <label class="field"><span>Name</span><input id="oName" class="wide" type="text" maxlength="30" autocomplete="given-name" placeholder="Pflicht"></label>
@@ -1082,11 +1096,11 @@
     </div>
     <p class="foot">Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.</p>
     <span class="spacer"></span>
-    <div class="bottom"><button id="oGo2" class="wide" disabled>Weiter</button></div>
+    <div class="bottom"><button id="oGo4" class="wide" disabled>Weiter</button></div>
   </div>
 
-  <div id="onb3" class="ostep" hidden>
-    <div class="top"><button id="oBack3" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+  <div id="onb5" class="ostep" hidden>
+    <div class="top"><button id="oBack5" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
     <div class="mid">
       <div class="bticon"><svg viewBox="0 0 30 30"><path d="M9 9l12 12-6 5V4l6 5L9 21"/></svg></div>
       <h1 class="large">Sensoren per Bluetooth</h1>
@@ -1098,21 +1112,6 @@
       <button id="oBt" class="wide">Bluetooth erlauben</button>
       <button id="oDemo" class="tinted wide">Erst mit Demo-Sensoren ansehen</button>
     </div>
-  </div>
-</div>
-
-<!-- ================= Begrüßung beim Öffnen ================= -->
-<div id="welcome" class="full" hidden>
-  <div class="wmark"><svg viewBox="12.97 -1.00 142.03 68.09" aria-hidden="true"><path d="M62,0 L154,0 L138,19 L64,19 C48,19 35,21 19.65,37.01 Q14.79,37.64 16.35,32.99 C21,20 32,0 62,0 Z"/><path d="M60,29 L120,29 L104,48 L62,48 C46,48 33,50 17.65,66.01 Q12.79,66.64 14.35,61.99 C19,49 30,29 60,29 Z"/></svg></div>
-  <div class="mid">
-    <div id="wHello" class="whello"></div>
-    <h1 id="wLine" class="hero-q"></h1>
-    <button id="wTrain" class="wide wgo">Find out</button>
-    <button id="wTrends" class="tdtr wtr" hidden></button>
-  </div>
-  <div class="wfoot">
-    <button id="wSensors" class="wsens" aria-label="Sensoren"></button>
-    <div class="wlinks"><button id="wStats" class="navbtn">Daten ansehen</button><span aria-hidden="true">·</span><button id="wHome" class="navbtn">Startseite</button></div>
   </div>
 </div>
 
