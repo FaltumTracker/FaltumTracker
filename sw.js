@@ -5,8 +5,8 @@
 // CACHE enthält eine Prüfsumme aller Dateien. Nach jeder Änderung in www/ meldet "npm run sicherheit" den
 // neuen Namen; ohne ihn bemerkt der Browser kein Update. Das Skript prüft auch, dass FILES genau die
 // Dateien in www/ enthält (ohne vendor/ und Lizenztexte).
-const CACHE = 'faltum-0e9d0cdbe1';
-const FILES = ['./', 'index.html', 'app.js', 'coach.js', 'native.js', 'manifest.webmanifest',
+const CACHE = 'faltum-efe958496a';
+const FILES = ['./', 'index.html', 'app.js', 'coach.js', 'native.js', 'variant.js', 'manifest.webmanifest',
   'fonts/InterVariable.woff2',
   'img/sensor-court.webp', 'img/sensor-kreide.webp', 'img/sensor-onyx.webp', 'img/icon-192.png', 'img/icon-512.png'];
 

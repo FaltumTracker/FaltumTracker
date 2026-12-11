@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <style>
-  /* Faltum v0.30.2, Designregel „Höhenleiter“ (siehe DESIGN-Hoehenleiter.md im Versionsordner).
+  /* Faltum v0.31, Designregel „Höhenleiter“ (siehe DESIGN-Hoehenleiter.md im Versionsordner).
      Ein Bildschirm, eine Zahl: riesig und dünn, alles andere klein und ruhig. Die Höhenleiter zeigt, wie hoch gesprungen wurde.
      Reines Schwarz, Weiß in drei Stufen. Orange höchstens einmal pro Bildschirm: oberster Strich der Leiter, höchster Punkt der Flugkurve oder Live-Punkt.
      Nur Inter (variabel, Gewicht 100–900, optische Größe 14–32: ab 32 px wird sie von selbst zu Inter Display). OFL, liegt in fonts/.
@@ -583,7 +583,7 @@
   .num, .tile .val, .runbar span, .slot .big, .chartbox .chead .val, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rl, .v2, .sk-n {
     font-family: var(--font); font-weight: 200; font-stretch: normal; font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
   .rk .v, .rec .v, .hb, .trow .tv b { font: 500 20px var(--font); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-  .eyebrow, h2, .lbl, .tile .lbl, .chartbox .chead .lbl, .runbar .cap, .sensorcard .lbl, .coach .ch, .wk .l, .badge, .sk-week span, .mcal .wd, .wbars .d, .tabbar button[data-tab] {
+  .eyebrow, h2, .lbl, .tile .lbl, .chartbox .chead .lbl, .runbar .cap, .sensorcard .lbl, .coach .ch, .wk .l, .badge, .sk-week span, .mcal .wd, .tabbar button[data-tab] {
     font: 600 11px/1.3 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--t3); }
   h1.large { font: 300 34px/1.1 var(--font); letter-spacing: -.02em; margin: 8px 0 22px; text-transform: none; }
   h2 { margin: 34px 0 8px; }
@@ -673,17 +673,6 @@
   #live .sub { margin-top: 14px; min-height: 20px; font-size: 13px; }
   #live .sub b { color: #fff; font-weight: 500; }
   /* Woche als sieben Balken, heute weiß */
-  .wbars { display: block; width: 100%; margin-top: 34px; padding: 0; min-height: 0; background: none; color: inherit; text-align: left; }
-  .wbars .wh { display: flex; justify-content: space-between; margin-bottom: 14px; }
-  .wbars .wrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; }
-  .wbars .c { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-  .wbars .b { height: 56px; display: flex; align-items: flex-end; }
-  .wbars .b i { display: block; width: 100%; min-height: 2px; background: var(--s2); }
-  .wbars .c.today .b i { background: #fff; }
-  .wbars .d { text-align: center; }
-  .wbars .c.today .d { color: #fff; }
-  .tdnote { margin-top: 14px; }
-  .tdnote button { min-height: 48px; padding: 0; background: none; color: var(--t2); font-weight: 400; text-align: left; }
   /* Sprungart: nur Wörter, gewählt weiß und unterstrichen */
   .typebtns { gap: 0; margin: 22px 0 4px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
   .typebtns button { min-height: 48px; background: none !important; border: 0 !important; color: var(--t3); font: 500 14px var(--font); padding: 0; }
@@ -718,7 +707,8 @@
   #jdet .heronum .num.xl { font-size: 112px; }
   #jdTrio .v2 { font-size: 34px; }
   #jdTrio .u { font: 500 13px var(--font); color: var(--t2); margin-top: 4px; }
-  #live .heronum .num.xl { font-size: 190px; }
+  /* zweistellig ist die Zahl 1,25 em breit; Platz = Breite − Seitenrand 48 − Hero-Rand 40 − Leiter 44 − Abstand 22 */
+  #live .heronum .num.xl { font-size: min(190px, calc((100vw - 154px) / 1.26)); }
   #liveCtrl .v2 { font: 500 22px var(--font); margin-top: 4px; }
   #live .heronum { cursor: pointer; }
   .hero.rev .ladder .bestline { left: 0; right: -8px; }
@@ -731,28 +721,35 @@
   /* Trends (wie Apple Fitness): Pfeil, Wert der letzten 4 Wochen, darunter der Wert davor */
   .trends { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
   .tsum { font-size: 13px; color: var(--t2); }
-  .trends .tg { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 14px; margin-top: 14px; }
-  .tc .lbl { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .tar { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; }
-  .tc.up .lbl, .tdtr .t.up { color: #fff; }
-  .tc.down .lbl, .tdtr .t.down { color: var(--t2); }
-  .tc .tv { font: 200 34px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 8px; white-space: nowrap; }
+  .tg { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; margin-top: 14px; }
+  .tc .lbl { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  /* Pfeil im dünnen Ring wie in Apple Fitness; leerer Ring = noch kein Vergleich */
+  .tar { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; }
+  .tar circle { stroke-width: 1; }
+  .tc.up .lbl { color: #fff; }
+  .tc.down .lbl { color: var(--t2); }
+  .tc .tv { font: 200 34px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 5px; white-space: nowrap; }
   .tc.na .tv { color: var(--t3); }
   .tc .tv small { margin-left: 4px; }
   .tc .tb { font-size: 13px; color: var(--t2); margin-top: 4px; }
   #statCharts > h2:first-child { margin-top: 18px; }
+  /* Verlauf, Bestwerte: zwei Listen auf einer Seite, etwas enger */
+  #statRecords .cell.rec { padding: 8px 0; }
+  #statRecWrap h2 + .group + h2 { margin-top: 24px; }
   canvas#chartTrend { height: 120px; }
   #chartWeek { height: 56px; }
-  /* Heute: Trends in einer Zeile */
-  .tdtr { display: block; width: 100%; margin-top: 22px; padding: 0; min-height: 0; background: none; color: inherit; text-align: left; }
-  .tdtr .wh { display: flex; justify-content: space-between; margin-bottom: 8px; }
-  .tdtr .tr4 { display: flex; justify-content: space-between; }
-  .tdtr .t { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font); color: var(--t3); }
-  /* Heute: etwas enger, damit Trends und Sicherungs-Hinweis ohne Scrollen passen */
-  #idle .ladder { height: 236px; }
-  #idle .trio, #idle .wbars { margin-top: 22px; }
-  #idle .wbars .b { height: 44px; }
-  .tdnote { margin-top: 8px; }
+  /* Home: eine Zahl mit Leiter, eine Zeile zum Training, Trends, darunter die Liste. Passt bei 375 x 812 ohne Scrollen */
+  #idle .hero { margin-top: 8px; padding-top: 0; padding-bottom: 0; }
+  #idle .heronum .num.xl { font-size: 116px; }
+  #idle .ladder { height: 136px; }
+  .hsub { display: block; width: 100%; min-height: 0; margin-top: 8px; padding: 0; background: none; color: var(--t2); font: 400 15px var(--font); text-align: left; }
+  .hsub:disabled { opacity: 1; }
+  .htr { display: block; width: 100%; min-height: 0; margin-top: 24px; padding: 0; background: none; color: inherit; text-align: left; font: inherit; }
+  .htr .wh { display: flex; justify-content: space-between; }
+  .htr .tg { gap: 14px; }
+  .htr .tc .tv { font-size: 30px; margin-top: 5px; }
+  .hlist { margin-top: 22px; }
+  .hlist .cell { min-height: 44px; padding: 9px 0; }
   /* Einführung: Beispiel-Seiten mit Leiter und Trends */
   #onb2 .hero, #onb3 .otr { margin: 10px 0 30px; }
   #onb2 .heronum .num.xl { font-size: 150px; }
@@ -760,8 +757,6 @@
   .otr { border-bottom: 0; padding-bottom: 0; }
   .otr .tg { margin-top: 0; }
   #onb2 .mid > .lbl, #onb3 .mid > .lbl { align-self: flex-start; }
-  /* Heute: Trends, solange es noch keinen Vergleich gibt */
-  .tdtr .tnone { font: 500 13px var(--font); color: var(--t3); }
   /* Verlauf, Kalender: Serie kompakt neben den Wochentagen */
   .streak-card { display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: end; }
   .sk-top { grid-column: 1; }
@@ -791,16 +786,21 @@
   <div id="viewBanner" class="subtitle" hidden><span id="viewTitle"></span></div>
   <div id="battWarn"></div>
 
-  <!-- Heute: höchster Sprung des Tages, Leiter rechts, darunter Sprünge, Schnitt, Zeit, unten die Woche -->
+  <!-- Home: höchster Sprung des letzten Trainingstags mit Leiter, Trends wie in Apple Fitness, darunter alles, was es gibt -->
   <div id="idle">
     <div class="hero">
       <button id="tdOpen" class="heronum" aria-label="Training ansehen"><span id="tdNum" class="num xl">–</span><span class="unit">cm</span></button>
       <div id="tdLadder" class="ladder" aria-hidden="true"></div>
     </div>
-    <div id="tdTrio" class="trio"></div>
-    <button id="tdWeek" class="wbars" aria-label="Verlauf ansehen"></button>
-    <button id="tdTrends" class="tdtr"></button>
-    <div id="tdNote" class="tdnote"></div>
+    <button id="tdSub" class="hsub"></button>
+    <button id="tdTrends" class="htr"></button>
+    <div id="homeList" class="group hlist">
+      <button class="cell" data-go="sum"><span class="grow">Kalender</span><span id="hCal" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="cell" data-go="rec"><span class="grow">Bestwerte</span><span id="hRec" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="cell" data-go="list"><span class="grow">Trainings</span><span id="hList" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="cell" data-go="sens"><span class="grow">Sensoren</span><span id="hSens" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="cell" data-go="set"><span class="grow">Einstellungen</span><span id="hSet" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </div>
 
   <!-- Live: letzter Sprung, Leiter links, darunter Bestwert und Sprünge. Beim Ansehen eines Trainings: bester Sprung und alle Werte -->
@@ -850,7 +850,7 @@
 
 <!-- ================= Tab: Statistik ================= -->
 <div id="tabHist" class="page" hidden>
-  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Heute</button></div>
+  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Home</button></div>
   <div class="titlerow"><h1 id="statTitle" class="large">Verlauf</h1>
   <div id="statRange" class="seg sm" role="tablist" aria-label="Zeitraum">
     <button data-r="7" role="tab">7 Tage</button><button data-r="30" role="tab">30 Tage</button><button data-r="0" role="tab">Alles</button>
@@ -932,7 +932,7 @@
 <!-- ================= Tab: Einstellungen ================= -->
 <div id="tabSet" class="page" hidden>
   <div id="setMain">
-  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Heute</button></div>
+  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Home</button></div>
   <h1 class="large">Einstellungen</h1>
 
   <div class="group">
@@ -952,7 +952,7 @@
     <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
-  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.30.2</span></p>
+  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.31</span></p>
   </div>
 
   <div id="subBody" class="sub" hidden>
@@ -1046,7 +1046,7 @@
 
 <!-- ================= Tab-Leiste ================= -->
 <nav class="tabbar" role="tablist"><div class="in">
-  <button data-tab="train" role="tab" aria-selected="true">Heute</button>
+  <button data-tab="train" role="tab" aria-selected="true">Home</button>
   <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></button>
   <button data-tab="rank" role="tab" aria-selected="false">Team</button>
 </div></nav>
@@ -1111,6 +1111,7 @@
     <div class="bottom">
       <button id="oBt" class="wide">Bluetooth erlauben</button>
       <button id="oDemo" class="tinted wide">Erst mit Demo-Sensoren ansehen</button>
+      <button id="oSkip" class="navbtn" style="align-self:center" hidden>Weiter ohne Sensoren</button>
     </div>
   </div>
 </div>
@@ -1322,6 +1323,7 @@
 <div id="toast"></div>
 
 
+<script src="variant.js"></script>
 <script src="native.js"></script>
 <script src="coach.js"></script>
 <script src="app.js"></script>

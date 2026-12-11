@@ -114,7 +114,7 @@
       if (/permission|unauthori/i.test(m)) throw btErr(IOS
         ? 'Faltum darf kein Bluetooth verwenden. Erlaube es unter Einstellungen → Apps → Faltum → Bluetooth.'
         : 'Faltum darf kein Bluetooth verwenden. Erlaube „Geräte in der Nähe“ in den App-Einstellungen.');
-      if (/unsupported/i.test(m)) throw btErr('Dieses Gerät kann kein Bluetooth LE. Im Simulator geht nur die Demo.');
+      if (/unsupported/i.test(m)) throw btErr('Dieses Gerät kann kein Bluetooth LE.' + (window.FALTUM_VARIANT === 'demo' ? ' Im Simulator gehen nur die Demo-Sensoren.' : ''));
       throw e;
     }
     return B;

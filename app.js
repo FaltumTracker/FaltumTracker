@@ -1,5 +1,7 @@
 'use strict';
 const NATIVE = !!(window.FaltumNative && FaltumNative.isNative);
+// Demo-Sensoren: im Browser immer, in der App nur in der Variante "Faltum Demo" (www/variant.js, scripts/variante.mjs)
+const DEMO = !NATIVE || window.FALTUM_VARIANT === 'demo';
 
 
 // ======================================================================
@@ -254,7 +256,7 @@ async function connectGatt(s) {
     } catch {}
     s.status = 'verbunden'; s.retry = 0; s.offs = [];
     s.needReplay = true; s.replaying = false; s.liveMax = 0; s.lastPkt = Date.now(); s.syncTimes = [];   // Firmware v3: nach dem ersten Zeitsignal Verpasstes abholen
-    toast(s.name + ' verbunden' + (s.proto === 1 ? ' (alte Firmware: keine Schritte)' : ''));
+    if (s.proto === 1) toast(s.name + ': alte Firmware, zählt keine Schritte', 5000);
   } catch (e) {
     s.status = 'getrennt';
     if (!s.manual) scheduleReconnect(s);
@@ -265,7 +267,7 @@ async function connectGatt(s) {
 function onDisconnect(s) {
   if (s.status === 'getrennt' || s.status === 'warte') return;
   s.status = 'getrennt'; s.replaying = false; s.calSent = false; renderSensors();
-  if (!s.manual) { toast(s.name + ' getrennt – verbinde neu …'); scheduleReconnect(s); }
+  if (!s.manual) scheduleReconnect(s);
 }
 
 function scheduleReconnect(s) {
@@ -284,7 +286,7 @@ function disconnectSensor(s) {
 
 async function resetSensor(s) {
   if (!s.ctrl) return;
-  try { await s.ctrl.writeValue(new Uint8Array([1])); toast(s.name + ': Zähler auf 0'); }
+  try { await s.ctrl.writeValue(new Uint8Array([1])); }
   catch (e) { toast('Fehler: ' + e.message); }
 }
 
@@ -498,7 +500,6 @@ function onReplayEnd(s, endT) {
       checkSingle(j);
     }
     markDirty(true);
-    toast(`${s.name}: ${s.replayN} verpasste Ereignisse nachgeladen`);
   }
   renderSensors(); renderAll();
 }
@@ -988,7 +989,6 @@ function startSession(auto = false) {
   viewed = null; askRestart = false; restartBuf = []; $('againBg').hidden = true;
   session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
   if ([...sensors.values()].some(x => x.demo)) session.demo = true;   // gespeichert, überlebt also auch ein Neuladen
-  if (auto) toast('Training automatisch gestartet');
   haptic('medium');
   requestWakeLock();
   markDirty(true); renderAll();
@@ -1090,7 +1090,6 @@ function watchdog() {
     if (s.replaying && s.replayStart && Date.now() - s.replayStart > 20000) s.replaying = false;   // Ende nie angekommen
     if (s.demo || s.status !== 'verbunden' || s.proto < 3 || !s.lastPkt) continue;
     if (Date.now() - s.lastPkt > 8000 && s.device && s.device.gatt.connected) {
-      toast(s.name + ': keine Daten, verbinde neu …');
       s.lastPkt = Date.now();
       try { s.device.gatt.disconnect(); } catch {}
     }
@@ -1217,7 +1216,7 @@ function openExport() {
 function closeExport() { $('exportBg').hidden = true; document.body.style.overflow = ''; }
 async function copyExport() {
   const t = $('exportText').value;
-  try { await navigator.clipboard.writeText(t); toast('Kopiert. Jetzt in deine KI einfügen.'); }
+  try { await navigator.clipboard.writeText(t); }
   catch { $('exportText').select(); document.execCommand && document.execCommand('copy'); toast('Text markiert. Falls nötig, lange drücken und kopieren.'); }
 }
 
@@ -1266,13 +1265,12 @@ function finishSyncTest() {
 function applySyncBias() {
   settings.syncBias = Math.round((settings.syncBias || 0) - (finishSyncTest.m || 0));
   saveProfiles(); $('btnSyncApply').hidden = true;
-  toast(`Ausgleich gespeichert: rechts ${settings.syncBias > 0 ? '+' : ''}${settings.syncBias} ms`);
 }
 
 function renderSensors() {
   renderLearnSensors(); renderConnect(); renderSensorBar();
   const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
-  $('sensSum').textContent = nOn === 2 ? 'beide verbunden' : nOn === 1 ? '1 von 2 verbunden' : 'nicht verbunden';
+  $('sensSum').textContent = $('hSens').textContent = nOn === 2 ? 'beide verbunden' : nOn === 1 ? '1 von 2 verbunden' : 'nicht verbunden';
   // Eine Zeile pro Sensor, die stehen bleibt (Knöpfe nicht jede Sekunde ersetzen), nur Texte werden aktualisiert
   const list = $('sensorList');
   for (const c of [...list.children]) if (!sensors.has(c.dataset.key)) c.remove();
@@ -1608,7 +1606,6 @@ async function deleteSaved(ses) {
   await dbDelSession(ses.id); saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
   if (viewed === ses) viewed = null;
   trainCache = null; renderAll();
-  toast('Training gelöscht');
 }
 
 // Zeile im Verlauf: Antippen öffnet, nach links wischen zeigt „Löschen“
@@ -1727,6 +1724,7 @@ function onbStep(n) {
     if (!window.isSecureContext) w.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
     else if (!navigator.bluetooth) w.push('Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Mit den Demo-Sensoren kannst du sie trotzdem ausprobieren.');
     $('oBtWarn').textContent = w.join(' '); $('oBtWarn').hidden = !w.length; $('oBt').disabled = !!w.length;
+    $('oSkip').hidden = true;
   }
 }
 function onbVals() {
@@ -1763,6 +1761,17 @@ async function onbDemoProfile() {
   if (!profile && !(await createProfileFrom('Demo', 75, 185))) return;
   onbStep(5);
 }
+// In der App fragt "Bluetooth erlauben" sofort beim System (iOS: Bluetooth, Android: Geräte in der Nähe)
+// und wartet auf die Antwort. Erst danach geht es weiter. Abgelehnt oder aus: Satz, wo man es erlaubt,
+// und "Weiter ohne Sensoren". iOS fragt pro Installation nur einmal, danach gilt die Antwort von damals.
+async function onbBluetooth() {
+  if (!NATIVE) return onbFinish(false);   // Web: Chrome zeigt beim Verbinden seine Liste
+  const b = $('oBt'); b.disabled = true; b.textContent = 'Warte auf Antwort …'; $('oBtWarn').hidden = true;
+  try { await FaltumNative.ble(); onbFinish(false); }
+  catch (e) { $('oBtWarn').textContent = e.name === 'BtOff' ? e.message : 'Bluetooth: ' + (e.message || e); $('oBtWarn').hidden = false; $('oSkip').hidden = false; }
+  finally { b.disabled = false; b.textContent = 'Bluetooth erlauben'; }
+}
+function onbSkip() { $('onb').hidden = true; document.body.style.overflow = ''; renderAll(); }
 function onbFinish(demo) {
   $('onb').hidden = true; document.body.style.overflow = '';
   openConnect(true);
@@ -1839,7 +1848,7 @@ function drawLadder(el, h, best, acc) {
   paint(0); el._raf = requestAnimationFrame(step);
 }
 
-// ---------- Heute: höchster Sprung des Tages, darunter Sprünge, Schnitt, Zeit, unten die Woche ----------
+// ---------- Home: höchster Sprung des letzten Trainingstags, Trends, Liste mit allen Seiten ----------
 let todayList = [];
 function renderToday() {
   const list = realSessions(), d0 = startOfDay();
@@ -1855,24 +1864,22 @@ function renderToday() {
   $('trainEyebrow').textContent = (isToday ? '' : 'Zuletzt · ') +
     new Date(day.length ? day[0].start : Date.now()).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   $('tdNum').textContent = top != null ? Math.round(top) : '–';
-  $('tdOpen').disabled = !day.length;
+  $('tdOpen').disabled = $('tdSub').disabled = !day.length;
   drawLadder($('tdLadder'), top, best, true);
+  // Eine Zeile zum letzten Trainingstag: Sprünge, Schnitt, Zeit
   const ms = day.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), min = Math.round(ms / 60000);
-  const time = !ms ? ['–', ''] : min < 60 ? [Math.max(1, min), 'min'] : [`${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`, 'h'];
-  setHTML($('tdTrio'), [['Sprünge', J.length || '–', ''], ['Schnitt', hs.length ? Math.round(mean(hs)) : '–', hs.length ? 'cm' : ''], ['Zeit', ...time]]
-    .map(([l, v, u]) => `<div><div class="lbl">${l}</div><div class="v2">${v}${u ? `<small>${u}</small>` : ''}</div></div>`).join(''));
-  // Woche: sieben Balken, Höhe = bester Sprung des Tages, heute weiß
-  const w0 = startOfWeek(), names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const per = names.map((n, i) => { const t = startOfDay(w0 + i * DAY + 12 * 3600000);
-    const h = list.filter(s => startOfDay(s.start) === t).flatMap(s => jumpsOf(s).map(j => j.h));
-    return { n, t, b: h.length ? Math.max(...h) : 0 }; });
-  const mx = Math.max(1, ...per.map(x => x.b));
-  setHTML($('tdWeek'), `<span class="wh"><span class="lbl">Diese Woche</span><span class="lbl">Verlauf ›</span></span><span class="wrow">` +
-    per.map(x => `<span class="c${x.t === d0 ? ' today' : ''}"><span class="b"><i style="height:${Math.round(x.b / mx * 100)}%"></i></span><span class="d">${x.n}</span></span>`).join('') + '</span>');
+  const time = !ms ? '' : min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} h`;
+  $('tdSub').textContent = !day.length ? 'Noch kein Training. Tipp auf Start.'
+    : [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, hs.length && `Schnitt ${Math.round(mean(hs))} cm`, time].filter(Boolean).join(' · ') + ' ›';
   renderTrends();
-  const b = backupState();
-  setHTML($('tdNote'), !list.length ? 'Noch kein Training. Tipp auf Start.'
-    : b.due ? `<button data-a="backup">${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Noch nie gesichert'} · Jetzt sichern</button>` : '');
+  // Liste: von Home überallhin, jeweils mit einem kurzen Wert
+  $('hCal').textContent = `${list.filter(s => s.start >= startOfWeek()).length} diese Woche`;
+  $('hRec').textContent = best != null ? `${Math.round(best)} cm` : '–';
+  $('hList').textContent = String(list.length);
+  // Ist eine Sicherung fällig, sagt es die Zeile Einstellungen und führt direkt zu Daten und Sicherung
+  const b = backupState(), due = list.length && b.due;
+  $('hSet').textContent = due ? (b.last ? 'Sicherung fällig' : 'noch nie gesichert') : profile ? profile.name : '';
+  $('homeList').querySelector('[data-go="set"]').dataset.due = due ? '1' : '';
 }
 
 // ---------- Trends wie in Apple Fitness: letzte 4 Wochen gegen die 12 Wochen davor ----------
@@ -1883,41 +1890,39 @@ function trendStats(list, now = Date.now()) {
   const R = list.filter(s => s.start >= r0 && s.start <= now), B = list.filter(s => s.start >= b0 && s.start < r0);
   const first = list.length ? Math.min(...list.map(s => s.start)) : now;
   const bWeeks = (r0 - Math.max(b0, first)) / (7 * DAY);   // nur die Wochen, in denen es schon Trainings gab
+  const rWeeks = Math.min(4, Math.max(1, (now - Math.max(r0, first)) / (7 * DAY)));   // wer erst seit 1 Woche trainiert: pro Woche = diese Woche
   const best = L => { const x = L.map(jumpsOf).filter(j => j.length).map(j => Math.max(...j.map(y => y.h))); return x.length ? mean(x) : null; };
   const avg = L => { const x = L.flatMap(s => jumpsOf(s).map(j => j.h)); return x.length ? mean(x) : null; };
   const jumps = L => L.reduce((a, s) => a + jumpsOf(s).length, 0);
   const okH = R.length >= 1 && B.length >= 2, okW = B.length >= 2 && bWeeks >= 2;
   const rows = [
-    { k: 'best', l: 'Bester Sprung', s: 'Höhe', u: 'cm', d: 1, now: okH ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
-    { k: 'avg', l: 'Schnitt', s: 'Schnitt', u: 'cm', d: 1, now: okH ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
-    { k: 'jw', l: 'Sprünge', s: 'Sprünge', u: 'pro Woche', d: 0, now: okW ? jumps(R) / 4 : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
-    { k: 'tw', l: 'Trainings', s: 'Trainings', u: 'pro Woche', d: 1, now: okW ? R.length / 4 : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
+    { k: 'best', l: 'Bester Sprung', s: 'Höhe', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
+    { k: 'avg', l: 'Schnitt', s: 'Schnitt', u: 'cm', d: 1, now: R.length ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
+    { k: 'jw', l: 'Sprünge', s: 'Sprünge', u: 'pro Woche', d: 0, now: R.length ? jumps(R) / rWeeks : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
+    { k: 'tw', l: 'Trainings', s: 'Trainings', u: 'pro Woche', d: 1, now: R.length ? R.length / rWeeks : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
   ];
   for (const r of rows) r.dir = r.now == null || r.before == null ? null : Math.abs(r.now - r.before) < r.tol(r.before) ? 0 : r.now > r.before ? 1 : -1;
   return rows;
 }
 const TR_ICON = { 1: '<path d="M6 11V1.5M1.5 6 6 1.5 10.5 6"/>', '-1': '<path d="M6 1v9.5M1.5 6 6 10.5 10.5 6"/>', 0: '<path d="M1 6h10"/>' };
-const trIcon = dir => dir == null ? '' : `<svg class="tar" viewBox="0 0 12 12" aria-hidden="true">${TR_ICON[dir]}</svg>`;
+const trIcon = dir => `<svg class="tar" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11.5"/>${dir == null ? '' : `<g transform="translate(6 6)">${TR_ICON[dir]}</g>`}</svg>`;
 const trCls = dir => dir === 1 ? 'up' : dir === -1 ? 'down' : dir === 0 ? 'eq' : 'na';
 const trWord = dir => dir === 1 ? 'höher' : dir === -1 ? 'niedriger' : 'gleich';
 function renderTrends() {
   const T = trendStats(realSessions()), ok = T.filter(r => r.dir != null);
   const cnt = d => ok.filter(r => r.dir === d).length;
-  const sum = !ok.length ? 'Trends erscheinen, sobald es mindestens 2 Trainings gibt, die älter als 4 Wochen sind.'
+  const sum = !ok.length ? 'Vergleich ab 2 Trainings vor mehr als 4 Wochen'
     : '4 Wochen gegen die 12 davor: ' + [[1, 'höher'], [0, 'gleich'], [-1, 'niedriger']].filter(([d]) => cnt(d)).map(([d, w]) => `${cnt(d)} ${w}`).join(', ');
-  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + (!ok.length ? '' : trGrid(T)));
-  // Heute (die Seite beim Öffnen der App): dieselben Trends als eine Zeile, nur Pfeil und Wort.
-  // Ohne Vergleich bleibt die Zeile stehen und sagt, warum noch keine Pfeile da sind.
+  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + trGrid(T));
+  // Home: dieselben vier Kacheln. Ohne Vergleich zeigen sie schon, was gemessen wird.
   const row = $('tdTrends');
-  setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span>` + (ok.length
-    ? '<span class="tr4">' + T.map(r => `<span class="t ${trCls(r.dir)}">${trIcon(r.dir)}${esc(r.s)}</span>`).join('') + '</span>'
-    : '<span class="tnone">Noch zu wenige Trainings für einen Vergleich</span>'));
-  row.setAttribute('aria-label', 'Trends ansehen: ' + (ok.length ? T.map(r => `${r.l} ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}`).join(', ') : 'noch zu wenige Trainings'));
+  setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span>` + trGrid(T));
+  row.setAttribute('aria-label', 'Trends ansehen: ' + T.map(r => `${r.l} ${r.dir == null ? (r.now == null ? 'noch keine Daten' : 'noch kein Vergleich') : trWord(r.dir)}`).join(', '));
 }
-const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}">` +
+const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? (r.now == null ? 'noch keine Daten' : 'noch kein Vergleich') : trWord(r.dir)}">` +
   `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}</div>` +
   `<div class="tv">${r.now == null ? '–' : nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
-  `<div class="tb">${r.before == null ? '&nbsp;' : 'vorher ' + nf(r.before, r.d) + (r.u ? ' ' + r.u : '')}</div></div>`).join('') + '</div>';
+  `<div class="tb">${r.before != null ? 'vorher ' + nf(r.before, r.d) + (r.u ? ' ' + r.u : '') : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
 function holdToEnd(btn) {
@@ -1930,7 +1935,6 @@ function holdToEnd(btn) {
   btn.addEventListener('pointerdown', e => { e.preventDefault(); t0 = performance.now(); haptic('light'); raf = requestAnimationFrame(tick); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => {
     if (!raf) return;
-    if (performance.now() - t0 < 400) toast('Zum Beenden gedrückt halten');
     reset();
   }));
   btn.addEventListener('contextmenu', e => e.preventDefault());
@@ -2039,7 +2043,7 @@ async function doShare() {
   } catch (e) { if (e.name !== 'AbortError') toast('Teilen ging nicht: ' + (e.message || e), 5000); }
 }
 
-// ---------- Wischen: auf Heute nach links zum Verlauf, im Verlauf nach rechts zurück ----------
+// ---------- Wischen: auf Home nach links zum Verlauf, im Verlauf nach rechts zurück ----------
 function swipeNav(el, dir, ok, go) {
   let x0 = null, y0 = 0;
   el.addEventListener('touchstart', e => {
@@ -2259,6 +2263,7 @@ function demoOffline(off) {
 }
 
 function startDemo() {
+  if (!DEMO) return;
   if (session && !session.demo) { session.demo = true; markDirty(true); }   // gemischte Daten zählen nicht in der Rangliste
   const t0 = Date.now() - 5000;                                   // Sensoruhr läuft "seit dem Einschalten"
   for (const side of ['L', 'R']) if (!sensors.has('demo-' + side)) sensors.set('demo-' + side, makeDemoSensor(side, t0));
@@ -2310,7 +2315,6 @@ function startDemo() {
     L.demoTimer = setTimeout(tick, land - now + rnd(3500, 6000));
   };
   tick();
-  toast('Demo läuft: erfundene Schritte und Sprünge');
 }
 
 // ======================================================================
@@ -2346,13 +2350,13 @@ function initSettings() {
     const v = parseFloat(e.target.value);
     if (!(v >= 120 && v <= 230)) { toast('Bitte eine Größe zwischen 120 und 230 cm eingeben.'); fillSettings(); return; }
     profile.height = v;
-    if (!profile.stepMeasured) { settings.stepLen = stepFromHeight(v); toast(`Schrittlänge auf ${nf(settings.stepLen, 2)} m gesetzt`); }
+    if (!profile.stepMeasured) { settings.stepLen = stepFromHeight(v); }
     saveProfiles(); fillSettings(); renderAll();
   };
   $('inStep').onchange = e => { const v = numIn(e.target.value); if (v > 0 && v <= 2) { settings.stepLen = v; settings.stepMeasured = true; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
   $('inDrop').onchange = e => { const v = numIn(e.target.value); if (v >= 0 && v <= 20) { settings.landDrop = v; saveProfiles(); recorrectAll(); } else fillSettings(); };
   $('btnCalib').onclick = () => {
-    if (!calib) { calib = { count: 0, sides: new Set() }; $('btnCalib').textContent = 'Fertig (0 Schritte)'; toast('Jetzt die Strecke laufen'); return; }
+    if (!calib) { calib = { count: 0, sides: new Set() }; $('btnCalib').textContent = 'Fertig (0 Schritte)'; return; }
     const c = calib; calib = null; $('btnCalib').textContent = 'Schrittlänge messen';
     const steps = c.count * (c.sides.size === 1 ? 2 : 1);
     if (steps < 6) { toast('Zu wenige Schritte erkannt (' + steps + ')'); return; }
@@ -2360,7 +2364,7 @@ function initSettings() {
     if (!(d > 0)) return;
     settings.stepLen = Math.round(d / steps * 100) / 100; settings.stepMeasured = true;
     $('inStep').value = fmtIn(settings.stepLen); saveProfiles();
-    toast(`Schrittlänge: ${nf(settings.stepLen, 2)} m`); renderAll();
+    renderAll();
   };
 }
 
@@ -2431,7 +2435,7 @@ async function activateProfile(id) {
   session = null;
   try { session = (await dbGetKV(curKey())) || null; } catch {}
   await prepareSessions([...saved, session].filter(Boolean));
-  if (session) { toast('Laufendes Training wiederhergestellt'); requestWakeLock(); }
+  if (session) requestWakeLock();
   applyTheme(p.theme); fillSettings(); renderProfileChip(); renderAll(); renderProfiles();
   rankErr = null; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
 }
@@ -2462,7 +2466,6 @@ async function createProfileFrom(name, mass, height, fromList = false) {
       if (cur) { cur.profileId = p.id; await dbSetKV('current:' + p.id, cur); await dbSetKV('current', null); }
     } catch {}
     try { localStorage.removeItem('vb_settings'); } catch {}
-    if (orphans.length) toast(`${orphans.length} bisherige Trainings gehören jetzt zu ${name}`, 4000);
   }
   await activateProfile(p.id);
   return true;
@@ -2868,7 +2871,6 @@ async function importBackup(file) {
   allSaved.push(...fresh);
   saved = allSaved.filter(s => s.profileId === profile.id).sort((a, b) => b.start - a.start);
   trainCache = null; renderAll();
-  toast(`${fresh.length} ${fresh.length === 1 ? 'Training' : 'Trainings'} übernommen`);
 }
 
 // ======================================================================
@@ -2961,7 +2963,6 @@ async function rankJoin() {
     applyBoard(b);
     rankBusy = false;
     await rankSync(true);
-    toast('Du bist in der Rangliste');
   } catch (e) { rankBusy = false; toast(apiMsg(e), 5000); }
   renderRank();
 }
@@ -3026,24 +3027,24 @@ function renderRank() {
     : b ? 'Aktualisiert ' + fmtAgo(b.fetched) + '. Zum Aktualisieren hier tippen.' : '';
 }
 
-async function rankAction(action, data, okMsg) {
-  try { const b = await api(action, data); applyBoard(b); renderRank(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(b) : okMsg); return b; }
+async function rankAction(action, data) {
+  try { const b = await api(action, data); applyBoard(b); renderRank(); return b; }
   catch (e) { if (e.code === 'auth' || e.code === 'network') onApiError(e); renderRank(); throw new Error(apiMsg(e)); }
 }
 function removeFriend(id, name) {
   if (!confirm(name + ' aus deiner Freundesliste entfernen? Du verschwindest dann auch aus ' + name + 's Liste.')) return;
-  rankAction('removeFriend', { id }, name + ' entfernt').catch(e => toast(e.message, 5000));
+  rankAction('removeFriend', { id }).catch(e => toast(e.message, 5000));
 }
 function leaveTeam(id) {
   const b = loadLS(boardKey(), null), t = b && b.teams.find(x => x.id === id);
   if (!t || !confirm('Team „' + t.name + '“ verlassen?')) return;
-  rankAction('leaveTeam', { id }, 'Team verlassen').catch(e => toast(e.message, 5000));
+  rankAction('leaveTeam', { id }).catch(e => toast(e.message, 5000));
 }
 async function leaveRank() {
   if (!confirm('Aus der Rangliste austreten? Dein Konto auf dem Server wird gelöscht, mit allen Freunden und Teams. Deine Trainings auf dem Handy bleiben.')) return;
   try { await api('deleteAccount'); } catch (e) { if (e.code !== 'auth') { toast(apiMsg(e), 5000); return; } }
   delete profile.rank; saveProfiles(); localStorage.removeItem(boardKey()); rankErr = null;
-  renderRank(); toast('Ranglisten-Konto gelöscht');
+  renderRank();
 }
 
 // ---------- Fenster: Code zeigen ----------
@@ -3057,7 +3058,7 @@ function showCode(title, text, code, shareText) {
 function closeMyCode() { $('codeBg').hidden = true; document.body.style.overflow = ''; }
 async function copyCode() {
   const t = $('codeText').value;
-  try { await navigator.clipboard.writeText(t); toast('Kopiert'); }
+  try { await navigator.clipboard.writeText(t); }
   catch { $('codeText').select(); document.execCommand && document.execCommand('copy'); toast('Markiert. Falls nötig, lange drücken und kopieren.'); }
 }
 function shareCode() {
@@ -3093,15 +3094,15 @@ const pickCode = v => { const m = String(v).toUpperCase().match(/\b([2-9A-HJKMNP
 
 function addFriendDlg() {
   openInput('Freund hinzufügen', 'Gib den Freundescode ein, den dir dein Freund geschickt hat. Ihr seht euch danach gegenseitig.', 'z. B. K7Q2-M9XD', 'Hinzufügen',
-    v => rankAction('addFriend', { code: pickCode(v) }, b => (b.added || 'Freund') + ' hinzugefügt'));
+    v => rankAction('addFriend', { code: pickCode(v) }));
 }
 function joinTeamDlg() {
   openInput('Team beitreten', 'Gib den Team-Code ein. Alle im Team sehen sich gegenseitig in der Rangliste.', 'z. B. 96RG-EX5S', 'Beitreten',
-    v => rankAction('joinTeam', { code: pickCode(v) }, b => 'Willkommen im Team ' + (b.joined || '')));
+    v => rankAction('joinTeam', { code: pickCode(v) }));
 }
 function createTeamDlg() {
   openInput('Team erstellen', 'Wie heißt dein Team? Danach bekommst du einen Code, den du an dein Team schickst.', 'z. B. SVN Herren 1', 'Erstellen',
-    async v => { if (!v) throw new Error('Bitte einen Namen eingeben.'); await rankAction('createTeam', { name: v.slice(0, 40) }, 'Team erstellt'); },
+    async v => { if (!v) throw new Error('Bitte einen Namen eingeben.'); await rankAction('createTeam', { name: v.slice(0, 40) }); },
     { noPaste: true, max: 40 });
 }
 function showFriendCode() {
@@ -3123,7 +3124,7 @@ function restoreDlg() {
       if (t.length !== 64) throw new Error('Der Code hat 64 Zeichen (Ziffern und a–f).');
       const old = profile.rank;
       profile.rank = { token: t, since: Date.now() };
-      try { const b = await api('board'); applyBoard(b); saveProfiles(); await rankSync(true); toast('Konto wiederhergestellt'); }
+      try { const b = await api('board'); applyBoard(b); saveProfiles(); await rankSync(true); }
       catch (e) { profile.rank = old; throw new Error(apiMsg(e)); }
       renderRank();
     }, { multi: true });
@@ -3274,7 +3275,7 @@ function demoCal(s, deliver) {
 }
 
 // ======================================================================
-// Beim Öffnen: gleich Heute. Die App sucht still nach Sensoren, die noch nicht verbunden sind.
+// Beim Öffnen: gleich Home. Die App sucht still nach Sensoren, die noch nicht verbunden sind.
 // ======================================================================
 let startOnConnect = false;
 function scanOnOpen() {
@@ -3284,7 +3285,7 @@ function scanOnOpen() {
   }, [...sensors.values()].some(x => !x.demo) ? 3000 : 400);
 }
 function startOfDay(t = Date.now()) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
-// Start-Knöpfe (Heute, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
+// Start-Knöpfe (Home, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
 // Sonst starten, wenn beide Sensoren verbunden sind, und vorher die Sensoren verbinden lassen.
 function goTrain() {
   viewed = null; switchTab('train');
@@ -3341,15 +3342,22 @@ function checkSupport() {
 async function init() {
   checkSupport(); initSettings();
   $('btnConnect').onclick = connectNew;
+  for (const id of ['btnDemo', 'lBtnDemo', 'oDemo']) $(id).hidden = !DEMO;
+  if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
   holdToEnd($('btnSession'));
   $('btnMe').onclick = () => switchTab('set');
   document.querySelectorAll('.toToday').forEach(b => b.onclick = () => switchTab('train'));
   $('tdOpen').onclick = () => todayList.length === 1 ? openSaved(todayList[0]) : todayList.length && openDay(todayList);
-  $('tdWeek').onclick = () => switchTab('hist');
+  $('tdSub').onclick = () => $('tdOpen').onclick();
+  $('homeList').onclick = e => {
+    const g = (e.target.closest('[data-go]') || {}).dataset?.go;
+    if (g === 'sens') openConnect(false);
+    else if (g === 'set') { switchTab('set'); if (e.target.closest('[data-go]').dataset.due) openSub('subData'); }
+    else if (g) { viewed = null; renderAll(); switchTab('hist'); setStatView(g); }
+  };
   $('tdTrends').onclick = () => { viewed = null; renderAll(); switchTab('hist'); setStatView('chart'); };
-  $('tdNote').addEventListener('click', e => { if (e.target.closest('[data-a="backup"]')) exportBackup(); });
   $('lastH').parentElement.onclick = () => openJump(heroJump);
   $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
@@ -3384,7 +3392,8 @@ async function init() {
     $(id).onblur = () => { $(id).dataset.touched = '1'; onbCheck(); };
     $(id).onkeydown = e => { if (e.key === 'Enter') { $(id).dataset.touched = '1'; if (id === 'oHeight') onbCreate(); else $(id === 'oName' ? 'oMass' : 'oHeight').focus(); } };
   });
-  $('oBt').onclick = () => onbFinish(false);
+  $('oBt').onclick = onbBluetooth;
+  $('oSkip').onclick = onbSkip;
   $('oDemo').onclick = () => onbFinish(true);
   $('btnBackup').onclick = exportBackup;
   $('btnImport').onclick = () => $('fileImport').click();
@@ -3456,7 +3465,6 @@ async function init() {
     if (old && old.length) {
       for (const s of old) { s.steps = s.steps || []; s.jumps.forEach(j => { j.app = null; j.label = null; j.pred = null; j.contact = 0; }); await dbPutSession(s); }
       localStorage.removeItem('vb_sessions'); localStorage.removeItem('vb_current');
-      toast(old.length + ' Trainings aus v0.1 übernommen');
     }
     allSaved = await dbAllSessions();
     // Ohne diese Bitte darf der Browser die Trainings löschen, wenn der Speicher knapp wird. Gibt es keine Erlaubnis, ändert sich nichts.
