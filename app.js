@@ -1656,10 +1656,10 @@ let tab = 'train';
 function openSub(id) { $('setMain').hidden = true; document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = x.id !== id); window.scrollTo(0, 0); }
 function closeSub() { document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = true); $('setMain').hidden = false; }
 
-// ---------- Statistik: Überblick, Verlauf, Trainings ----------
-let statView = loadLS('ft_statView', 'sum');
+// ---------- Verlauf: Trends, Kalender, Bestwerte, Trainings ----------
+let statView = loadLS('ft_statView2', 'chart');   // v0.30.2: Trends zuerst
 function setStatView(v) {
-  statView = v; saveLS('ft_statView', v); $('tabHist').dataset.v = v;
+  statView = v; saveLS('ft_statView2', v); $('tabHist').dataset.v = v;
   document.querySelectorAll('#statView button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
   if (v !== 'list') renderStatsTab();   // Diagramme erst zeichnen, wenn sie sichtbar sind (sonst Breite 0)
   window.scrollTo(0, 0);
@@ -1765,6 +1765,7 @@ function renderAll(flash = false) {
   $('idle').hidden = live; $('live').hidden = !live;
   $('viewBanner').hidden = true; $('viewActions').hidden = !viewed;   // Datum steht schon als Label oben
   $('liveCtrl').hidden = !!viewed;
+  $('detail').hidden = !viewed;
   $('btnBack').hidden = !viewed;
   $('btnSession').hidden = !session || !!viewed;
   $('liveClock').hidden = !session || !!viewed;
@@ -1858,9 +1859,54 @@ function renderToday() {
   const mx = Math.max(1, ...per.map(x => x.b));
   setHTML($('tdWeek'), `<span class="wh"><span class="lbl">Diese Woche</span><span class="lbl">Verlauf ›</span></span><span class="wrow">` +
     per.map(x => `<span class="c${x.t === d0 ? ' today' : ''}"><span class="b"><i style="height:${Math.round(x.b / mx * 100)}%"></i></span><span class="d">${x.n}</span></span>`).join('') + '</span>');
+  renderTrends();
   const b = backupState();
   setHTML($('tdNote'), !list.length ? 'Noch kein Training. Tipp auf Start.'
     : b.due ? `<button data-a="backup">${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Noch nie gesichert'} · Jetzt sichern</button>` : '');
+}
+
+// ---------- Trends wie in Apple Fitness: letzte 4 Wochen gegen die 12 Wochen davor ----------
+// Pfeil hoch = höher als vorher, runter = niedriger, Strich = etwa gleich. Ohne Wertung durch Farbe.
+const TR_NOW = 28, TR_BASE = 84;   // Tage
+function trendStats(list, now = Date.now()) {
+  const r0 = now - TR_NOW * DAY, b0 = r0 - TR_BASE * DAY;
+  const R = list.filter(s => s.start >= r0 && s.start <= now), B = list.filter(s => s.start >= b0 && s.start < r0);
+  const first = list.length ? Math.min(...list.map(s => s.start)) : now;
+  const bWeeks = (r0 - Math.max(b0, first)) / (7 * DAY);   // nur die Wochen, in denen es schon Trainings gab
+  const best = L => { const x = L.map(jumpsOf).filter(j => j.length).map(j => Math.max(...j.map(y => y.h))); return x.length ? mean(x) : null; };
+  const avg = L => { const x = L.flatMap(s => jumpsOf(s).map(j => j.h)); return x.length ? mean(x) : null; };
+  const jumps = L => L.reduce((a, s) => a + jumpsOf(s).length, 0);
+  const okH = R.length >= 1 && B.length >= 2, okW = B.length >= 2 && bWeeks >= 2;
+  const rows = [
+    { k: 'best', l: 'Bester Sprung', s: 'Höhe', u: 'cm', d: 1, now: okH ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
+    { k: 'avg', l: 'Schnitt', s: 'Schnitt', u: 'cm', d: 1, now: okH ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
+    { k: 'jw', l: 'Sprünge', s: 'Sprünge', u: 'pro Woche', d: 0, now: okW ? jumps(R) / 4 : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
+    { k: 'tw', l: 'Trainings', s: 'Trainings', u: 'pro Woche', d: 1, now: okW ? R.length / 4 : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
+  ];
+  for (const r of rows) r.dir = r.now == null || r.before == null ? null : Math.abs(r.now - r.before) < r.tol(r.before) ? 0 : r.now > r.before ? 1 : -1;
+  return rows;
+}
+const TR_ICON = { 1: '<path d="M6 11V1.5M1.5 6 6 1.5 10.5 6"/>', '-1': '<path d="M6 1v9.5M1.5 6 6 10.5 10.5 6"/>', 0: '<path d="M1 6h10"/>' };
+const trIcon = dir => dir == null ? '' : `<svg class="tar" viewBox="0 0 12 12" aria-hidden="true">${TR_ICON[dir]}</svg>`;
+const trCls = dir => dir === 1 ? 'up' : dir === -1 ? 'down' : dir === 0 ? 'eq' : 'na';
+const trWord = dir => dir === 1 ? 'höher' : dir === -1 ? 'niedriger' : 'gleich';
+function renderTrends() {
+  const T = trendStats(realSessions()), ok = T.filter(r => r.dir != null);
+  const cnt = d => ok.filter(r => r.dir === d).length;
+  const sum = !ok.length ? 'Trends erscheinen, sobald es mindestens 2 Trainings gibt, die älter als 4 Wochen sind.'
+    : '4 Wochen gegen die 12 davor: ' + [[1, 'höher'], [0, 'gleich'], [-1, 'niedriger']].filter(([d]) => cnt(d)).map(([d, w]) => `${cnt(d)} ${w}`).join(', ');
+  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + (!ok.length ? '' : '<div class="tg">' +
+    T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}">` +
+      `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}</div>` +
+      `<div class="tv">${r.now == null ? '–' : nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
+      `<div class="tb">${r.before == null ? '&nbsp;' : 'vorher ' + nf(r.before, r.d) + (r.u ? ' ' + r.u : '')}</div></div>`).join('') + '</div>'));
+  // Begrüßung beim App-Start und Heute: dieselben Trends als eine Zeile, nur Pfeil und Wort
+  for (const row of [$('tdTrends'), $('wTrends')]) {
+    row.hidden = !ok.length;
+    if (ok.length) setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span><span class="tr4">` +
+      T.map(r => `<span class="t ${trCls(r.dir)}">${trIcon(r.dir)}${esc(r.s)}</span>`).join('') + '</span>');
+    row.setAttribute('aria-label', 'Trends ansehen: ' + T.map(r => `${r.l} ${r.dir == null ? 'noch keine Daten' : trWord(r.dir)}`).join(', '));
+  }
 }
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
@@ -2651,13 +2697,13 @@ function renderStatsTab() {
   $('statCharts').hidden = $('statRecWrap').hidden = !L.length;
   $('statCalWrap').hidden = $('statStreak').hidden = !all.length;
   renderStreak(all); renderCal(all);
-  $('statCoach').innerHTML = coachCard(coachStats(L).slice(0, 1));
+  renderTrends();
   if (!L.length) {
     $('statTiles').innerHTML = `<div class="tile" style="grid-column:1/-1"><div class="lbl">${all.length ? 'In diesem Zeitraum kein Training' : 'Noch keine Trainings'}</div>
       <div class="hint" style="margin-top:4px">${all.length ? 'Wähl oben einen längeren Zeitraum.' : 'Nach deinem ersten Training stehen hier Trends, Bestwerte und alle Trainings.'}</div></div>`;
     return;
   }
-  // eine Zeile mit vier Werten statt 2 x 2 Kacheln, damit der Überblick auf einen Bildschirm passt
+  // vier Werte des Zeitraums unter dem Kalender (2 x 2)
   $('statTiles').innerHTML = [
     ['Trainings', `<span data-n="${L.length}">${L.length}</span>`],
     ['Sprünge', `<span data-n="${J.length}">${J.length}</span>`],
@@ -2671,13 +2717,6 @@ function renderStatsTab() {
     const cs = getComputedStyle(document.documentElement);
     trendChart($('chartTrend'), T.map(r => r.best ?? null), T.map(r => r.avg ?? null), T.map(r => r.n || 0),
       SL.map(s => new Date(s.start).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })));
-    // Kopf: bester Sprung im letzten Training und Änderung zum Training davor
-    const bs = T.map(r => r.best).filter(x => x != null), lastB = bs[bs.length - 1], prevB = bs[bs.length - 2];
-    $('trendVal').innerHTML = lastB != null ? nf(lastB) + '<small> cm</small>' : '–';
-    const dB = prevB != null && lastB != null ? Math.round((lastB - prevB) * 10) / 10 : null;
-    $('trendHint').innerHTML = dB == null ? 'erstes Training im Zeitraum'
-      : dB === 0 ? 'gleich wie im Training davor'
-      : `<span style="color:${dB > 0 ? 'var(--ok)' : 'var(--orange)'}">${dB > 0 ? '+' : '−'}${nf(Math.abs(dB))} cm</span> vs Training davor`;
     // Sprünge pro Woche (bis 12 Wochen, aktuelle Woche rechts)
     const w0 = startOfWeek(), weeks = statRange === 7 ? 2 : statRange === 30 ? 5 : 12, bins = [];
     for (let i = weeks - 1; i >= 0; i--) bins.push(sumRange(all, w0 - i * 7 * DAY, w0 - (i - 1) * 7 * DAY).jumps);
@@ -3258,6 +3297,7 @@ function openWelcome() {
   $('wLine').textContent = line;
   $('wTrain').textContent = go;
   $('wHello').textContent = 'Hallo, ' + profile.name.trim().split(/\s+/)[0];
+  renderTrends();
   $('welcome').hidden = false; document.body.style.overflow = 'hidden';
   renderHomeSensors();
   if (NATIVE) {
@@ -3336,6 +3376,7 @@ async function init() {
   document.querySelectorAll('.toToday').forEach(b => b.onclick = () => switchTab('train'));
   $('tdOpen').onclick = () => todayList.length === 1 ? openSaved(todayList[0]) : todayList.length && openDay(todayList);
   $('tdWeek').onclick = () => switchTab('hist');
+  $('tdTrends').onclick = $('wTrends').onclick = () => { closeWelcome(); viewed = null; renderAll(); switchTab('hist'); setStatView('chart'); };
   $('tdNote').addEventListener('click', e => { if (e.target.closest('[data-a="backup"]')) exportBackup(); });
   $('lastH').parentElement.onclick = () => openJump(heroJump);
   $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);

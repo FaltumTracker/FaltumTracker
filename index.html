@@ -401,7 +401,7 @@
   .seg.sm { background: none; box-shadow: none; padding: 0; gap: 6px; justify-content: flex-start; }
   .seg.sm button { flex: none; min-height: 32px; padding: 0 14px; font-size: 13px; box-shadow: 0 0 0 1px var(--line2); }
   .seg.sm button[aria-selected="true"] { box-shadow: none; }
-  /* Statistik: drei Ansichten (Überblick, Verlauf, Trainings), damit jede auf einen Bildschirm passt */
+  /* Verlauf: vier Ansichten (Trends, Kalender, Bestwerte, Trainings), damit jede auf einen Bildschirm passt */
   #tabHist:not([data-v="sum"]) [data-view="sum"], #tabHist:not([data-v="chart"]) [data-view="chart"], #tabHist:not([data-v="list"]) [data-view="list"],
   #tabHist:not([data-v="rec"]) [data-view="rec"], #tabHist[data-v="list"] #statRange { display: none; }
   .titlerow { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; }
@@ -593,7 +593,7 @@
      Diese Schicht steht zuletzt und gilt vor allem, was darüber steht. */
   *, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; text-shadow: none !important; }
   html, body { background: #000; font: 400 15px/1.45 var(--font); font-optical-sizing: auto; }
-  .page { padding: 0 24px calc(104px + env(safe-area-inset-bottom)); animation: none; }
+  .page { padding: 0 24px calc(94px + env(safe-area-inset-bottom)); animation: none; }
   .nav { margin: 0 -24px; padding: calc(4px + env(safe-area-inset-top)) 24px 4px; background: #000; min-height: 56px; }
   :focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
   /* Schrift: Zahlen immer dünn, Beschriftungen als einzige in Versalien */
@@ -718,14 +718,14 @@
   .sk-week i.on { background: #fff; }
   .sk-week i.today { outline: 1px solid #fff; outline-offset: 2px; }
   .sk-week i.fut { background: none; outline: 1px solid var(--s2); outline-offset: -1px; }
-  .mcal { padding: 0; margin-top: 22px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+  .mcal { padding: 0; margin-top: 14px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
   .mcal .mh b { font-weight: 500; }
   .mcal button.d { color: #000; font-weight: 500; }
   .mcal button.d::before { background: #fff; }
   .mcal .d.today { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
   .mcal .d.today::after { display: none; }
   #statTiles { margin: 22px 0 4px; }
-  .tiles.strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .tiles.strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .tiles.strip .tile { padding: 0; }
   .tiles.strip .val { font-size: 34px; }
   /* Listen */
@@ -745,6 +745,40 @@
   .shimg { display: block; width: 100%; max-height: 64vh; object-fit: contain; margin-top: 8px; }
   /* Willkommen und Einstieg ohne Versalien-Titel */
   .hero-q, .wq { text-transform: none; font-weight: 200; letter-spacing: -.02em; }
+  /* Trends (wie Apple Fitness): Pfeil, Wert der letzten 4 Wochen, darunter der Wert davor */
+  .trends { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
+  .tsum { font-size: 13px; color: var(--t2); }
+  .trends .tg { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 14px; margin-top: 14px; }
+  .tc .lbl { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .tar { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; }
+  .tc.up .lbl, .tdtr .t.up { color: #fff; }
+  .tc.down .lbl, .tdtr .t.down { color: var(--t2); }
+  .tc .tv { font: 200 34px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 8px; white-space: nowrap; }
+  .tc.na .tv { color: var(--t3); }
+  .tc .tv small { margin-left: 4px; }
+  .tc .tb { font-size: 13px; color: var(--t2); margin-top: 4px; }
+  #statCharts > h2:first-child { margin-top: 18px; }
+  canvas#chartTrend { height: 120px; }
+  #chartWeek { height: 56px; }
+  /* Heute: Trends in einer Zeile */
+  .tdtr { display: block; width: 100%; margin-top: 22px; padding: 0; min-height: 0; background: none; color: inherit; text-align: left; }
+  .tdtr .wh { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .tdtr .tr4 { display: flex; justify-content: space-between; }
+  .tdtr .t { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font); color: var(--t3); }
+  /* Heute: etwas enger, damit Trends und Sicherungs-Hinweis ohne Scrollen passen */
+  #idle .ladder { height: 236px; }
+  #idle .trio, #idle .wbars { margin-top: 22px; }
+  #idle .wbars .b { height: 44px; }
+  .tdnote { margin-top: 8px; }
+  #welcome .wtr { max-width: 340px; margin-top: 40px; }
+  /* Verlauf, Kalender: Serie kompakt neben den Wochentagen */
+  .streak-card { display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: end; }
+  .sk-top { grid-column: 1; }
+  .sk-n { font-size: 64px; }
+  .sk-week { grid-column: 2; margin-top: 0; gap: 4px; }
+  .sk-week i { width: 26px; height: 26px; }
+  .sk-week i.on svg { width: 14px; height: 14px; }
+  .sk-foot { grid-column: 1 / -1; margin-top: 14px; }
   @media (max-width: 359px) { .heronum .num.xl, #live .heronum .num.xl { font-size: 120px; } .v2 { font-size: 40px; } .ladder { height: 220px; } .ladder.tall { height: 280px; } }
   @media (prefers-reduced-motion: reduce) { .ladder i { transition: none; } .ldot, .sd i.wait { animation: none; } }
 </style>
@@ -774,6 +808,7 @@
     </div>
     <div id="tdTrio" class="trio"></div>
     <button id="tdWeek" class="wbars" aria-label="Verlauf ansehen"></button>
+    <button id="tdTrends" class="tdtr" hidden></button>
     <div id="tdNote" class="tdnote"></div>
   </div>
 
@@ -830,21 +865,20 @@
     <button data-r="7" role="tab">7 Tage</button><button data-r="30" role="tab">30 Tage</button><button data-r="0" role="tab">Alles</button>
   </div></div>
   <div id="statView" class="seg" role="tablist" aria-label="Ansicht">
-    <button data-v="sum" role="tab">Überblick</button><button data-v="chart" role="tab">Kurven</button><button data-v="rec" role="tab">Bestwerte</button><button data-v="list" role="tab">Trainings</button>
+    <button data-v="chart" role="tab">Trends</button><button data-v="sum" role="tab">Kalender</button><button data-v="rec" role="tab">Bestwerte</button><button data-v="list" role="tab">Trainings</button>
   </div>
   <div data-view="sum">
     <div id="statStreak" class="group streak-card"></div>
     <div id="statCalWrap"><div id="statCal" class="group mcal"></div></div>
     <div id="statTiles" class="tiles strip"></div>
   </div>
-  <div data-view="chart"><div id="statCoach"></div><div id="statCharts">
+  <div data-view="chart"><div id="statTrends" class="trends"></div><div id="statCharts">
     <h2>Sprunghöhe pro Training</h2>
     <div class="chartbox">
-      <div class="chead"><div class="lbl">Bester Sprung im letzten Training</div><div id="trendVal" class="val"></div><div id="trendHint" class="hint"></div></div>
       <canvas id="chartTrend"></canvas>
       <div class="legend"><span><i class="lg-best"></i>Bester Sprung</span><span><i class="lg-avg"></i>Schnitt</span><span><i class="lg-cnt"></i>Sprünge (unten)</span></div></div>
     <h2>Sprünge pro Woche</h2>
-    <div class="chartbox"><canvas id="chartWeek" style="height:80px"></canvas></div>
+    <div class="chartbox"><canvas id="chartWeek"></canvas></div>
   </div></div>
   <div data-view="rec"><div id="statRecWrap">
     <h2>Nach Sprungart</h2>
@@ -1074,6 +1108,7 @@
     <div id="wHello" class="whello"></div>
     <h1 id="wLine" class="hero-q"></h1>
     <button id="wTrain" class="wide wgo">Find out</button>
+    <button id="wTrends" class="tdtr wtr" hidden></button>
   </div>
   <div class="wfoot">
     <button id="wSensors" class="wsens" aria-label="Sensoren"></button>
