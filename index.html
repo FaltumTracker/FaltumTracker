@@ -14,11 +14,13 @@
   /* Faltum v0.31, Designregel „Höhenleiter“ (siehe DESIGN-Hoehenleiter.md im Versionsordner).
      Ein Bildschirm, eine Zahl: riesig und dünn, alles andere klein und ruhig. Die Höhenleiter zeigt, wie hoch gesprungen wurde.
      Reines Schwarz, Weiß in drei Stufen. Orange höchstens einmal pro Bildschirm: oberster Strich der Leiter, höchster Punkt der Flugkurve oder Live-Punkt.
+     Grün nur als kleiner Trend-Akzent: steigt = grün (Trend-Zeichen, Kurve „Bester Sprung“), fällt = grau. Kein Rot, es beißt sich mit dem Orange.
      Nur Inter (variabel, Gewicht 100–900, optische Größe 14–32: ab 32 px wird sie von selbst zu Inter Display). OFL, liegt in fonts/.
-     Keine Karten, keine Rahmen, keine runden Ecken außer Start-Knopf (Kreis 64) und Beenden (Pille 56). Seitenrand 24, Abstände 4, 8, 14, 22, 34, 48. */
+     Keine Karten, keine Rahmen, keine runden Ecken außer Start-Knopf (Kreis 64, im Training breite Pille 56). Seitenrand 24, Abstände 4, 8, 14, 22, 34, 48. */
   @font-face { font-family: "Inter"; src: url(fonts/InterVariable.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
   :root {
     --bg: #000; --s1: #0e0e0e; --s2: #1a1a1a; --t: #fff; --t2: rgba(255,255,255,.62); --t3: rgba(255,255,255,.50); --hair: rgba(255,255,255,.10); --acc-o: #ff6a2b;
+    --up: #3ddc97; --down: var(--t2);
     /* die alten Namen zeigen auf die neuen Werte, damit alle Teile der App mitziehen */
     --card: transparent; --card2: var(--s2); --line: var(--hair); --line2: rgba(255,255,255,.28);
     --edge: transparent; --hi: none; --hi2: none;
@@ -75,7 +77,6 @@
   .navback, .navbtn { background: none; color: var(--tint); font-size: 16px; font-weight: 500; padding: 0 4px; min-height: 44px; border: 0; border-radius: 8px;
     display: inline-flex; align-items: center; gap: 4px; box-shadow: none; }
   .navbtn.destr { color: var(--bad); font-weight: 700; }
-  #btnSession { background: var(--bad); color: #fff; border-radius: 999px; padding: 0 18px; min-height: 40px; font-weight: 700; }
   .navback svg { width: 12px; height: 20px; }
 
   /* Akku */
@@ -370,8 +371,6 @@
     margin-top: -26px; box-shadow: 0 8px 20px rgba(0,0,0,.35), 0 0 0 4px var(--bg); transition: transform .35s var(--spring), background-color .2s var(--ease); }
   .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: currentColor; stroke: none; margin-left: 3px; }
   .tabbar .tstart:active .tsb { transform: scale(.9); }
-  .tabbar .tstart.live .tsb { background: var(--bad); color: #fff; animation: pulse 1.6s ease-out infinite; }
-  .tabbar .tstart.live .tsb svg { margin-left: 0; }
 
   /* Lernmodus */
   #learn .sdots { display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 13px; }
@@ -548,8 +547,6 @@
   #sumCoach { margin-top: 16px; }
   #sum h1.large { font-size: 28px; }
 
-  /* Begrüßung: oben das Logo, seine zwei Balken zeigen die Sensoren */
-    filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); transition: opacity .4s var(--ease), filter .4s var(--ease), transform .6s var(--spring); }
 
   /* Kalibrieren */
   .calmid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
@@ -629,10 +626,25 @@
   .tabbar button[data-tab="train"] { text-align: left; } .tabbar button[data-tab="rank"] { text-align: right; }
   .tabbar button[aria-selected="true"] { color: #fff; }
   .tabbar .tstart { min-height: 64px; padding: 0; background: none; }
-  .tabbar .tstart .tsb { width: 64px; height: 64px; border-radius: 50% !important; background: #fff; color: #000; animation: none; }
-  .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: #000; margin-left: 3px; }
-  .tabbar .tstart.live .tsb { background: #fff; color: #000; animation: none; }
-  .tabbar .tstart.live .tsb svg { margin-left: 0; fill: #000; }
+  .tabbar .tstart { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: visible;
+    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
+  .tabbar .tstart .tsb { position: relative; isolation: isolate; overflow: hidden; flex: none; width: 64px; height: 64px; border-radius: 32px !important;
+    background: #fff; color: #000; border: 1.5px solid #fff; animation: none; transition: width .4s var(--spring), height .4s var(--spring), margin .4s var(--spring), transform .35s var(--spring); }
+  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; background: #000; transform: scaleX(var(--p, 0)); transform-origin: left; }
+  .tabbar .tstart .tsb .t { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; color: #fff; mix-blend-mode: difference; white-space: nowrap; }
+  .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: currentColor; margin-left: 3px; flex: none; }
+  .tabbar .tstart .tsb b { font: 600 16px var(--font); }
+  .tabbar .tstart .tsb .tsh { font: 400 14px var(--font); opacity: .62; }
+  /* Im Training: Home und Team weg, der Knopf wird so breit wie die Leiste. Tippen = Pause, halten = beenden (schwarz füllt sich) */
+  .tabbar.running button[data-tab] { visibility: hidden; }
+  .tabbar.running .tstart .tsb { width: calc(min(100vw, 700px) - 48px); height: 56px; margin-top: 0; border-radius: 28px !important; }
+  .tabbar.running .tstart:active .tsb { transform: scale(.98); }
+  .tabbar.running .tstart .tsb svg { margin-left: 0; }
+  .liveclock.paused { color: var(--t2); }
+  .liveclock.paused .ldot { background: var(--t2); animation: none; }
+  /* Sicherung fällig: kleiner Punkt an den Initialen */
+  .pbadge { position: relative; }
+  .pbadge[data-due="1"]::after { content: ""; position: absolute; top: 9px; right: 6px; width: 6px; height: 6px; border-radius: 50% !important; background: #fff; }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   /* Sensoren oben: Kreis voll = verbunden, leer = getrennt oder kein Sensor */
   .spill { background: none; padding: 0 4px; min-height: 48px; gap: 14px; font: 600 11px var(--font); letter-spacing: .14em; color: var(--t3); }
@@ -645,11 +657,7 @@
   /* Live-Uhr und Beenden */
   .liveclock { display: inline-flex; align-items: center; gap: 8px; color: var(--acc-o); font: 500 17px var(--font); font-variant-numeric: tabular-nums; }
   .ldot { width: 8px; height: 8px; border-radius: 50% !important; background: var(--acc-o); animation: blink 1.6s ease-in-out infinite; }
-  #btnSession.endpill { position: relative; overflow: hidden; min-height: 56px; height: 56px; padding: 0 18px; border-radius: 28px !important; background: none; color: #fff; white-space: nowrap; flex: none;
-    border: 1px solid var(--t2); font: 500 13px var(--font); -webkit-touch-callout: none; touch-action: none; }
   .nav .liveclock + .spill { padding: 0; gap: 10px; }
-  .endpill .fill { position: absolute; inset: 0; background: #fff; transform: scaleX(var(--p, 0)); transform-origin: left; }
-  .endpill .t { position: relative; mix-blend-mode: difference; }
   /* Hauptzahl und Leiter */
   .hero { display: flex; align-items: flex-end; gap: 22px; margin-top: 14px; }
   .heronum { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; padding: 0; min-height: 0; color: #fff; text-align: left; }
@@ -726,10 +734,9 @@
   /* Pfeil im dünnen Ring wie in Apple Fitness; leerer Ring = noch kein Vergleich */
   .tar { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; }
   .tar circle { stroke-width: 1; }
-  .tc.up .lbl { color: #fff; }
-  .tc.down .lbl { color: var(--t2); }
+  .tc .lbl { color: #fff; }
+  .tc.up .tar { color: var(--up); } .tc.down .tar { color: var(--down); }
   .tc .tv { font: 200 34px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 5px; white-space: nowrap; }
-  .tc.na .tv { color: var(--t3); }
   .tc .tv small { margin-left: 4px; }
   .tc .tb { font-size: 13px; color: var(--t2); margin-top: 4px; }
   #statCharts > h2:first-child { margin-top: 18px; }
@@ -738,7 +745,7 @@
   #statRecWrap h2 + .group + h2 { margin-top: 24px; }
   canvas#chartTrend { height: 120px; }
   #chartWeek { height: 56px; }
-  /* Home: eine Zahl mit Leiter, eine Zeile zum Training, Trends, darunter die Liste. Passt bei 375 x 812 ohne Scrollen */
+  /* Home: eine Zahl mit Leiter, eine Zeile zum Training, Trends, darunter die Liste. Scrollt nie, auch nicht mit Akku-Hinweis */
   #idle .hero { margin-top: 8px; padding-top: 0; padding-bottom: 0; }
   #idle .heronum .num.xl { font-size: 116px; }
   #idle .ladder { height: 136px; }
@@ -750,6 +757,19 @@
   .htr .tc .tv { font-size: 30px; margin-top: 5px; }
   .hlist { margin-top: 22px; }
   .hlist .cell { min-height: 44px; padding: 9px 0; }
+  #tabTrain:has(> #idle:not([hidden])) { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }   /* Home endet direkt über der Leiste unten */
+  /* Home scrollt nie: auf niedrigen Bildschirmen (iPhone mini, SE) Leiter, Zahl und Abstände kleiner */
+  @media (max-height: 830px) {   /* iPhone mini 812; Höhen ohne Abzug der Ränder oben und unten */
+    #idle .heronum .num.xl { font-size: 92px; }
+    #idle .ladder { height: 108px; }
+    .hsub { margin-top: 6px; } .htr { margin-top: 16px; } .hlist { margin-top: 14px; }
+  }
+  @media (max-height: 700px) {   /* iPhone SE 667 */
+    #idle .heronum .num.xl { font-size: 72px; }
+    #idle .ladder { height: 84px; }
+    .htr .tg { gap: 10px; } .htr .tc .tv { font-size: 26px; margin-top: 3px; }
+    .hlist .cell { min-height: 40px; padding: 7px 0; }
+  }
   /* Einführung: Beispiel-Seiten mit Leiter und Trends */
   #onb2 .hero, #onb3 .otr { margin: 10px 0 30px; }
   #onb2 .heronum .num.xl { font-size: 150px; }
@@ -774,11 +794,10 @@
 <div id="tabTrain" class="page">
   <div class="nav">
     <button id="btnBack" class="navback" hidden><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Verlauf</button>
-    <span id="liveClock" class="liveclock" hidden><i class="ldot"></i><span id="sessTime">00:00</span></span>
+    <span id="liveClock" class="liveclock" hidden><i class="ldot"></i><span id="sessPause" hidden>Pause</span><span id="sessTime">00:00</span></span>
     <button id="pillL" class="spill" aria-label="Sensoren"></button>
     <button id="pillR" class="spill" hidden aria-label="Rechter Sensor"></button>
     <span class="grow"></span>
-    <button id="btnSession" class="endpill" hidden aria-label="Training beenden: gedrückt halten"><span class="fill"></span><span class="t">Halten zum Beenden</span></button>
     <button id="btnMe" class="pbadge" aria-label="Einstellungen"></button>
   </div>
   <div id="trainEyebrow" class="eyebrow"></div>
@@ -786,7 +805,8 @@
   <div id="viewBanner" class="subtitle" hidden><span id="viewTitle"></span></div>
   <div id="battWarn"></div>
 
-  <!-- Home: höchster Sprung des letzten Trainingstags mit Leiter, Trends wie in Apple Fitness, darunter alles, was es gibt -->
+  <!-- Home: höchster Sprung des letzten Trainingstags mit Leiter, Trends wie in Apple Fitness, darunter Kalender, Bestwerte, Trainings.
+       Sensoren: L und R oben links. Einstellungen: Initialen oben rechts -->
   <div id="idle">
     <div class="hero">
       <button id="tdOpen" class="heronum" aria-label="Training ansehen"><span id="tdNum" class="num xl">–</span><span class="unit">cm</span></button>
@@ -798,8 +818,6 @@
       <button class="cell" data-go="sum"><span class="grow">Kalender</span><span id="hCal" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="cell" data-go="rec"><span class="grow">Bestwerte</span><span id="hRec" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="cell" data-go="list"><span class="grow">Trainings</span><span id="hList" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="cell" data-go="sens"><span class="grow">Sensoren</span><span id="hSens" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="cell" data-go="set"><span class="grow">Einstellungen</span><span id="hSet" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </div>
 
@@ -948,7 +966,7 @@
   <div id="themes" class="themes" hidden></div>
 
   <div class="group">
-    <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><span id="setDataDue" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
@@ -1047,7 +1065,7 @@
 <!-- ================= Tab-Leiste ================= -->
 <nav class="tabbar" role="tablist"><div class="in">
   <button data-tab="train" role="tab" aria-selected="true">Home</button>
-  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></button>
+  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
   <button data-tab="rank" role="tab" aria-selected="false">Team</button>
 </div></nav>
 
@@ -1118,7 +1136,7 @@
 
 <!-- ================= Kalibrieren ================= -->
 <div id="calib" class="full" hidden>
-  <div class="top"><span style="width:60px"></span><h1>Kalibrieren</h1><button id="calSkip" class="navbtn" style="width:auto">Überspringen</button></div>
+  <div class="top"><span style="flex:1"></span><h1 style="flex:none">Kalibrieren</h1><span style="flex:1;display:flex;justify-content:flex-end"><button id="calSkip" class="navbtn" style="width:auto">Überspringen</button></span></div>
   <div class="mid calmid">
     <div class="rings">
       <div class="ringbox" id="calRingL"><svg viewBox="0 0 120 120"><circle class="rbg" cx="60" cy="60" r="52"/><circle class="rfg" cx="60" cy="60" r="52"/></svg><span class="rlbl">L</span><span class="rsub"></span></div>
