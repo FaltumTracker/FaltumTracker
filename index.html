@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src https://faltumtracker.de; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0a09">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -11,57 +11,73 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <style>
-  /* Faltum v0.29. Farben wie die Website: warmes Schwarz, Kreide, Amber. Aufbau nach Apples HIG:
-     gruppierte Listen, Tab-Leiste unten, Sheets von unten, alles Antippbare mindestens 44 px hoch.
-     Abstände im 4-px-Raster. Amber (--acc2) nur für Bestwert und die Hauptreihe in Diagrammen.
-     Schrift: Inter (Text), Tektur Regular (Titel, Sprüche, große Zahlen). Beide OFL, liegen in fonts/.
-     Ruhig: keine Rahmen um Karten, keine Pillen, Trennlinien nur in Formularen, keine Punkte in Titeln. */
-  @font-face { font-family: "Inter"; src: url(fonts/inter-400.woff) format("woff"); font-weight: 400; font-display: swap; }
-  @font-face { font-family: "Inter"; src: url(fonts/inter-500.woff) format("woff"); font-weight: 500; font-display: swap; }
-  @font-face { font-family: "Inter"; src: url(fonts/inter-600.woff) format("woff"); font-weight: 600; font-display: swap; }
-  @font-face { font-family: "Tektur"; src: url(fonts/tektur-400.woff) format("woff"); font-weight: 400; font-display: swap; }
+  /* Faltum v0.30.1. Sportlich, ruhig, hochwertig. Farben wie die Website: warmes Schwarz, Kreide, Amber.
+     Schrift: Archivo (variabel, Breite 62–125 %, Gewicht 100–900, OFL, liegt in fonts/).
+     Text normal breit. Titel halbfett. Große Zahlen aufrecht und schmal wie auf einer Anzeigetafel (v0.30.1, vorher kursiv und extrafett).
+     Tab-Beschriftung schmal, damit „Einstellungen“ in fünf Felder passt.
+     Karten 24 px rund, Knöpfe als Pillen, alles Antippbare mindestens 44 px hoch, Abstände im 4-px-Raster.
+     Bewegung mit Feder-Kurve, bei „Bewegung reduzieren“ ohne Animation.
+     Amber (--acc2) nur für Bestwerte, Ringe und die Hauptreihe in Diagrammen. */
+  @font-face { font-family: "Archivo"; src: url(fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: swap; }
   :root {
-    --bg: #0b0a09; --card: #151412; --card2: #201e1b; --line: rgba(247,241,232,.08); --line2: rgba(247,241,232,.2);
-    --edge: transparent; --hi: none; --hi2: none;
+    --bg: #0b0a09; --card: #1a1816; --card2: #24211e; --line: rgba(247,241,232,.08); --line2: rgba(247,241,232,.2);
+    --edge: rgba(247,241,232,.06); --hi: inset 0 1px 0 rgba(247,241,232,.04); --hi2: none;
     --text: #f7f1e8; --text2: #c9c1b5; --dim: #8c857b;
-    --acc: #f7f1e8; --acc-ink: #0b0a09; --acc2: #e9b45f; --tint: var(--acc);
-    --ok: #6fbf86; --bad: #e5484d; --orange: #e57a3c;
-    --bar: rgba(11,10,9,.86); --scrim: rgba(0,0,0,.55); --float: rgba(36,33,30,.97);
+    --acc: #f7f1e8; --acc-ink: #0b0a09; --acc2: #e9b45f; --tint: var(--acc); --sage: #9aa68a;
+    --ok: #7fc08f; --bad: #e5484d; --orange: #e57a3c;
+    --bar: rgba(26,24,22,.82); --scrim: rgba(0,0,0,.55); --float: rgba(36,33,30,.97); --shadow: 0 12px 32px rgba(0,0,0,.45);
     --chart: #6b645b; --t-blk: #8f877b; --t-srv: #8a9a7a; --t-oth: #5c564e; --t-unk: #3a3631;
-    --ease: cubic-bezier(.22,1,.36,1);
+    --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.34,1.56,.64,1);
+    --r: 24px; --r2: 16px;
     --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-    --font: "Inter", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
-    --display: "Tektur", "Inter", -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    --font: "Archivo", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --display: var(--font);
+    /* Schriftschnitte an einer Stelle: Titel, große Zahlen, Startbild-Spruch */
+    /* v0.30.1 „Sportlich schmal“: aufrecht statt kursiv, halbfett statt extrafett, Zahlen schmal wie auf einer Anzeigetafel */
+    --title-w: 700; --title-s: 94%;
+    --num-st: normal; --num-w: 650; --num-s: 84%;
+    --hero-st: normal; --hero-w: 700; --hero-s: 92%; --hero-tt: uppercase;
     --mono: var(--font);
   }
   :root.light {
     --bg: #f4f1ea; --card: #fdfbf7; --card2: #ebe5da; --line: rgba(26,23,20,.09); --line2: rgba(26,23,20,.24);
-    --edge: transparent; --hi: none; --hi2: none;
+    --edge: rgba(26,23,20,.06); --hi: 0 1px 2px rgba(26,23,20,.05); --hi2: none;
     --text: #1a1714; --text2: #4f473d; --dim: #736a5e;
-    --ok: #2f8f55; --bad: #cf3a3f; --orange: #b9551b;
-    --bar: rgba(253,251,247,.88); --scrim: rgba(26,23,20,.32); --float: rgba(253,251,247,.97);
+    --ok: #2f8f55; --bad: #cf3a3f; --orange: #b9551b; --sage: #5f6d4e;
+    --bar: rgba(253,251,247,.84); --scrim: rgba(26,23,20,.32); --float: rgba(253,251,247,.97); --shadow: 0 12px 28px rgba(26,23,20,.14);
     --chart: #968d80; --t-blk: #8a8275; --t-srv: #6f8460; --t-oth: #bcb4a6; --t-unk: #ddd6ca;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 var(--font); -webkit-font-smoothing: antialiased; font-feature-settings: "cv11"; }
-  .mono, .m { font-family: var(--mono); font-feature-settings: normal; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
   .mute { color: var(--dim); }
   body { max-width: 700px; margin: 0 auto; }
-  .page { padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
+  /* wie eine App: kein Markieren und kein Lupen-Menü bei langem Drücken, kein Zoomen bei Doppeltippen */
+  html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  .page { padding: 0 16px calc(100px + env(safe-area-inset-bottom)); animation: pageIn .32s var(--ease); }
+  @keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   :focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
   ::placeholder { color: var(--dim); opacity: 1; }
+  /* große Zahlen: kursiv, kräftig, gleich breite Ziffern */
+  .num, .tile .val, .runbar span, .sensorcard .big, .slot .big, .chartbox .chead .val, .rk .v, .rec .v, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rlbl, .sum-hero .v {
+    font-family: var(--font); font-style: var(--num-st); font-weight: var(--num-w); font-stretch: var(--num-s); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .eyebrow, h2, .tile .lbl, .chartbox .chead .lbl, .runbar .cap, .sensorcard .lbl, .coach .ch, .wk .l, .badge {
+    font: 600 11px/1.3 var(--font); letter-spacing: .09em; text-transform: uppercase; }
 
   /* Navigationsleiste und großer Titel */
   .nav { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; min-height: 52px; margin: 0 -16px;
-    padding: calc(4px + env(safe-area-inset-top)) 16px 4px; background: var(--bar); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px); }
+    padding: calc(4px + env(safe-area-inset-top)) 16px 4px; background: linear-gradient(var(--bg) 60%, transparent); }
   .nav .grow { flex: 1; }
-  h1.large { font: 400 32px/1.15 var(--display); letter-spacing: 0; margin: 8px 0 16px; }
-  h1.large .mute { margin-left: .2em; }
-  .subtitle { color: var(--dim); font: 13px var(--font); margin: -8px 0 16px; }
-  .navback, .navbtn { background: none; color: var(--tint); font-size: 16px; font-weight: 400; padding: 0 4px; min-height: 44px; border: 0; border-radius: 8px;
+  .eyebrow { color: var(--dim); margin: 4px 0 4px; }
+  h1.large { font: var(--title-w) 34px/1.08 var(--font); font-stretch: var(--title-s); letter-spacing: -.015em; margin: 4px 0 14px; }
+  h1.large .mute { margin-left: .2em; font-weight: 600; }
+  .subtitle { color: var(--dim); font: 14px var(--font); margin: -12px 0 20px; }
+  .navback, .navbtn { background: none; color: var(--tint); font-size: 16px; font-weight: 500; padding: 0 4px; min-height: 44px; border: 0; border-radius: 8px;
     display: inline-flex; align-items: center; gap: 4px; box-shadow: none; }
-  .navbtn.destr { color: var(--bad); font-weight: 600; }
+  .navbtn.destr { color: var(--bad); font-weight: 700; }
+  #btnSession { background: var(--bad); color: #fff; border-radius: 999px; padding: 0 18px; min-height: 40px; font-weight: 700; }
   .navback svg { width: 12px; height: 20px; }
 
   /* Akku */
@@ -78,183 +94,234 @@
   .lmark { display: block; flex: none; overflow: visible; }
   .lmark path { fill: transparent; stroke: var(--line2); stroke-width: 1.25px; vector-effect: non-scaling-stroke; transition: fill .3s var(--ease), stroke .3s var(--ease); }
   .lmark path.on { fill: var(--text); stroke: var(--text); }
-  .lmark path.wait { stroke: var(--text2); stroke-dasharray: 3 2; }
+  .lmark path.wait { stroke: var(--text2); stroke-dasharray: 3 2; animation: blink 1.2s ease-in-out infinite; }
   .lmark path.off { stroke: var(--bad); }
   .lmark path.on.low { fill: var(--orange); stroke: var(--orange); }
   .lmark path.on.crit { fill: var(--bad); stroke: var(--bad); }
-  .spill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; border-radius: 8px; border: 0;
-    background: none; color: var(--text); font: 13px var(--font); white-space: nowrap; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .spill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 0;
+    background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); color: var(--text); font: 500 13px var(--font); white-space: nowrap; }
   .spill .lmark { width: 24px; height: 12px; }
   .spill .sv { display: inline-flex; gap: 4px; }
   .spill .sv i { font-style: normal; color: var(--dim); }
   .low { color: var(--orange); } .crit { color: var(--bad); }
 
   /* Überschriften über Gruppen */
-  h2 { font: 500 13px/1.4 var(--font); color: var(--dim); margin: 28px 16px 8px; }
-  .foot { color: var(--dim); font-size: 13px; margin: 8px 16px 0; line-height: 1.4; }
+  h2 { color: var(--dim); margin: 24px 4px 8px; }
+  .foot { color: var(--dim); font-size: 13px; margin: 10px 4px 0; line-height: 1.45; }
 
-  /* gruppierte Liste */
-  .group { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 12px; overflow: hidden; }
+  /* Karten und gruppierte Listen */
+  .group { background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r); overflow: hidden; }
   .group.pad { padding: 16px; }
-  .group + .group { margin-top: 20px; }
-  .cell { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 16px; background: transparent; color: var(--text);
+  .group + .group { margin-top: 16px; }
+  .cell { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 12px 20px; background: transparent; color: var(--text);
     border: 0; border-radius: 0; font: 16px var(--font); text-align: left; box-shadow: none; position: relative; }
-  label.field + label.field::before, .cell + label.field::before, label.field + .cell::before {
-    content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--line); z-index: 1; }
-  .cell.tint { color: var(--tint); }
+  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .prof + .prof::before, .sensor + .sensor::before {
+    content: ""; position: absolute; top: 0; left: 20px; right: 0; height: 1px; background: var(--line); z-index: 3; }
+  .swrow, .rk, .prof, .sensor { position: relative; }
+  .cell.tint { color: var(--tint); font-weight: 500; }
   a.cell { text-decoration: none; }
-  .cell.destr { color: var(--bad); }
+  .cell.destr { color: var(--bad); font-weight: 500; }
   .cell .grow { flex: 1; min-width: 0; }
   .cell .chev { width: 8px; height: 14px; flex: none; stroke: var(--dim); }
   .cell .val2 { color: var(--dim); }
-  .cell:active { background: var(--card2); opacity: 1; }
+  .cell:active { background: var(--card2); opacity: 1; transform: none; }
 
-  /* Knöpfe: Pillenform wie auf der Website */
-  button { font: 500 16px var(--font); border: 0; border-radius: 10px; padding: 0 20px; min-height: 48px; background: var(--acc); color: var(--acc-ink);
-    cursor: pointer; transition: opacity .12s var(--ease), transform .12s var(--ease), background-color .15s var(--ease); }
-  button:active { opacity: .75; }
-  button.wide:active, button.small:active { transform: scale(.98); }
-  button:disabled { opacity: .35; }
+  /* Knöpfe: Pillen wie auf der Website, beim Drücken federnd */
+  button { font: 600 16px var(--font); border: 0; border-radius: 999px; padding: 0 22px; min-height: 48px; background: var(--acc); color: var(--acc-ink);
+    cursor: pointer; transition: opacity .12s var(--ease), transform .35s var(--spring), background-color .15s var(--ease), color .15s var(--ease); }
+  button:active { transform: scale(.96); transition-duration: .08s; }
+  button:disabled { opacity: .35; transform: none; }
   button.ghost, button.tinted { background: var(--card2); color: var(--tint); box-shadow: var(--hi2), 0 0 0 1px var(--edge); }
-  button.small { min-height: 36px; padding: 0 16px; font-size: 15px; border-radius: 8px; }
+  button.small { min-height: 36px; padding: 0 16px; font-size: 14px; }
   button.stop { background: var(--bad); color: #fff; }
-  button.wide, .wide-btn { width: 100%; }
+  button.wide, .wide-btn { width: 100%; min-height: 56px; font-size: 17px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
 
-  .warn { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); color: var(--text2); border-radius: 12px; padding: 12px 16px;
-    margin-bottom: 16px; font-size: 15px; line-height: 1.4; }
+  .warn { display: flex; gap: 12px; align-items: flex-start; background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); color: var(--text2); border-radius: var(--r2); padding: 14px 16px;
+    margin-bottom: 16px; font-size: 15px; line-height: 1.45; }
   .warn::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-top: 7px; }
   .info { color: var(--dim); font-size: 15px; }
-  .empty { color: var(--dim); font-size: 15px; padding: 16px; }
+  .empty { color: var(--dim); font-size: 15px; padding: 20px; }
   .grow { flex: 1; }
   .warn.soft::before { background: var(--orange); }
   #homeWeek .warn { margin-top: 16px; }
   .warn .small { flex: none; margin: -6px -6px -6px 0; }
-  button.homenote { display: block; width: calc(100% - 32px); min-height: 44px; margin: 2px 16px 0; padding: 4px 0; border-radius: 0; background: none; color: var(--dim); font-size: 13px; line-height: 1.4; text-align: left; }
+  button.homenote { display: block; width: 100%; min-height: 44px; margin: 8px 0 0; padding: 4px 4px; border-radius: 0; background: none; color: var(--dim); font: 400 13px/1.45 var(--font); text-align: left; transform: none; }
   button.homenote b { color: var(--text2); font-weight: 600; }
-  button.homenote .more { color: var(--tint); }
+  button.homenote .more { color: var(--tint); font-weight: 600; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; display: inline-block; }
   .dot.on { background: var(--ok); } .dot.wait { background: var(--orange); } .dot.off { background: var(--bad); }
 
-  /* Training */
-  .hero { padding: 24px 16px 16px; text-align: center; }
+  /* Home: Start-Karte */
+  .hero { padding: 24px 20px 20px; text-align: center; }
   .hero p { margin: 0 0 16px; }
-  .runbar { display: flex; align-items: flex-end; gap: 24px; margin: 0 4px 16px; }
-  .runbar .cap { color: var(--dim); font: 13px var(--font); margin-bottom: 2px; }
-  .runbar span { font: 400 28px/1.15 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+  /* Home: Wochenring */
+  .week { display: flex; align-items: center; gap: 20px; padding: 16px 20px; }
+  .ring { position: relative; width: 100px; height: 100px; flex: none; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .ring circle { fill: none; stroke-width: 10; stroke-linecap: round; }
+  .ring .rbg { stroke: var(--card2); }
+  .ring .rfg { stroke: var(--acc2); stroke-dasharray: 314.16; stroke-dashoffset: 314.16; transition: stroke-dashoffset 1s var(--ease) .1s; }
+  .ring.full .rfg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--acc2) 60%, transparent)); }
+  .ring .rc { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring .rv { font-size: 30px; line-height: 1; }
+  .ring .rv small { font-size: 18px; color: var(--dim); font-weight: 700; }
+  .ring .rl { font: 500 12px var(--font); color: var(--dim); margin-top: 4px; }
+  .wks { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .wk .l { color: var(--dim); }
+  .wk .v { font-size: 24px; line-height: 1.15; }
+  .wk .v small { font: 600 13px var(--font); color: var(--dim); letter-spacing: 0; }
+  .wk .delta { margin-top: 0; }
+  #homeCoach .coach, #statCoach .coach { margin-top: 16px; }
+  .streak { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); color: var(--text2); font-size: 14px; }
+  .streak svg { width: 16px; height: 16px; fill: var(--acc2); flex: none; }
+  .streak b { color: var(--text); font-weight: 700; }
+
+  /* Coach */
+  .coach { padding: 16px 20px 4px; }
+  #lastSess .group { margin-top: 10px; }
+  .streak .small { flex: none; margin: -6px -8px -6px 0; }
+  .coach .ch { display: flex; align-items: center; gap: 8px; color: var(--acc2); margin-bottom: 6px; }
+  .coach .ch svg { width: 16px; height: 16px; fill: currentColor; }
+  .coach .tip { padding: 10px 0 12px; border-top: 1px solid var(--line); }
+  .coach .ch + .tip { border-top: 0; }
+  .coach .tip b { display: block; font-weight: 700; font-size: 16px; margin-bottom: 2px; }
+  .coach .tip span { color: var(--text2); font-size: 14px; line-height: 1.45; }
+  .coach .tip.up b { color: var(--ok); } .coach .tip.pb b { color: var(--acc2); }
+  .coach .cf { color: var(--dim); font-size: 12px; padding: 0 0 12px; }
+
+  /* Training */
+  .runbar { display: flex; align-items: flex-end; gap: 28px; margin: 0 4px 16px; }
+  .runbar .cap { color: var(--dim); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .runbar .cap .live { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); animation: pulse 1.6s ease-out infinite; }
+  .runbar span { font-size: 34px; line-height: 1; }
   .runbar button { margin-left: auto; }
-  .last { text-align: center; padding: 20px 12px 12px; }
-  .last .num { display: inline-block; font: 400 96px/.95 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; transition: color .3s var(--ease); }
-  .last .num.best { color: var(--acc2); }
-  .last .unit { font: 400 24px var(--display); color: var(--dim); margin-left: 4px; }
-  .last .sub { color: var(--dim); margin-top: 12px; font: 13px/1.45 var(--font); }
-  .last .sub b { color: var(--acc2); font-weight: 500; }
-  .flash { animation: rise .32s var(--ease); }
-  @keyframes rise { from { opacity: .25; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  .typebtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 8px 0; }
-  .typebtns button { min-height: 36px; padding: 0 16px; font-size: 14px; font-weight: 500; border-radius: 8px; background: var(--card2); color: var(--text); border: 1px solid transparent; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+  .last { text-align: center; padding: 20px 14px 12px; position: relative; }
+  .last .num { display: inline-block; font-size: 112px; line-height: .9; transition: color .3s var(--ease), text-shadow .3s var(--ease); }
+  .last .num.best { color: var(--acc2); text-shadow: 0 0 32px color-mix(in srgb, var(--acc2) 45%, transparent); }
+  .last .unit { font: 700 24px var(--font); color: var(--dim); margin-left: 4px; }
+  .last .sub { color: var(--dim); margin-top: 14px; font: 13px/1.45 var(--font); }
+  .last .sub b { color: var(--acc2); font-weight: 700; }
+  .flash { animation: pop .5s var(--spring); }
+  @keyframes pop { from { opacity: .3; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
+  /* Sprungart live: groß genug für verschwitzte Finger in der Halle (64 px) */
+  .typebtns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 14px 0 8px; }
+  .typebtns button { min-height: 64px; padding: 0 2px; font-size: 15px; font-weight: 650; font-stretch: 88%; border-radius: 18px; background: var(--card2); color: var(--text); border: 2px solid transparent; }
   .typebtns button.pred { border-style: dashed; }
   .typebtns button.sel { color: var(--text); }
 
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-  .tile { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 12px; padding: 16px; position: relative; }
-  .tile .lbl { color: var(--text2); font-size: 13px; font-weight: 400; }
-  .tile .val { font: 400 28px/1.2 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; margin-top: 8px; }
-  .tile .hint { color: var(--dim); font: 13px/1.45 var(--font); margin-top: 4px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: 20px; padding: 12px 16px; position: relative; }
+  .tile .lbl { color: var(--dim); }
+  .tile .val { font-size: 28px; line-height: 1.1; margin-top: 4px; }
+  .tile .hint { color: var(--dim); font: 13px/1.35 var(--font); margin-top: 2px; }
+  .tile.pb { box-shadow: var(--hi), 0 0 0 1.5px var(--acc2); }
+  .tile.pb .val { color: var(--acc2); }
   #stats > h2:first-child { margin-top: 24px; }
   details.more { margin-top: 12px; }
-  details.more > summary, details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 48px;
-    padding: 0 16px; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 12px; color: var(--tint); font-size: 16px; }
+  details.more > summary, details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 52px;
+    padding: 0 20px; background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r2); color: var(--tint); font-size: 16px; font-weight: 500; }
   details > summary::-webkit-details-marker { display: none; }
   details.more > summary::after, details.fold > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim);
-    transform: rotate(-45deg); transition: transform .2s var(--ease); }
+    transform: rotate(-45deg); transition: transform .25s var(--spring); }
   details[open] > summary::after { transform: rotate(45deg); }
   details.fold { margin-top: 20px; }
   details[open] > summary { margin-bottom: 8px; }
 
   canvas { width: 100%; height: 172px; display: block; }
-  canvas#chartTrend { height: 248px; }
-  .chartbox { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 12px; padding: 16px 8px 12px; }
-  .chartbox .chead { padding: 0 8px 12px; }
-  .chartbox .chead .lbl { color: var(--text2); font-size: 13px; }
-  .chartbox .chead .val { font: 400 28px/1.2 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; margin-top: 4px; }
-  .chartbox .chead .val small { font: 400 15px var(--display); color: var(--dim); letter-spacing: 0; }
+  canvas#chartTrend { height: 130px; }
+  [data-view="chart"] h2 { margin-top: 14px; }
+  canvas#chartH, canvas#sumChart { height: 130px; }
+  .chartbox { background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r); padding: 18px 10px 14px; }
+  .chartbox .chead { padding: 0 10px 14px; }
+  .chartbox .chead .lbl { color: var(--dim); }
+  .chartbox .chead .val { font-size: 30px; line-height: 1.15; margin-top: 6px; }
+  .chartbox .chead .val small { font: 700 15px var(--font); color: var(--dim); letter-spacing: 0; }
   .chartbox .chead .hint { color: var(--dim); font: 13px var(--font); margin-top: 4px; }
-  .legend { display: flex; gap: 16px; flex-wrap: wrap; font: 13px var(--font); color: var(--dim); margin: 12px 8px 0; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font: 13px var(--font); color: var(--dim); margin: 12px 10px 0; }
   .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 8px; white-space: nowrap; }
-  th { color: var(--dim); font: 400 13px var(--font); border-top: 0; padding-top: 12px; }
+  th, td { text-align: right; padding: 9px 8px; white-space: nowrap; }
+  td { border-top: 1px solid var(--line); }
+  th { color: var(--dim); font: 600 11px var(--font); letter-spacing: .08em; text-transform: uppercase; padding-top: 14px; }
   th.l, td.l { text-align: left; }
   td select { font: inherit; background: var(--card2); color: var(--text); border: 0; border-radius: 8px; padding: 4px 8px; }
   select option { background: var(--card); color: var(--text); }
-  .tablewrap { max-height: 360px; overflow: auto; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 12px; padding: 0 8px; }
-  .note { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 12px; padding: 16px; font-size: 15px; line-height: 1.5; color: var(--text2); }
-  .note p { margin: 0 0 8px; } .note p:last-child { margin: 0; }
+  .tablewrap { max-height: 360px; overflow: auto; background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r); padding: 0 12px 4px; }
+  .note { background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r); padding: 18px 20px; font-size: 15px; line-height: 1.55; color: var(--text2); }
+  .note p { margin: 0 0 10px; } .note p:last-child { margin: 0; }
 
   /* Verlauf: Wischen zum Löschen */
-  .swrow { position: relative; overflow: hidden; }
-  .swdel { position: absolute; inset: 0 0 0 auto; width: 88px; display: flex; }
-  .swdel button { flex: 1; border-radius: 0; background: var(--bad); color: #fff; font-size: 15px; min-height: 0; padding: 0; }
-  .swfront { position: relative; z-index: 2; background: var(--card); transition: transform .25s var(--ease); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .swrow { overflow: hidden; }
+  .swdel { position: absolute; inset: 0 0 0 auto; width: 88px; display: flex; opacity: 0; transition: opacity .25s var(--ease); }
+  .swrow.sw .swdel { opacity: 1; }   /* sonst schimmert das Rot an den runden Ecken durch */
+  .swdel button { flex: 1; border-radius: 0; background: var(--bad); color: #fff; font-size: 15px; min-height: 0; padding: 0; transform: none; }
+  .swfront { position: relative; z-index: 2; background: var(--card); transition: transform .3s var(--ease); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   .swfront.drag { transition: none; }
-  .hist .name { font-weight: 400; }
+  .hist .name, .last-t .name { font-weight: 600; }
   .hist .info { font: 13px/1.45 var(--font); margin-top: 2px; }
+  .hist .hb { font: var(--num-st) var(--num-w) 20px var(--font); font-stretch: var(--num-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hist .hb small { font: 600 12px var(--font); color: var(--dim); }
 
   /* Formulare als Zellen */
-  label.field { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 16px; position: relative; background: transparent; margin: 0; }
+  label.field { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 20px; position: relative; background: transparent; margin: 0; }
   label.field > span:first-child { flex: 1; min-width: 0; }
   label.field input, label.field select, label.field textarea { font: 16px var(--font); font-variant-numeric: tabular-nums; width: 120px; background: none; color: var(--text); border: 0; text-align: right; padding: 8px 0; }
   label.field input:focus, label.field select:focus, label.field textarea:focus { outline: none; }
   label.field input.wide, label.field textarea, label.field select { width: auto; flex: 1.4; min-width: 0; }
   label.field textarea { text-align: left; resize: none; }
   label.field .unit { color: var(--dim); }
-  .ferr { color: var(--bad); font-size: 13px; padding: 0 16px 8px; background: transparent; }
+  .ferr { color: var(--bad); font-size: 13px; padding: 0 20px 8px; background: transparent; }
   .group .row.pad { padding: 8px 16px 16px; }
 
   /* Farbschema */
-  .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px 8px; }
-  .th { background: none; color: var(--text); border-radius: 12px; min-height: 0; padding: 8px 4px; display: flex; flex-direction: column;
-    align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
-  .th .sw { width: 40px; height: 40px; border-radius: 50%; position: relative; box-shadow: 0 0 0 1px var(--line2); }
-  .th .sw i { position: absolute; inset: 14px; border-radius: 50%; }
-  .th[aria-pressed="true"] .sw { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--acc2); }
+  .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 14px 8px; }
+  .th { background: none; color: var(--text); border-radius: var(--r2); min-height: 0; padding: 8px 4px; display: flex; flex-direction: column;
+    align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .th .sw { width: 44px; height: 44px; border-radius: 50%; position: relative; box-shadow: 0 0 0 1px var(--line2); transition: box-shadow .3s var(--spring); }
+  .th .sw i { position: absolute; inset: 15px; border-radius: 50%; }
+  .th[aria-pressed="true"] .sw { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--acc2); }
 
   /* Vollbild-Ansichten */
   .full { position: fixed; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column; overflow-y: auto;
-    padding: calc(8px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); max-width: 700px; margin: 0 auto; }
+    padding: calc(8px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); max-width: 700px; margin: 0 auto; animation: fadeIn .3s var(--ease); }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   .full .top { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 4px; }
-  .full .top h1 { flex: 1; font-size: 17px; font-weight: 600; text-align: center; margin: 0; }
+  .full .top h1 { flex: 1; font-size: 17px; font-weight: 700; text-align: center; margin: 0; }
   .full .spacer { flex: 1; }
-  .full .bottom { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+  .full .bottom { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 
   /* Einstieg */
-  .ostep { display: flex; flex-direction: column; flex: 1; }
+  .ostep { display: flex; flex-direction: column; flex: 1; animation: pageIn .35s var(--ease); }
   .ostep .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
   .ostep h1.large { text-align: left; }
   .ostep p { margin: 0 0 12px; color: var(--text2); font-size: 16px; line-height: 1.5; }
   .brandmark svg { height: 28px; width: auto; fill: var(--text); }
   #onb1 .mid { align-items: center; text-align: center; }
   #onb1 .brandmark { display: flex; justify-content: center; }
-  .hero-q { font: 400 40px/1.08 var(--display); letter-spacing: 0; margin: 32px 0 0; text-transform: uppercase; }
+  .hero-q { font: var(--hero-st) var(--hero-w) 44px/1 var(--font); font-stretch: var(--hero-s); letter-spacing: -.015em; margin: 32px 0 0; text-transform: var(--hero-tt); }
   @media (max-width: 380px) { .hero-q { font-size: 38px; } }
-  .bticon { width: 64px; height: 64px; border-radius: 12px; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); display: grid; place-items: center; margin-bottom: 20px; }
+  .bticon { width: 64px; height: 64px; border-radius: 20px; background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); display: grid; place-items: center; margin-bottom: 20px; }
   .bticon svg { width: 28px; height: 28px; stroke: var(--text); fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Verbinden */
   #connect .cmark { display: flex; justify-content: center; margin: 12px 0 28px; }
   #connect .cmark .lmark { width: 128px; height: 62px; }
-  #connect .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
-  .slot { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 16px; padding: 20px 12px 16px; text-align: center; }
-  .slot .big { font: 400 40px/1 var(--display); color: var(--dim); transition: color .3s var(--ease); }
+  #connect .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .slot { background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r); padding: 22px 12px 18px; text-align: center; transition: box-shadow .3s var(--ease); }
+  .slot .big { font-size: 44px; line-height: 1; color: var(--dim); transition: color .3s var(--ease); }
+  .slot.on { box-shadow: var(--hi), 0 0 0 1.5px var(--ok); }
   .slot.on .big { color: var(--text); }
   .slot .info { font-size: 13px; margin-top: 4px; }
   .slot .st { margin-top: 8px; font: 13px/1.45 var(--font); color: var(--text2); min-height: 36px; }
-  .sensor { display: flex; align-items: center; gap: 12px; padding: 12px 16px; position: relative; flex-wrap: wrap; }
+  .sensor { display: flex; align-items: center; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
   .sensor .info { font: 13px/1.45 var(--font); }
-    .sensor .grow { min-width: 55%; }
-  .sensor .name { font-weight: 400; }
+  .sensor .grow { min-width: 55%; }
+  .sensor .name { font-weight: 600; }
   .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; vertical-align: -1px; margin-right: 6px; }
   .bars i { width: 3px; background: var(--line2); border-radius: 1px; }
   .bars i:nth-child(1) { height: 3px; } .bars i:nth-child(2) { height: 6px; } .bars i:nth-child(3) { height: 9px; } .bars i:nth-child(4) { height: 12px; }
@@ -262,178 +329,267 @@
   .bars.q1 i:nth-child(1) { background: var(--orange); }
 
   /* Sheets von unten und Aktionsblatt */
-  .sheetbg { position: fixed; inset: 0; background: var(--scrim); z-index: 8; display: flex; align-items: flex-end; justify-content: center; }
-  .sheet { position: relative; background: var(--card); border-radius: 16px 16px 0 0; width: 100%; max-width: 700px; max-height: 88vh; overflow-y: auto;
-    padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .sheetbg { position: fixed; inset: 0; background: var(--scrim); z-index: 8; display: flex; align-items: flex-end; justify-content: center; animation: fadeIn .25s var(--ease); }
+  .sheet { position: relative; background: var(--card); border-radius: 28px 28px 0 0; width: 100%; max-width: 700px; max-height: 88vh; overflow-y: auto;
+    padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); animation: sheetUp .42s var(--ease); }
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
   .sheet .group, .sheet .cell, .sheet .sensor, .sheet .mine, .sheet textarea.export { background: var(--card2); }
   :root.light .sheet { background: var(--bg); }
   :root.light .sheet .group, :root.light .sheet .cell, :root.light .sheet .sensor, :root.light .sheet .mine, :root.light .sheet textarea.export { background: var(--card); }
-  .sheet::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line2); margin: 0 auto 12px; }
+  .sheet::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--line2); margin: 0 auto 12px; }
   .sheet .shead { display: flex; align-items: center; min-height: 44px; margin-bottom: 8px; }
-  .sheet .shead h3 { flex: 1; margin: 0; font: 600 16px var(--font); text-align: center; }
+  .sheet .shead h3 { flex: 1; margin: 0; font: 700 16px var(--font); text-align: center; }
   .sheet .shead .navbtn { position: absolute; right: 12px; }
-  .sheet h3 { margin: 0 0 8px; font: 400 24px/1.2 var(--display); letter-spacing: 0; }
-  .sheet p { margin: 0 0 12px; line-height: 1.45; }
-  .sheet .mine { border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
-  .sheet .mine b { display: block; font: 400 28px/1.2 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
-  .sheet ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.45; } .sheet li { margin-bottom: 8px; }
+  .sheet h3 { margin: 0 0 8px; font: var(--title-w) 24px/1.2 var(--font); font-stretch: var(--title-s); }
+  .sheet p { margin: 0 0 12px; line-height: 1.5; }
+  .sheet .mine { border-radius: var(--r2); padding: 14px 16px; margin-bottom: 12px; }
+  .sheet .mine b { display: block; font-size: 30px; line-height: 1.2; margin: 4px 0 2px; }
+  .sheet ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.5; } .sheet li { margin-bottom: 8px; }
   .sheet .src { color: var(--dim); font: 13px/1.45 var(--font); }
-  .asheet { width: 100%; max-width: 700px; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
-  .asheet .agroup { background: var(--float); border: 1px solid var(--edge); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
-  .asheet .atitle { color: var(--dim); font-size: 13px; text-align: center; padding: 16px; }
-  .asheet button { width: 100%; min-height: 56px; border-radius: 0; background: none; color: var(--tint); font-size: 18px; font-weight: 400; }
+  .asheet { width: 100%; max-width: 700px; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); animation: sheetUp .42s var(--ease); }
+  .asheet .agroup { background: var(--float); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: var(--r); overflow: hidden; margin-bottom: 8px; }
+  .asheet .atitle { color: var(--dim); font-size: 13px; text-align: center; padding: 18px 16px 14px; }
+  .asheet button { width: 100%; min-height: 58px; border-radius: 0; background: none; color: var(--tint); font-size: 18px; font-weight: 600; border-top: 1px solid var(--line); }
+  .asheet button:active { transform: none; background: var(--card2); }
   .asheet button.destr { color: var(--bad); }
-  .asheet button.cancel { font-weight: 500; border-top: 0; background: var(--card); border-radius: 12px; }
-  textarea.export { width: 100%; height: 40vh; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--card); color: var(--text);
-    border: 0; border-radius: 12px; padding: 12px; resize: vertical; }
+  .asheet button.cancel { font-weight: 700; border-top: 0; background: var(--card); border-radius: var(--r); }
+  textarea.export { width: 100%; height: 40vh; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--card); color: var(--text);
+    border: 0; border-radius: var(--r2); padding: 14px; resize: vertical; }
 
-  /* Tab-Leiste */
-  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; justify-content: center; background: var(--bar);
-    backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
-    padding-bottom: env(safe-area-inset-bottom); }
-  .tabbar .in { display: flex; width: 100%; max-width: 700px; }
-  .tabbar button { flex: 1; background: none; color: var(--dim); border-radius: 0; min-height: 56px; padding: 8px 0 6px; display: flex; flex-direction: column;
-    align-items: center; gap: 4px; font-size: 11px; font-weight: 500; transition: color .15s var(--ease); }
-  .tabbar button svg { width: 56px; height: 28px; padding: 3px 17px; border-radius: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
-    transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
+  /* Tab-Leiste: schwebende Pille, in der Mitte der Start-Knopf */
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; justify-content: center; pointer-events: none;
+    padding: 0 12px calc(10px + env(safe-area-inset-bottom)); }
+  .tabbar .in { pointer-events: auto; display: flex; align-items: center; width: 100%; max-width: 520px; min-height: 64px; padding: 0 4px; border-radius: 32px;
+    background: var(--bar); backdrop-filter: saturate(160%) blur(24px); -webkit-backdrop-filter: saturate(160%) blur(24px);
+    box-shadow: var(--shadow), 0 0 0 1px var(--edge), inset 0 1px 0 rgba(255,255,255,.04); }
+  .tabbar button { flex: 1; min-width: 0; background: none; color: var(--dim); border-radius: 24px; min-height: 56px; padding: 6px 0 4px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; font: 600 10.5px var(--font); font-stretch: 82%; letter-spacing: .01em; transition: color .2s var(--ease), transform .35s var(--spring); }
+  .tabbar button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .35s var(--spring); }
   .tabbar button[aria-selected="true"] { color: var(--text); }
-  .tabbar button svg { width: 24px; height: 24px; padding: 0; }
+  .tabbar button[aria-selected="true"] svg { transform: translateY(-1px) scale(1.08); stroke-width: 2; }
+  .tabbar .tstart { flex: 0 0 72px; color: var(--text); }
+  .tabbar .tstart .tsb { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--acc); color: var(--acc-ink);
+    margin-top: -26px; box-shadow: 0 8px 20px rgba(0,0,0,.35), 0 0 0 4px var(--bg); transition: transform .35s var(--spring), background-color .2s var(--ease); }
+  .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: currentColor; stroke: none; margin-left: 3px; }
+  .tabbar .tstart:active .tsb { transform: scale(.9); }
+  .tabbar .tstart.live .tsb { background: var(--bad); color: #fff; animation: pulse 1.6s ease-out infinite; }
+  .tabbar .tstart.live .tsb svg { margin-left: 0; }
 
   /* Lernmodus */
   #learn .sdots { display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 13px; }
   #learn .sdots .lmark { width: 24px; height: 12px; }
-  #learn .card { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); border-radius: 16px; padding: 16px; text-align: center; margin-bottom: 8px; }
-  #learn .card .num { font: 400 72px/1 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  #learn .card { background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: var(--r); padding: 18px; text-align: center; margin-bottom: 10px; }
+  #learn .card .num { font-size: 80px; line-height: 1; }
   #learn .card .num.wait { font: 600 20px/1.3 var(--font); letter-spacing: 0; color: var(--dim); padding: 24px 0; }
   #learn .card .info { font: 13px/1.45 var(--font); }
-  #learn .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-  #learn .grid button { min-height: 88px; font-size: 18px; border-radius: 16px; background: var(--card); color: var(--text); border: 2px solid transparent; box-shadow: var(--hi), 0 0 0 1px var(--edge); }
+  #learn .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  #learn .grid button { min-height: 88px; font-size: 18px; border-radius: 20px; background: var(--card); color: var(--text); border: 2px solid transparent; box-shadow: var(--hi), 0 0 0 1px var(--edge); }
   #learn .grid button.pred { border: 2px dashed var(--line2); }
   #learn .grid button.wide { grid-column: 1 / -1; min-height: 52px; font-size: 15px; }
   #learn .grid button:disabled { opacity: .35; }
   #learn .start { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; text-align: center; }
 
   /* Profile */
-  .prof { display: flex; align-items: center; gap: 12px; padding: 12px 16px; position: relative; background: transparent; }
+  .prof { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: transparent; }
   .prof .info { font: 13px/1.45 var(--font); }
-    .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--acc2); color: var(--bg); font-weight: 600; font-size: 17px; flex: none; }
-  .prof .name { font-size: 16px; display: flex; align-items: center; gap: 6px; }
+  .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--acc2); color: var(--bg); font: var(--num-st) var(--num-w) 17px var(--font); flex: none; }
+  .prof .name { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
   .prof.active .name::after { content: ""; width: 16px; height: 16px; flex: none; background: var(--acc2);
     -webkit-mask: var(--ic-check) center / contain no-repeat; mask: var(--ic-check) center / contain no-repeat; }
   .prof button.small { min-height: 32px; }
 
-  /* Segment-Umschalter */
-  .seg { display: flex; background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 3px; margin: 0 0 16px; }
-  .seg button { flex: 1; min-height: 32px; padding: 0 8px; border-radius: 9px; background: none; color: var(--dim); font-size: 13px; font-weight: 500; }
-  .seg button[aria-selected="true"] { background: var(--card2); color: var(--text); box-shadow: var(--hi2), 0 0 0 1px var(--edge); }
-  :root.light .seg { background: var(--card2); }
-  :root.light .seg button[aria-selected="true"] { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--edge); }
+  /* Segment-Umschalter mit gleitender Markierung */
+  .seg { display: flex; background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: 999px; padding: 4px; margin: 0 0 12px; }
+  .seg.sm { background: none; box-shadow: none; padding: 0; gap: 6px; justify-content: flex-start; }
+  .seg.sm button { flex: none; min-height: 32px; padding: 0 14px; font-size: 13px; box-shadow: 0 0 0 1px var(--line2); }
+  .seg.sm button[aria-selected="true"] { box-shadow: none; }
+  /* Statistik: drei Ansichten (Überblick, Verlauf, Trainings), damit jede auf einen Bildschirm passt */
+  #tabHist:not([data-v="sum"]) [data-view="sum"], #tabHist:not([data-v="chart"]) [data-view="chart"], #tabHist:not([data-v="list"]) [data-view="list"],
+  #tabHist:not([data-v="rec"]) [data-view="rec"], #tabHist[data-v="list"] #statRange { display: none; }
+  .titlerow { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; }
+  .titlerow h1.large { flex: 1; margin: 0; }
+  #statView button { padding: 0 4px; font-size: 13.5px; }
+  .tiles.strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .tiles.strip .tile { padding: 10px 10px 12px; border-radius: 16px; }
+  .tiles.strip .val { font-size: 22px; white-space: nowrap; }
+  .tiles.strip .val small { font-size: 12px; }
+  [data-view] h2:first-child, [data-view] > div > h2:first-child { margin-top: 4px; }
+  #statCoach .coach { margin: 0 0 4px; }
+  #statCalWrap h2 { margin-top: 16px; }
+  /* Einstellungen: Datenschutz als kurze Absätze */
+  .facts p { margin: 0; padding: 14px 20px; font-size: 15px; line-height: 1.4; color: var(--text2); }
+  .facts p + p { border-top: 1px solid var(--line); }
+  .seg button { flex: 1; min-height: 36px; padding: 0 8px; border-radius: 999px; background: none; color: var(--dim); font-size: 14px; font-weight: 600; }
+  .seg button:active { transform: scale(.97); }
+  .seg button[aria-selected="true"] { background: var(--acc); color: var(--acc-ink); }
 
   /* Home */
-  .sensorcard { position: relative; display: block; width: 100%; min-height: 128px; padding: 16px; margin-bottom: 20px; overflow: hidden;
-    background: var(--card); border: 1px solid var(--edge); box-shadow: var(--hi); color: var(--text); border-radius: 12px; text-align: left; font: 15px var(--font); }
-  .sensorcard .sc { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; max-width: 58%; }
-  .sensorcard .lbl { color: var(--text2); font-size: 13px; }
-  .sensorcard .big { font: 400 28px/1.1 var(--display); letter-spacing: 0; }
+  .sensorcard { position: relative; display: block; width: 100%; min-height: 76px; padding: 12px 20px; margin-bottom: 12px; overflow: hidden;
+    background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); color: var(--text); border-radius: var(--r); text-align: left; font: 15px var(--font); }
+  .sensorcard:active { transform: scale(.98); }
+  .sensorcard .sc { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px; max-width: 62%; }
+  .sensorcard .lbl { color: var(--dim); }
+  .sensorcard .big { font-size: 22px; line-height: 1.1; }
   .sensorcard .sline { display: flex; gap: 12px; font: 13px var(--font); color: var(--dim); white-space: nowrap; }
-  .sensorcard .sline b { font-weight: 400; color: var(--text2); }
+  .sensorcard .sline b { font-weight: 500; color: var(--text2); }
   .sensorcard .sline .ok-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
-  .sensorcard .obj { position: absolute; right: -36px; bottom: -28px; width: 220px; height: 128px; background: url(img/sensor-onyx.webp) center / contain no-repeat;
-    transform: rotate(-8deg); filter: drop-shadow(0 12px 20px rgba(0,0,0,.45)); transition: opacity .3s var(--ease); }
-  .sensorcard.none .obj { opacity: .5; }
+  .sensorcard .obj { position: absolute; right: -16px; bottom: -28px; width: 150px; height: 96px; background: url(img/sensor-onyx.webp) center / contain no-repeat;
+    transform: rotate(-8deg); filter: drop-shadow(0 12px 20px rgba(0,0,0,.45)); transition: opacity .3s var(--ease), transform .6s var(--spring); }
+  .sensorcard:not(.none) .obj { transform: rotate(-4deg) translateY(-4px); }
+  .sensorcard.none .obj { opacity: .45; }
   :root[data-theme="kreide"] .obj { background-image: url(img/sensor-kreide.webp); filter: drop-shadow(0 10px 16px rgba(26,23,20,.18)); }
   :root[data-theme="court"] .obj { background-image: url(img/sensor-court.webp); }
-  .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .tiles.three .val { font-size: 24px; }
-  .tiles.three .tile { padding: 12px; }
-  .tile .val small { font: 400 14px var(--display); color: var(--dim); letter-spacing: 0; }
-  .tile .delta { font: 13px/1.45 var(--font); margin-top: 4px; color: var(--dim); white-space: nowrap; }
-  .tile .delta b { font-weight: 400; color: var(--text2); }
-  .tile .delta.up b { color: var(--ok); } .tile .delta.down b { color: var(--orange); }
-  #statTiles { margin-bottom: 4px; }
+  .tiles.three .tile { padding: 14px; }
+  .tile .val small { font: 700 14px var(--font); color: var(--dim); letter-spacing: 0; }
+  .delta { font: 13px/1.45 var(--font); margin-top: 4px; color: var(--dim); white-space: nowrap; }
+  .delta b { font-weight: 600; color: var(--text2); }
+  .delta.up b { color: var(--ok); } .delta.down b { color: var(--orange); }
+  #statTiles { margin: 10px 0 4px; }
 
   /* Statistik */
   .legend .lg-dash { width: 12px !important; height: 0 !important; border-radius: 0 !important; border-top: 1.5px dashed var(--text2); vertical-align: 3px !important; }
   #lStats { font: 13px/1.45 var(--font); }
   .legend .lg-best { background: var(--acc2); } .legend .lg-avg { background: var(--text2); } .legend .lg-cnt { background: var(--chart); }
-  .rec { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; position: relative; background: transparent; }
-    .rec .grow { min-width: 0; } .rec .info { font: 13px/1.45 var(--font); }
-  .rec .v { font: 400 16px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rec { display: flex; align-items: baseline; gap: 12px; padding: 7px 20px; position: relative; background: transparent; }
+  .rec .grow { min-width: 0; } .rec .info { font: 13px/1.45 var(--font); }
+  .rec .v { font-size: 18px; white-space: nowrap; }
+  /* Kalender: ein Kästchen pro Tag, je mehr Sprünge, desto kräftiger */
+  /* Serie (wie bei Duolingo): große Zahl, Flamme, die sieben Tage der Woche */
+  .streak-card { padding: 14px 18px 12px; }
+  .sk-top { display: flex; align-items: center; justify-content: space-between; }
+  .sk-n { font-size: 48px; line-height: .9; color: var(--acc2); }
+  .sk-n.off { color: var(--text2); }
+  .sk-l { font-weight: 600; margin-top: 4px; }
+  .sk-flame svg { width: 52px; height: 52px; fill: var(--acc2); filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--acc2) 45%, transparent)); }
+  .sk-flame.off svg { fill: var(--card2); filter: none; }
+  .sk-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; text-align: center; }
+  .sk-week span { font-size: 11px; font-weight: 600; color: var(--dim); }
+  .sk-week i { display: grid; place-items: center; width: 30px; height: 30px; margin: 3px auto 0; border-radius: 50%; background: var(--card2); color: var(--bg); }
+  .sk-week i.on { background: var(--acc2); }
+  .sk-week i.on svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .sk-week i.today { box-shadow: 0 0 0 2px var(--text2); }
+  .sk-week i.fut { background: transparent; box-shadow: inset 0 0 0 1.5px var(--card2); }
+  .sk-foot { margin-top: 8px; color: var(--text2); font-size: 13px; }
+  /* Monatskalender: Trainingstage als volle Kreise, Tage in Folge verbunden, antippen öffnet das Training */
+  .mcal { padding: 6px 12px 10px; margin-top: 8px; }
+  .mcal .mh { display: flex; align-items: center; justify-content: space-between; }
+  .mcal .mh b { font-weight: 650; }
+  .mcal .mh button { width: 44px; min-height: 36px; padding: 0; border-radius: 10px; background: none; color: var(--text); font-size: 22px; }
+  .mcal .mh button:disabled { opacity: .25; }
+  .mcal .mg { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+  .mcal .wd { font-size: 11px; font-weight: 600; color: var(--dim); padding-bottom: 4px; }
+  .mcal .d { position: relative; height: 30px; min-height: 0; display: grid; place-items: center; font: 500 14px var(--font); color: var(--text2); border: 0; border-radius: 0; background: none; padding: 0; }
+  .mcal .d.fut { color: var(--dim); opacity: .5; }
+  .mcal .d.today { color: var(--text); font-weight: 700; }
+  .mcal .d.today::after { content: ''; position: absolute; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text2); }
+  .mcal button.d { color: var(--bg); font-weight: 700; z-index: 0; }
+  .mcal button.d::before { content: ''; position: absolute; inset: 0 calc(50% - 15px); border-radius: 15px; background: var(--acc2); z-index: -1; }
+  .mcal button.d.jl::before { left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .mcal button.d.jr::before { right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .mcal .mf { margin-top: 4px; color: var(--dim); font-size: 12px; text-align: center; }
+  /* Listen statt breiter Tabellen: nichts muss seitlich gescrollt werden */
+  .tlist { padding: 0; }
+  .trow { display: flex; align-items: center; gap: 12px; padding: 9px 18px; }
+  .trow + .trow { border-top: 1px solid var(--line); }
+  .trow .grow { min-width: 0; }
+  .trow .name { font-weight: 600; }
+  .trow .info { font-size: 13px; line-height: 1.35; }
+  .trow .tv { text-align: right; white-space: nowrap; }
+  .trow .tv b { font-weight: var(--num-w); font-stretch: var(--num-s); font-size: 22px; font-variant-numeric: tabular-nums; }
+  .trow .tv small { color: var(--dim); font-size: 12px; }
+  .trow select { font: 600 13px var(--font); background: var(--card2); color: var(--text); border: 0; border-radius: 8px; padding: 5px 8px; margin: 4px 6px 0 0; max-width: 150px; }
+  .trow.fake { opacity: .45; }
 
   /* Rangliste */
-  .rk { display: flex; align-items: center; gap: 12px; padding: 12px 16px; position: relative; background: transparent; min-height: 64px; }
-    .rk .pos { width: 28px; text-align: center; font: 13px var(--font); color: var(--dim); flex: none; }
-  .rk.p1 .pos { color: var(--acc2); } .rk.p2 .pos, .rk.p3 .pos { color: var(--text); }
-  .rk .name { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rk { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: transparent; min-height: 68px; }
+  .rk .pos { width: 28px; height: 28px; display: grid; place-items: center; font: var(--num-st) var(--num-w) 15px var(--font); color: var(--dim); flex: none; border-radius: 50%; }
+  .rk.p1 .pos { background: var(--acc2); color: #1a1408; }
+  .rk.p2 .pos { background: #c9c1b5; color: #1a1714; }
+  .rk.p3 .pos { background: #b0805a; color: #1a1408; }
+  .rk .name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rk .info { font: 13px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rk span.del { display: inline-block; width: 44px; flex: none; }
-  .rk .v { font: 400 20px var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .rk .v small { font-size: 13px; color: var(--dim); font-weight: 500; }
-  .rk.me { background: var(--card2); }
+  .rk .v { font-size: 22px; white-space: nowrap; }
+  .rk .v small { font: 600 13px var(--font); color: var(--dim); letter-spacing: 0; }
+  .rk.me { background: color-mix(in srgb, var(--acc2) 9%, transparent); }
   .rk .del { min-height: 44px; min-width: 44px; padding: 0; background: none; color: var(--dim); display: grid; place-items: center; border-radius: 22px; }
   .rk .del svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
   textarea.code { height: 96px; word-break: break-all; resize: none; }
   textarea.code.one { height: 56px; font-size: 22px; letter-spacing: .08em; text-transform: uppercase; }
   textarea.code.big { height: 72px; font-size: 32px; font-weight: 600; letter-spacing: .1em; text-align: center; padding-top: 16px; }
-  .mono { font-variant-numeric: tabular-nums; letter-spacing: .06em; font-weight: 600; }
+  .mono { font-variant-numeric: tabular-nums; letter-spacing: .06em; font-weight: 700; }
   h2.teamh { display: flex; align-items: center; gap: 8px; }
   h2.teamh > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .teamact { display: flex; gap: 4px; }
-  button.link { background: none; color: var(--tint); min-height: 36px; padding: 0 8px; font-size: 13px; font-weight: 600; border-radius: 8px; }
+  button.link { background: none; color: var(--tint); min-height: 36px; padding: 0 8px; font-size: 12px; font-weight: 700; border-radius: 8px; letter-spacing: 0; text-transform: none; }
   button.link.destr { color: var(--bad); }
   #rankStatus { cursor: pointer; }
   .mine .big2 { font-size: 15px; color: var(--dim); margin-top: 4px; }
 
   /* kompakte Kacheln: kleine Beschriftung, große Zahl */
   #stats { margin-top: 24px; }
-  .tile.tl { display: block; width: 100%; min-height: 0; border: 1px solid var(--edge); border-radius: 12px; text-align: left; padding: 12px; color: var(--text); font: inherit; box-shadow: var(--hi); background: var(--card); }
-  .tile.tl:active { background: var(--card2); opacity: 1; }
-  .tile.tl .lbl { font: 13px var(--font); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile.tl .val { font-size: 22px; margin-top: 8px; white-space: nowrap; }
+  .tile.tl { display: block; width: 100%; min-height: 0; border-radius: 20px; text-align: left; padding: 14px; color: var(--text); font: inherit; box-shadow: var(--hi), 0 0 0 1px var(--edge); background: var(--card); }
+  .tile.tl:active { background: var(--card2); opacity: 1; transform: scale(.97); }
+  .tile.tl .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.tl .val { font-size: 24px; margin-top: 8px; white-space: nowrap; }
   .tile.tl .val small { font-size: 13px; }
   details.more h2 { margin-top: 20px; }
   #clfInfo { font: 13px/1.45 var(--font); margin-top: 4px; }
+
+  /* Zusammenfassung */
+  .sum-hero { text-align: center; padding: 4px 0 14px; }
+  .sum-hero .v { font-size: 88px; line-height: .95; }
+  .sum-hero .v small { font: 700 24px var(--font); color: var(--dim); margin-left: 4px; letter-spacing: 0; }
+  .sum-hero .l { color: var(--dim); font-size: 14px; margin-top: 6px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--acc2); color: #1a1408; margin-bottom: 14px; animation: pop .6s var(--spring) .2s both; }
+  .badge svg { width: 14px; height: 14px; fill: currentColor; }
+  #sum .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #sum .tiles .val { font-size: 24px; }
+  #sumCoach { margin-top: 16px; }
+  #sum h1.large { font-size: 28px; }
 
   /* Begrüßung: oben das Logo, seine zwei Balken zeigen die Sensoren */
   #welcome .wmark { display: flex; justify-content: center; margin-top: 12px; }
   #welcome .wmark svg { width: 40px; height: auto; fill: var(--text); display: block; }
   #welcome .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
-  #welcome .whello { color: var(--dim); font-size: 15px; font-weight: 500; min-height: 20px; }
-  #welcome .hero-q { margin: 12px 0 32px; max-width: 14ch; }
+  #welcome .whello { color: var(--dim); font: 600 12px var(--font); letter-spacing: .09em; text-transform: uppercase; min-height: 20px; }
+  #welcome .hero-q { margin: 14px 0 36px; max-width: 13ch; animation: pop .6s var(--spring); }
   #welcome .wgo { max-width: 320px; }
   #welcome .wfoot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 4px; }
-  .wsens { background: none; color: var(--dim); min-height: 44px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 360px; border-radius: 12px; }
+  .wsens { background: none; color: var(--dim); min-height: 44px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 360px; border-radius: var(--r2); }
   .wsens .s { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 13px var(--font); }
   .wsens .s i { display: block; width: 148px; height: 86px; background: url(img/sensor-onyx.webp) center / contain no-repeat;
-    filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); transition: opacity .4s var(--ease), filter .4s var(--ease); }
-  .wsens .s.off i { opacity: .28; filter: grayscale(1) drop-shadow(0 12px 18px rgba(0,0,0,.5)); }
+    filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); transition: opacity .4s var(--ease), filter .4s var(--ease), transform .6s var(--spring); }
+  .wsens .s.off i { opacity: .28; filter: grayscale(1) drop-shadow(0 12px 18px rgba(0,0,0,.5)); transform: translateY(4px); }
   :root[data-theme="kreide"] .wsens .s i { background-image: url(img/sensor-kreide.webp); filter: drop-shadow(0 10px 14px rgba(26,23,20,.16)); }
   :root[data-theme="court"] .wsens .s i { background-image: url(img/sensor-court.webp); }
-  .wsens .s b { color: var(--text2); font-weight: 400; }
+  .wsens .s b { color: var(--text2); font-weight: 500; }
   .wsens .s b.low { color: var(--orange); } .wsens .s b.crit { color: var(--bad); }
   .wlinks { display: flex; align-items: center; gap: 4px; color: var(--dim); }
-  .wlinks .navbtn { color: var(--dim); font-size: 14px; font-weight: 400; padding: 0 8px; }
+  .wlinks .navbtn { color: var(--dim); font-size: 14px; font-weight: 500; padding: 0 8px; }
 
   /* Kalibrieren */
   .calmid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
   .rings { display: flex; gap: 24px; margin-bottom: 40px; }
   .ringbox { position: relative; width: 128px; height: 128px; }
   .ringbox svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-  .ringbox circle { fill: none; stroke-width: 8; }
+  .ringbox circle { fill: none; stroke-width: 9; }
   .ringbox .rbg { stroke: var(--card2); }
   .ringbox .rfg { stroke: var(--text); stroke-linecap: round; stroke-dasharray: 326.7; stroke-dashoffset: 326.7; transition: stroke-dashoffset .35s var(--ease), stroke .3s var(--ease); }
   .ringbox.done .rfg { stroke: var(--acc2); }
   .ringbox.fail .rfg { stroke: var(--bad); }
   .ringbox.off { opacity: .35; }
-  .ringbox .rlbl { position: absolute; inset: 0; display: grid; place-items: center; font: 400 32px var(--display); }
+  .ringbox .rlbl { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; }
   .ringbox .rlbl svg { width: 36px; height: 36px; transform: none; fill: none; stroke: var(--acc2); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .ringbox .rsub { position: absolute; left: 0; right: 0; bottom: -24px; font: 13px var(--font); color: var(--dim); }
-  .caltext { font: 400 28px/1.15 var(--display); letter-spacing: 0; color: var(--text); margin: 0 0 8px; max-width: 16ch; }
+  .caltext { font: var(--title-w) 28px/1.15 var(--font); font-stretch: var(--title-s); letter-spacing: -.01em; text-transform: none; color: var(--text); margin: 0 0 8px; max-width: 16ch; }
   .calhint { color: var(--dim); font-size: 15px; margin: 0; max-width: 30ch; min-height: 40px; }
 
-  #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #24211e; color: #f7f1e8;
-    padding: 12px 20px; border-radius: 10px; font-size: 14px; display: none; max-width: 90vw; z-index: 10; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.24); }
-  @media (max-width: 380px) { .last .num { font-size: 80px; } h1.large { font-size: 30px; } }
+  #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #24211e; color: #f7f1e8;
+    padding: 12px 20px; border-radius: 999px; font: 500 14px var(--font); display: none; max-width: 90vw; z-index: 10; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.3); animation: pop .4s var(--spring); }
+  @media (max-width: 380px) { .last .num { font-size: 92px; } h1.large { font-size: 30px; } .ring { width: 100px; height: 100px; } .week { gap: 16px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0s !important; } }
 </style>
 </head>
@@ -447,32 +603,27 @@
     <button id="pillR" class="spill" aria-label="Rechter Sensor"></button>
     <button id="btnSession" class="navbtn destr" hidden>Beenden</button>
   </div>
+  <div id="trainEyebrow" class="eyebrow"></div>
   <h1 id="trainTitle" class="large">Training</h1>
   <div id="viewBanner" class="subtitle" hidden><span id="viewTitle"></span></div>
   <div id="battWarn"></div>
 
   <div id="idle">
     <button id="homeSensors" class="sensorcard" aria-label="Sensoren"></button>
-    <div class="group hero">
-      <p class="info">Wenn du ohne Start springst, beginnt das Training von selbst.</p>
-      <div class="stack">
-        <button id="btnStart" class="wide">Training starten</button>
-        <button id="btnLearn" class="tinted wide">Mit Lernmodus starten</button>
-      </div>
-    </div>
     <div id="homeWeek"></div>
+    <div id="homeCoach"></div>
     <div id="lastSess"></div>
   </div>
 
   <div id="live" hidden>
     <div id="liveCtrl" class="runbar">
-      <div><div class="cap">Zeit</div><span id="sessTime">00:00</span></div>
+      <div><div class="cap"><i class="live"></i>Zeit</div><span id="sessTime">00:00</span></div>
       <div><div class="cap">Sprünge</div><span id="sessCount">0</span></div>
       <button id="btnLearn2" class="tinted small">Lernmodus</button>
     </div>
 
     <div class="group last">
-      <div><span id="lastH" class="num">–</span> <span class="unit">cm</span></div>
+      <div><span id="lastH" class="num" aria-live="polite">–</span> <span class="unit">cm</span></div>
       <div id="lastSub" class="sub">Letzter Sprung</div>
       <div id="typeBtns" class="typebtns"></div>
       <div id="clfInfo" class="info"></div>
@@ -487,19 +638,14 @@
     <div class="chartbox"><canvas id="chartF" style="height:120px"></canvas></div>
 
     <h2>Nach Sprungart</h2>
-    <div class="tablewrap"><table id="typeTable"></table></div>
+    <div id="typeTable" class="group tlist"></div>
 
     <h2>Was noch drin ist</h2>
     <div id="insight" class="note"></div>
 
     <details class="fold">
       <summary>Alle Sprünge</summary>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th class="l">Zeit</th><th class="l">Art</th><th class="l">Fuß</th><th>Höhe</th><th>Anlauf</th><th>Rhythmus (ms)</th><th>Kontakt</th><th>RSI</th><th>Landung</th></tr></thead>
-          <tbody id="jumpRows"></tbody>
-        </table>
-      </div>
+      <div id="jumpRows" class="group tlist"></div>
     </details>
 
     <div id="viewActions" hidden>
@@ -514,43 +660,39 @@
 <!-- ================= Tab: Statistik ================= -->
 <div id="tabHist" class="page" hidden>
   <div class="nav"></div>
-  <h1 id="statTitle" class="large">Statistik</h1>
-  <div id="statRange" class="seg" role="tablist" aria-label="Zeitraum">
+  <div class="titlerow"><h1 id="statTitle" class="large">Statistik</h1>
+  <div id="statRange" class="seg sm" role="tablist" aria-label="Zeitraum">
     <button data-r="7" role="tab">7 Tage</button><button data-r="30" role="tab">30 Tage</button><button data-r="0" role="tab">Alles</button>
+  </div></div>
+  <div id="statView" class="seg" role="tablist" aria-label="Ansicht">
+    <button data-v="sum" role="tab">Überblick</button><button data-v="chart" role="tab">Verlauf</button><button data-v="rec" role="tab">Rekorde</button><button data-v="list" role="tab">Trainings</button>
   </div>
-  <div id="statTiles" class="tiles"></div>
-  <div id="statCharts">
+  <div data-view="sum">
+    <div id="statStreak" class="group streak-card"></div>
+    <div id="statCalWrap"><div id="statCal" class="group mcal"></div></div>
+    <div id="statTiles" class="tiles strip"></div>
+  </div>
+  <div data-view="chart"><div id="statCoach"></div><div id="statCharts">
     <h2>Sprunghöhe pro Training</h2>
     <div class="chartbox">
       <div class="chead"><div class="lbl">Bester Sprung im letzten Training</div><div id="trendVal" class="val"></div><div id="trendHint" class="hint"></div></div>
       <canvas id="chartTrend"></canvas>
       <div class="legend"><span><i class="lg-best"></i>Bester Sprung</span><span><i class="lg-avg"></i>Schnitt</span><span><i class="lg-cnt"></i>Sprünge (unten)</span></div></div>
     <h2>Sprünge pro Woche</h2>
-    <div class="chartbox"><canvas id="chartWeek" style="height:120px"></canvas></div>
+    <div class="chartbox"><canvas id="chartWeek" style="height:80px"></canvas></div>
+  </div></div>
+  <div data-view="rec"><div id="statRecWrap">
     <h2>Nach Sprungart</h2>
-    <div class="tablewrap"><table id="statTypes"></table></div>
+    <div id="statTypes" class="group tlist"></div>
     <h2>Rekorde</h2>
     <div id="statRecords" class="group"></div>
+  </div></div>
+
+  <div data-view="list">
+    <div id="histList" class="group"><div class="empty">Noch keine Trainings.</div></div>
+    <p id="histFoot" class="foot">Zum Löschen nach links wischen.</p>
   </div>
 
-  <h2>Trainings</h2>
-  <div id="histList" class="group"><div class="empty">Noch keine Trainings.</div></div>
-  <p id="histFoot" class="foot">Zum Löschen nach links wischen.</p>
-
-  <h2>Trainingsplan mit KI</h2>
-  <div class="group">
-    <button id="btnExport" class="cell tint">Daten für KI teilen</button>
-  </div>
-  <p class="foot">Gibt deine Trainings der letzten 4 Wochen als Text mit einem fertigen Prompt aus. Den schickst du an die KI, die du sowieso nutzt. Position und Ziel trägst du in den Einstellungen ein.</p>
-
-  <h2>Sichern und Übernehmen</h2>
-  <div class="group">
-    <button id="btnBackup" class="cell tint">Alle Trainings als JSON-Datei sichern</button>
-    <button id="btnImport" class="cell tint">Trainings aus JSON-Datei übernehmen</button>
-  </div>
-  <input id="fileImport" type="file" accept=".json,application/json" hidden>
-  <p id="backupInfo" class="foot"></p>
-  <p class="foot">Mit „Übernehmen“ holst du Trainings aus der Web-App oder von einem anderen Gerät in dieses Profil. Schon vorhandene Trainings werden übersprungen.</p>
 </div>
 
 <!-- ================= Tab: Rangliste ================= -->
@@ -565,7 +707,7 @@
       <div class="stack"><button id="rankJoinBtn" class="wide">Mitmachen</button></div>
     </div>
     <p id="rankJoinErr" class="foot" style="color:var(--orange)"></p>
-    <p class="foot">Hochgeladen werden nur dein Name, dein Farbschema, Rekord, Top 5 und die Zahl der Sprünge der letzten 7 Tage. Keine Trainings, kein Gewicht, keine Größe. Sehen können das nur Freunde, die du hinzufügst, und Leute in deinen Teams. Ein Konto mit E-Mail brauchst du nicht. Austreten löscht alles auf dem Server. Dein Profilname ist für deine Freunde und Teams sichtbar, ein Spitzname reicht. Bist du jünger als 16, frag vorher deine Eltern. <a href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer" style="color:var(--tint)">Datenschutz</a></p>
+    <p class="foot">Hochgeladen werden nur Name, Farbschema, Rekord, Top 5 und die Sprünge der Woche. Unter 16: frag vorher deine Eltern. <button class="link" data-sub="subLegal">Mehr zum Datenschutz</button></p>
     <div class="group" style="margin-top:20px"><button id="rankRestore" class="cell tint">Ich habe einen Wiederherstellungscode</button></div>
   </div>
 
@@ -593,12 +735,13 @@
       <button id="btnRecovery" class="cell tint">Wiederherstellungscode anzeigen</button>
       <button id="btnLeaveRank" class="cell destr">Aus der Rangliste austreten</button>
     </div>
-    <p class="foot">Den Wiederherstellungscode brauchst du, wenn du das Handy wechselst oder die App neu installierst. Ohne ihn ist dein Ranglisten-Konto dann weg (die Trainings sicherst du extra unter Statistik).</p>
+    <p class="foot">Brauchst du beim Handywechsel, sonst ist das Ranglisten-Konto weg.</p>
   </div>
 </div>
 
 <!-- ================= Tab: Einstellungen ================= -->
 <div id="tabSet" class="page" hidden>
+  <div id="setMain">
   <div class="nav"></div>
   <h1 class="large">Einstellungen</h1>
 
@@ -607,62 +750,115 @@
   </div>
   <div class="group">
     <button id="btnSensors" class="cell"><span class="grow">Sensoren</span><span id="sensSum" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="cell" data-sub="subBody"><span class="grow">Körper und Wochenziel</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="cell" data-sub="subMeasure"><span class="grow">Messung</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="cell" data-sub="subAI"><span class="grow">Angaben für die KI</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
 
-  <h2>Profil</h2>
+  <h2>Farbschema</h2>
+  <div class="group"><div id="themes" class="themes"></div></div>
+
   <div class="group">
+    <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.30.1</span></p>
+  </div>
+
+  <div id="subBody" class="sub" hidden>
+    <div class="nav"><button class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Einstellungen</button></div>
+    <h1 class="large">Körper und Ziel</h1>
+    <div class="group">
     <label class="field"><span>Name</span><input id="inName" class="wide" type="text" maxlength="30"></label>
     <label class="field"><span>Körpergewicht</span><input id="inMass" type="text" inputmode="decimal" autocomplete="off"><span class="unit">kg</span></label>
     <label class="field"><span>Körpergröße</span><input id="inHeight" type="number" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
+    <label class="field"><span>Wochenziel</span><input id="inWeekGoal" type="number" min="1" max="14" step="1" inputmode="numeric"><span class="unit">Trainings</span></label>
+    </div>
+    <p class="foot">Gewicht für Absprungkraft und Leistung, Größe für die Schrittlänge. Das Wochenziel füllt den Ring auf Home.</p>
   </div>
-  <p class="foot">Das Gewicht braucht die App für Absprungkraft und Leistung, die Größe für den Startwert der Schrittlänge.</p>
 
-  <h2>Für den KI-Trainingsplan</h2>
-  <div class="group">
+  <div id="subMeasure" class="sub" hidden>
+    <div class="nav"><button class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Einstellungen</button></div>
+    <h1 class="large">Messung</h1>
+    <h2>Lage der Sensoren</h2>
+    <div class="group">
+      <button id="btnCalSensors" class="cell tint">Sensoren kalibrieren</button>
+    </div>
+    <p id="calFoot" class="foot">Einmal stampfen, still stehen, mit jeder Fußspitze hinter dir auftippen. Braucht Firmware v3.5.</p>
+    <h2>Schritte</h2>
+    <div class="group">
+    <label class="field"><span>Schrittlänge</span><input id="inStep" type="text" inputmode="decimal" autocomplete="off"><span class="unit">m</span></label>
+    <button id="btnCalib" class="cell tint">Schrittlänge messen</button>
+    </div>
+    <p class="foot">Zum Messen eine bekannte Strecke laufen, z. B. 18 m (eine Feldlänge).</p>
+    <h2>Sprunghöhe</h2>
+    <div class="group">
+    <label class="field"><span>Landung tiefer als Absprung</span><input id="inDrop" type="text" inputmode="decimal" autocomplete="off"><span class="unit">cm</span></label>
+    </div>
+    <p class="foot">Ausgleich für die Landung mit gebeugten Beinen. 5 cm ist der Mittelwert aus einer Studie mit 27 Personen (Yamashita u. a. 2020), 0 schaltet ihn aus.</p>
+  </div>
+
+  <div id="subAI" class="sub" hidden>
+    <div class="nav"><button class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Einstellungen</button></div>
+    <h1 class="large">Angaben für die KI</h1>
+    <div class="group">
     <label class="field"><span>Position</span>
       <select id="inPos"><option value="">keine Angabe</option><option>Außenangriff</option><option>Diagonal</option><option>Mittelblock</option><option>Zuspiel</option><option>Libero</option></select></label>
     <label class="field"><span>Ziel</span><textarea id="inGoal" rows="2" maxlength="300" placeholder="z. B. höher springen"></textarea></label>
     <label class="field"><span>Trainingstage</span><input id="inDays" class="wide" type="text" maxlength="80" placeholder="z. B. Mo, Mi, Sa Spiel"></label>
+    </div>
+    <p class="foot">Stehen im Text von „Daten für KI teilen“. Die App schickt nichts weg.</p>
   </div>
-  <p class="foot">Diese Angaben stehen im Text für die KI. Die App schickt sie nicht weg.</p>
 
-  <h2>Lage der Sensoren</h2>
-  <div class="group">
-    <button id="btnCalSensors" class="cell tint">Sensoren kalibrieren</button>
+  <div id="subData" class="sub" hidden>
+    <div class="nav"><button class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Einstellungen</button></div>
+    <h1 class="large">Daten und Sicherung</h1>
+    <div class="group">
+      <button id="btnExport" class="cell tint">Daten für KI teilen</button>
+    </div>
+    <p class="foot">Deine Trainings der letzten 4 Wochen als Text mit fertigem Prompt, für die KI deiner Wahl.</p>
+    <h2>Sichern und Übernehmen</h2>
+    <div class="group">
+      <button id="btnBackup" class="cell tint">Alle Trainings sichern (JSON)</button>
+      <button id="btnImport" class="cell tint">Trainings übernehmen (JSON)</button>
+    </div>
+    <input id="fileImport" type="file" accept=".json,application/json" hidden>
+    <p id="backupInfo" class="foot"></p>
+    <p class="foot">„Übernehmen“ holt Trainings aus der Web-App oder von einem anderen Gerät. Doppelte werden übersprungen.</p>
   </div>
-  <p id="calFoot" class="foot">Einmal stampfen, kurz still stehen, mit jeder Fußspitze hinter dir auftippen. Danach weiß die App, wie die Sensoren auf dem Schuh sitzen. Vor dem Training fragt sie nur nach, wenn ein Sensor anders sitzt als beim letzten Mal. Braucht Firmware v3.5.</p>
 
-  <h2>Schritte</h2>
-  <div class="group">
-    <label class="field"><span>Schrittlänge</span><input id="inStep" type="text" inputmode="decimal" autocomplete="off"><span class="unit">m</span></label>
-    <button id="btnCalib" class="cell tint">Schrittlänge messen</button>
-  </div>
-  <p class="foot">Zum Messen: antippen, eine bekannte Strecke laufen (z. B. 18 m, einmal die Feldlänge), dann „Fertig“ tippen und die Strecke eingeben. Gemessen ist genauer als der Wert aus der Körpergröße.</p>
-
-  <h2>Sprunghöhe</h2>
-  <div class="group">
-    <label class="field"><span>Landung tiefer als Absprung</span><input id="inDrop" type="text" inputmode="decimal" autocomplete="off"><span class="unit">cm</span></label>
-  </div>
-  <p class="foot">Gleicht aus, dass man mit leicht gebeugten Beinen landet und die Flugzeit dadurch länger wird. 5 cm ist der Mittelwert aus einer Messung mit 27 Personen (Yamashita u. a. 2020). 0 = keine Korrektur.</p>
-
-  <h2>Farbschema</h2>
-  <div class="group"><div id="themes" class="themes"></div></div>
-  <p class="foot">Die Gehäusefarben der Sensoren. Jedes Profil merkt sich sein eigenes Schema.</p>
-
-  <h2>Datenschutz</h2>
-  <div class="group">
-    <a class="cell tint" href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
+  <div id="subLegal" class="sub" hidden>
+    <div class="nav"><button class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Einstellungen</button></div>
+    <h1 class="large">Datenschutz</h1>
+    <div class="group">
+      <a class="cell tint" href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
     <a class="cell tint" href="https://faltumtracker.de/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
+    </div>
+    <h2>Auf diesem Gerät</h2>
+    <div class="group facts">
+      <p>Profile, Trainings und Einstellungen bleiben auf diesem Gerät.</p>
+      <p>Wer die App löscht (im Browser: die Websitedaten), löscht auch die Trainings. Sichern kannst du sie unter „Daten und Sicherung“.</p>
+      <p>Auf einem geteilten Gerät, z. B. einem Team-Tablet, sieht jeder alle Profile.</p>
+    </div>
+    <h2>Rangliste (freiwillig)</h2>
+    <div class="group facts">
+      <p>Hochgeladen werden nur Name, Farbschema, Rekord, Top 5 und die Sprünge der letzten 7 Tage. Keine Trainings, kein Gewicht, keine Größe.</p>
+      <p>Sehen können das nur Freunde, die du hinzufügst, und deine Teams. Ein Spitzname reicht, eine E-Mail brauchst du nicht.</p>
+      <p>Austreten löscht alles auf dem Server. Bist du jünger als 16, frag vorher deine Eltern.</p>
+      <p>Den Wiederherstellungscode brauchst du beim Handywechsel. Ohne ihn ist das Ranglisten-Konto dann weg.</p>
+    </div>
+    <h2>KI</h2>
+    <div class="group facts">
+      <p>„Daten für KI teilen“ erzeugt nur Text. Was du in eine KI einfügst, geht an deren Anbieter und gilt nach dessen Regeln.</p>
+    </div>
   </div>
-  <p class="foot">Profile, Trainings und Einstellungen bleiben nur auf diesem Gerät. Nur wenn du bei der Rangliste mitmachst, gehen Name, Farbschema, Rekord, Top 5 und Sprünge der Woche an den Faltum-Server. Auf einem geteilten Gerät (z. B. Team-Tablet) sieht jeder, der die App öffnet, alle Profile. Wer die App löscht (oder in der Web-App die Websitedaten), löscht auch die Trainings. Sichern kannst du sie im Tab „Statistik“ als JSON-Datei.</p>
-
-  <p class="foot" style="text-align:center;margin-top:28px">Faltum <span class="ver">v0.29</span></p>
 </div>
 
 <!-- ================= Tab-Leiste ================= -->
 <nav class="tabbar" role="tablist"><div class="in">
   <button data-tab="train" role="tab" aria-selected="true"><svg viewBox="0 0 26 26"><path d="M3.5 12 13 4l9.5 8"/><path d="M6 10v11.5h5v-6.5h4v6.5h5V10"/></svg>Home</button>
   <button data-tab="hist" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><path d="M4 22h18"/><path d="M7 18v-5M12 18V7M17 18v-8"/></svg>Statistik</button>
+  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg></span>Start</button>
   <button data-tab="rank" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><path d="M8 4h10v6a5 5 0 0 1-10 0z"/><path d="M8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M18 6h3.5v1.5A3.5 3.5 0 0 1 18 11"/><path d="M13 15v4M9 22h8M10 19h6"/></svg>Rangliste</button>
   <button data-tab="set" role="tab" aria-selected="false"><svg viewBox="0 0 26 26"><path d="M20.84 10.60 L23.41 10.98 L23.41 15.02 L20.84 15.40 L20.24 16.85 L21.79 18.93 L18.93 21.79 L16.85 20.24 L15.40 20.84 L15.02 23.41 L10.98 23.41 L10.60 20.84 L9.15 20.24 L7.07 21.79 L4.21 18.93 L5.76 16.85 L5.16 15.40 L2.59 15.02 L2.59 10.98 L5.16 10.60 L5.76 9.15 L4.21 7.07 L7.07 4.21 L9.15 5.76 L10.60 5.16 L10.98 2.59 L15.02 2.59 L15.40 5.16 L16.85 5.76 L18.93 4.21 L21.79 7.07 L20.24 9.15Z"/><circle cx="13" cy="13" r="3.4"/></svg>Einstellungen</button>
 </div></nav>
@@ -688,7 +884,7 @@
       <label class="field"><span>Körpergröße</span><input id="oHeight" type="number" min="120" max="230" step="1" inputmode="numeric" placeholder="z. B. 185"><span class="unit">cm</span></label>
       <div id="oHeightErr" class="ferr" hidden></div>
     </div>
-    <p class="foot">Gewicht und Größe braucht die App, um Absprungkraft und Laufstrecke zu berechnen. Alles bleibt auf diesem Handy.</p>
+    <p class="foot">Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.</p>
     <span class="spacer"></span>
     <div class="bottom"><button id="oGo2" class="wide" disabled>Weiter</button></div>
   </div>
@@ -698,7 +894,7 @@
     <div class="mid">
       <div class="bticon"><svg viewBox="0 0 30 30"><path d="M9 9l12 12-6 5V4l6 5L9 21"/></svg></div>
       <h1 class="large">Sensoren per Bluetooth</h1>
-      <p>Die Sensoren funken ihre Messungen per Bluetooth an dein Handy. Die App verbindet sich nur mit Faltum-Sensoren.</p>
+      <p>Die Sensoren funken per Bluetooth an dein Handy. Die App verbindet sich nur mit Faltum-Sensoren.</p>
       <p id="oBtHow">Nach dem Tippen öffnet Chrome eine Liste. Wähl dort VB-Schuh-L oder VB-Schuh-R. Den zweiten Sensor verbindest du gleich danach.</p>
       <div id="oBtWarn" class="warn" hidden></div>
     </div>
@@ -767,13 +963,13 @@
       <button id="btnSyncTest" class="cell tint">Test starten</button>
       <button id="btnSyncApply" class="cell tint" hidden>Versatz übernehmen</button>
     </div>
-    <p class="foot">Beide Sensoren in die Hände nehmen und fünfmal kräftig mit den Gehäusen aneinanderschlagen, mit etwa einer Sekunde Pause. Beide spüren den Schlag im selben Moment, die App zeigt, wie weit ihre Zeiten auseinanderliegen.</p>
+    <p class="foot">Beide Sensoren fünfmal kräftig aneinanderschlagen, je etwa eine Sekunde Pause. Die App zeigt, wie weit ihre Zeiten auseinanderliegen.</p>
     <p id="syncOut" class="foot"></p>
     <h2>Akku</h2>
     <div class="group"><button id="btnBattLog" class="cell tint">Akku-Verlauf als CSV sichern</button></div>
-    <p class="foot">Die App schreibt bei verbundenem Sensor jede Minute die Akkuspannung mit. Damit lässt sich die Umrechnung in Prozent an deinen Akku anpassen.</p>
+    <p class="foot">Die App zeichnet jede Minute die Akkuspannung auf, um die Prozentanzeige an deinen Akku anzupassen.</p>
     <h2>Automatisch verbinden</h2>
-    <p id="autoHint" class="foot" style="margin-top:0">Damit sich die Sensoren beim Öffnen der App von selbst verbinden, in Chrome chrome://flags öffnen und diese zwei Einträge auf „Enabled“ stellen: „Experimental Web Platform features“ und „Use the new permissions backend for Web Bluetooth“. Danach Chrome neu starten und die Sensoren einmal per Knopf verbinden.</p>
+    <p id="autoHint" class="foot" style="margin-top:0">Automatisch verbinden: in chrome://flags „Experimental Web Platform features“ und „Use the new permissions backend for Web Bluetooth“ auf „Enabled“ stellen, Chrome neu starten, Sensoren einmal per Knopf verbinden.</p>
   </div>
 </div>
 
@@ -802,14 +998,15 @@
 <!-- ================= Zusammenfassung nach dem Training ================= -->
 <div id="sum" class="full" hidden>
   <div class="top"><span class="spacer"></span><button id="sumDone" class="navbtn" style="font-weight:600">Fertig</button></div>
-  <h1 class="large">Training gespeichert</h1>
-  <div id="sumDate" class="subtitle"></div>
+  <div id="sumDate" class="eyebrow" style="text-align:center"></div>
+  <h1 class="large" style="text-align:center;margin-bottom:12px">Training gespeichert</h1>
+  <div id="sumHero" class="sum-hero"></div>
   <div id="sumTiles" class="tiles"></div>
+  <div id="sumCoach"></div>
   <h2>Sprunghöhen</h2>
   <div class="chartbox"><canvas id="sumChart"></canvas></div>
   <span class="spacer"></span>
   <div class="bottom">
-    <button id="sumKi" class="tinted wide">Daten für KI teilen</button>
     <button id="sumView" class="navbtn" style="align-self:center">Alle Werte ansehen</button>
   </div>
 </div>
@@ -823,7 +1020,7 @@
   </div>
 
   <div id="lStart" class="start">
-    <div class="info">Im Lernmodus zeigt die App nach jedem erkannten Sprung ihren Tipp (gestrichelt). Du bestätigst ihn oder tippst die richtige Bewegung an. Daraus lernt die Erkennung.</div>
+    <div class="info">Nach jedem Sprung zeigt die App ihren Tipp (gestrichelt). Bestätige ihn oder tipp die richtige Bewegung an, daraus lernt sie.</div>
     <div id="lSensorHint" class="info"></div>
     <button id="lBtnStart">Training starten</button>
     <div class="row" style="justify-content:center">
@@ -872,8 +1069,8 @@
 <div id="exportBg" class="sheetbg" hidden>
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="shead"><h3>Daten für deine KI</h3></div>
-    <p class="foot" style="margin:0 0 10px">Kopier den Text und füg ihn in einen Chat mit einer KI deiner Wahl ein. Den Prompt am Anfang kannst du vorher anpassen.</p>
-    <p class="foot" style="margin:0 0 10px">Was du einfügst, geht an den Anbieter dieser KI und wird dort nach dessen Regeln gespeichert. Dein Name steht nicht im Text. Gewicht, Größe, Position und Ziel schon, die kannst du vorher löschen.</p>
+    <p class="foot" style="margin:0 0 10px">Kopier den Text in einen Chat mit einer KI deiner Wahl. Den Prompt am Anfang kannst du anpassen.</p>
+    <p class="foot" style="margin:0 0 10px">Der Text geht an den Anbieter der KI. Dein Name steht nicht drin, Gewicht, Größe, Position und Ziel schon (vorher löschbar).</p>
     <textarea id="exportText" class="export" spellcheck="false"></textarea>
     <div class="row" style="margin-top:10px">
       <button id="exportShare" style="flex:1" hidden>Teilen</button>
@@ -912,6 +1109,7 @@
 
 
 <script src="native.js"></script>
+<script src="coach.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

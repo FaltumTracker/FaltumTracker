@@ -56,6 +56,22 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // ein Knopf, der dabei ersetzt wird, verschluckt ein Antippen, das gerade läuft.
 const setHTML = (el, html) => { if (el && el._html !== html) { el._html = html; el.innerHTML = html; } };
 
+const haptic = kind => FaltumNative.haptic && FaltumNative.haptic(kind);
+// Zahlen in [data-n] von 0 hochzählen (Home, Zusammenfassung, Statistik). Am Ende steht wieder genau der alte Text.
+function countUp(root) {
+  if (!root || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-n]').forEach(e => {
+    const to = +e.dataset.n, d = +(e.dataset.d || 0), fin = e.textContent, t0 = performance.now();
+    if (!(to > 0)) return;
+    const step = now => {
+      const p = Math.min(1, (now - t0) / 750), v = to * (1 - (1 - p) ** 3);
+      e.textContent = p < 1 ? (d ? nf(v, d) : String(Math.round(v))) : fin;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    e.textContent = d ? nf(0, d) : '0'; requestAnimationFrame(step);
+  });
+}
+
 function toast(msg, ms = 3000) {
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', ms);
@@ -684,7 +700,7 @@ function commitJump(j) {
   markDirty(true);
   if (anyReplaying()) return j;              // beim Nachladen erst am Ende neu zeichnen
   if (!viewed) renderAll(true);
-  if (learnOpen) { renderLearn(); try { navigator.vibrate && navigator.vibrate(60); } catch {} }
+  if (learnOpen) { renderLearn(); haptic('medium'); }
   return j;
 }
 
@@ -974,6 +990,7 @@ function startSession(auto = false) {
   session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
   if ([...sensors.values()].some(x => x.demo)) session.demo = true;   // gespeichert, überlebt also auch ein Neuladen
   if (auto) toast('Training automatisch gestartet');
+  haptic('medium');
   requestWakeLock();
   markDirty(true); renderAll();
 }
@@ -1125,7 +1142,7 @@ function renderConnect() {
   if (both) $('cShake').hidden = true;
   if (both && connectAuto && !connectDoneTimer) {
     $('cAuto').textContent = 'Beide Sensoren liefern Daten.';
-    try { navigator.vibrate && navigator.vibrate(40); } catch {}
+    haptic('success');
     connectDoneTimer = setTimeout(() => { if (connectOpen) closeConnect(); }, 1000);
   } else if (!both) $('cAuto').textContent = sensors.size ? '' : 'Schuhe anziehen, Sensoren kurz bewegen, dann verbinden.';
 }
@@ -1455,7 +1472,7 @@ function renderLast(ses, flash) {
     el.classList.toggle('best', best);
     $('lastSub').innerHTML = parts.map(esc).join(' · ') + (best ? ' · <b>neuer Bestwert</b>' : '');
   } else { el.classList.remove('best'); $('lastSub').textContent = 'Letzter Sprung'; }
-  if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); haptic(el.classList.contains('best') ? 'success' : 'light'); }
 
   const tb = $('typeBtns'); tb.innerHTML = '';
   if (last) {
@@ -1481,14 +1498,16 @@ function renderTypeTable(ses) {
   const groups = {};
   for (const j of J) (groups[typeOf(j)] ||= []).push(j);
   const keys = [...TYPES, '?'].filter(k => groups[k]);
-  if (!keys.length) { $('typeTable').innerHTML = '<tr><td class="l empty">Noch keine Sprünge.</td></tr>'; return; }
-  let h = '<tr><th class="l">Art</th><th>Anzahl</th><th>Schnitt</th><th>Bester</th><th>Anlauf</th><th>Kontakt</th><th>RSI</th></tr>';
+  if (!keys.length) { $('typeTable').innerHTML = '<div class="empty">Noch keine Sprünge.</div>'; return; }
+  let h = '';
   for (const k of keys) {
     const g = groups[k], hs = g.map(j => j.h);
-    const ns = g.filter(j => j.app).map(j => j.app.n), cs = g.filter(j => j.contact >= 50).map(j => j.contact);
-    h += `<tr><td class="l"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${TYPE_COL[k]};margin-right:6px"></i>${k === '?' ? 'unbekannt' : k}</td>
-      <td>${g.length}</td><td>${nf(mean(hs))} cm</td><td>${nf(Math.max(...hs))} cm</td>
-      <td>${ns.length ? nf(mean(ns), 1) + ' Schr.' : '–'}</td><td>${cs.length ? nf(mean(cs), 0) + ' ms' : '–'}</td><td>${nf(mean(g.map(rsiOf).filter(x => x != null)), 2)}</td></tr>`;
+    const ns = g.filter(j => j.app).map(j => j.app.n), cs = g.filter(j => j.contact >= 50).map(j => j.contact), rs = g.map(rsiOf).filter(x => x != null);
+    const more = [`${g.length} ${g.length === 1 ? 'Sprung' : 'Sprünge'}`, 'Bester ' + nf(Math.max(...hs)) + ' cm'];
+    if (ns.length) more.push('Anlauf ' + nf(mean(ns), 1) + ' Schr.');
+    if (cs.length) more.push('Kontakt ' + nf(mean(cs), 0) + ' ms');
+    if (rs.length) more.push('RSI ' + nf(mean(rs), 2));
+    h += `<div class="trow"><span class="dot" style="background:${TYPE_COL[k]}"></span><div class="grow"><div class="name">${k === '?' ? 'unbekannt' : k}</div><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>${nf(mean(hs))}</b><small> cm Schnitt</small></div></div>`;
   }
   $('typeTable').innerHTML = h;
 }
@@ -1496,18 +1515,22 @@ function renderTypeTable(ses) {
 function renderJumpRows(ses) {
   const J = ses ? ses.jumps : [];
   const rows = $('jumpRows'); rows.innerHTML = '';
+  if (!J.length) { rows.innerHTML = '<div class="empty">Noch keine Sprünge.</div>'; return; }
   for (let i = J.length - 1; i >= 0 && i >= J.length - 300; i--) {
-    const j = J[i], tr = document.createElement('tr');
+    const j = J[i], row = document.createElement('div');
     const feet = j.feet === 'B' && j.hL != null ? `beide (${nf(j.hL)}/${nf(j.hR)})` : FEET_TXT[j.feet];
-    const opts = ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${esc(t || (j.pred ? j.pred + '?' : '–'))}</option>`).join('')
+    const opts = ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${esc(t || (j.pred ? j.pred + '?' : 'Art wählen'))}</option>`).join('')
       + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>${j.autoFake ? 'kein Sprung (Bein angehoben)' : 'kein Sprung'}</option>`;
-    const sel = `<select>${opts}</select>`;
-    if (j.fake) tr.style.opacity = '.45';
-    tr.innerHTML = `<td class="l">${fmtTime(j.at)}</td><td class="l">${sel}</td><td class="l">${feet}</td>
-      <td>${nf(j.h)} cm</td><td>${j.app ? esc(j.app.n) : '–'}</td><td>${j.app && j.app.gaps.length ? esc(j.app.gaps.join(' / ')) : '–'}</td>
-      <td>${j.contact ? esc(j.contact) + ' ms' : '–'}</td><td>${nf(rsiOf(j), 2)}</td><td>${nf(j.peak)} g${j.clipped ? '+' : ''}</td>`;
-    tr.querySelector('select').onchange = e => setLabel(ses, j, e.target.value);
-    rows.appendChild(tr);
+    const more = [];
+    if (j.app) more.push(j.app.n ? `${esc(j.app.n)} Schr. Anlauf` : 'ohne Anlauf');
+    if (j.app && j.app.gaps.length) more.push('Rhythmus ' + esc(j.app.gaps.join('/')) + ' ms');
+    if (j.contact) more.push(esc(j.contact) + ' ms Kontakt');
+    if (rsiOf(j) != null) more.push('RSI ' + nf(rsiOf(j), 2));
+    if (j.peak != null) more.push('Landung ' + nf(j.peak) + ' g' + (j.clipped ? '+' : ''));
+    row.className = 'trow' + (j.fake ? ' fake' : '');
+    row.innerHTML = `<div class="grow"><div class="name">${fmtTime(j.at)} · ${esc(feet)}</div><select aria-label="Sprungart">${opts}</select><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>${nf(j.h)}</b><small> cm</small></div>`;
+    row.querySelector('select').onchange = e => setLabel(ses, j, e.target.value);
+    rows.appendChild(row);
   }
 }
 
@@ -1571,7 +1594,7 @@ const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="
 function histLine(ses) {
   const r = analyze(ses), d = new Date(ses.start);
   return { title: d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
-           sub: `${fmtDur(ses.end - ses.start)} · ${r.n} Sprünge · bester ${nf(r.best)} cm · Schnitt ${nf(r.avg)} cm` };
+           sub: `${fmtDur(ses.end - ses.start)} · ${r.n} Sprünge · Schnitt ${nf(r.avg)} cm`, best: r.best };
 }
 function openSaved(ses) { viewed = ses; switchTab('train'); renderAll(); window.scrollTo(0, 0); }
 
@@ -1592,13 +1615,13 @@ function swipeRow(front, onOpen) {
     if (!moved && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { x0 = null; front.classList.remove('drag'); return; }
     if (Math.abs(mx) > 6) moved = true;
     dx = Math.max(-88, Math.min(0, (open ? -88 : 0) + mx));
-    front.style.transform = `translateX(${dx}px)`;
+    front.style.transform = `translateX(${dx}px)`; front.parentNode.classList.toggle('sw', dx < 0);
   });
   const end = () => {
     if (x0 == null) return;
     x0 = null; front.classList.remove('drag');
-    if (!moved) { if (open) { open = false; front.style.transform = ''; } else onOpen(); return; }
-    open = dx < -44; front.style.transform = open ? 'translateX(-88px)' : '';
+    if (!moved) { if (open) { open = false; front.style.transform = ''; front.parentNode.classList.remove('sw'); } else onOpen(); return; }
+    open = dx < -44; front.style.transform = open ? 'translateX(-88px)' : ''; front.parentNode.classList.toggle('sw', open);
   };
   front.addEventListener('pointerup', end); front.addEventListener('pointercancel', end);
   front.addEventListener('keydown', e => { if (e.key === 'Enter') onOpen(); });
@@ -1613,7 +1636,7 @@ function renderHistory() {
     const h = histLine(ses);
     const row = document.createElement('div'); row.className = 'swrow';
     row.innerHTML = `<div class="swdel"><button aria-label="Training löschen">Löschen</button></div>
-      <div class="cell swfront hist" tabindex="0" role="button"><div class="grow"><div class="name">${esc(h.title)}</div><div class="info">${esc(h.sub)}</div></div>${CHEV}</div>`;
+      <div class="cell swfront hist" tabindex="0" role="button"><div class="grow"><div class="name">${esc(h.title)}</div><div class="info">${esc(h.sub)}</div></div><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</div>`;
     swipeRow(row.querySelector('.swfront'), () => openSaved(ses));
     row.querySelector('.swdel button').onclick = () => deleteSaved(ses);
     list.appendChild(row);
@@ -1624,18 +1647,32 @@ function renderLastSess() {
   const el = $('lastSess');
   if (!saved.length) { el.innerHTML = ''; return; }
   const ses = saved[0], h = histLine(ses);
-  el.innerHTML = `<h2>Letztes Training</h2><div class="group"><button class="cell"><span class="grow"><span>${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span>${CHEV}</button></div>`;
+  el.innerHTML = `<div class="group"><button class="cell hist" aria-label="Letztes Training"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button></div>`;
   el.querySelector('button').onclick = () => openSaved(ses);
 }
 
 // ---------- Tabs ----------
 let tab = 'train';
+// ---------- Einstellungen: Unterseiten (Profil, Messung, KI, Daten, Datenschutz) ----------
+function openSub(id) { $('setMain').hidden = true; document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = x.id !== id); window.scrollTo(0, 0); }
+function closeSub() { document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = true); $('setMain').hidden = false; }
+
+// ---------- Statistik: Überblick, Verlauf, Trainings ----------
+let statView = loadLS('ft_statView', 'sum');
+function setStatView(v) {
+  statView = v; saveLS('ft_statView', v); $('tabHist').dataset.v = v;
+  document.querySelectorAll('#statView button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
+  if (v !== 'list') renderStatsTab();   // Diagramme erst zeichnen, wenn sie sichtbar sind (sonst Breite 0)
+  window.scrollTo(0, 0);
+}
+
 function switchTab(t) {
   tab = t;
   for (const [k, id] of [['train', 'tabTrain'], ['hist', 'tabHist'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
-  document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-  if (t === 'set') { fillSettings(); }
-  if (t === 'hist') renderStatsTab();
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  if (t === 'set') { fillSettings(); closeSub(); }
+  if (t === 'hist') $('tabHist').dataset.v = statView;
+  if (t === 'hist') { renderStatsTab(); countUp($('statTiles')); }
   if (t === 'rank') { renderRank(); rankSync(); }
   if (t === 'train') requestAnimationFrame(() => renderCharts(view()));
   window.scrollTo(0, 0);
@@ -1652,12 +1689,18 @@ async function confirmEnd() {
   const s = await stopSession();
   if (s) showSummary(s);
 }
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"/></svg>';
 function showSummary(ses) {
-  const r = analyze(ses);
+  const r = analyze(ses), tips = coachSession(ses), pb = tips.some(x => x.c === 'pb');
   $('sumDate').textContent = new Date(ses.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  $('sumTiles').innerHTML = [['Sprünge', r.n], ['Schnitt', nf(r.avg) + '<small> cm</small>'], ['Bestwert', nf(r.best) + '<small> cm</small>'], ['Dauer', fmtDur(ses.end - ses.start)]]
+  $('sumHero').innerHTML = (pb ? `<span class="badge">${STAR}Neuer Rekord</span>` : '') +
+    `<div class="v"><span data-n="${r.best}" data-d="1">${nf(r.best)}</span><small>cm</small></div><div class="l">Bester Sprung</div>`;
+  $('sumTiles').innerHTML = [['Sprünge', `<span data-n="${r.n}">${r.n}</span>`], ['Schnitt', `<span data-n="${r.avg}" data-d="1">${nf(r.avg)}</span><small> cm</small>`], ['Dauer', fmtDur(ses.end - ses.start)]]
     .map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  // eine Aussage reicht; den Bestwert zeigt schon das Abzeichen oben
+  $('sumCoach').innerHTML = coachCard(tips.filter(x => !(pb && x.c === 'pb')).slice(0, 1));
   $('sum').hidden = false; document.body.style.overflow = 'hidden';
+  countUp($('sum')); haptic(pb ? 'success' : 'medium');
   sumSes = ses;
   requestAnimationFrame(() => { const J = jumpsOf(ses).slice(-80); barChart($('sumChart'), J.map(j => j.h), J.map(j => TYPE_COL[typeOf(j)]), 20); });
 }
@@ -1726,7 +1769,13 @@ function renderAll(flash = false) {
   $('btnBack').hidden = !viewed;
   $('btnSession').hidden = !session || !!viewed;
   const dShort = t => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-  $('trainTitle').innerHTML = 'Training <span class="mute">' + (viewed ? esc(dShort(viewed.start)) : session ? 'läuft' : esc(dShort(Date.now()))) + '</span>';
+  $('trainEyebrow').textContent = viewed ? 'Training' : session ? 'Live' : new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('trainTitle').textContent = viewed ? dShort(viewed.start) : session ? 'Training läuft' : greeting();
+  const ts = $('tabStart');
+  ts.classList.toggle('live', !!session);
+  ts.setAttribute('aria-label', session ? 'Zum laufenden Training' : 'Training starten');
+  setHTML(ts, `<span class="tsb">${session ? ICON_LIVE : ICON_PLAY}</span>${session ? 'Live' : 'Start'}`);
+  if (!live) setHTML($('homeCoach'), coachCard(coachHome().slice(0, 1)));   // Home: nur die wichtigste Aussage, damit alles auf einen Bildschirm passt
   if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   $('sessCount').textContent = session ? jumpsOf(session).length : 0;
   renderLastSess();
@@ -1736,6 +1785,8 @@ function renderAll(flash = false) {
   if (tab === 'hist') renderStatsTab();
   if (tab === 'rank') renderRank();
 }
+const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>';
+const ICON_LIVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="9" width="3.5" height="6" rx="1.75"/><rect x="10.25" y="4.5" width="3.5" height="15" rx="1.75"/><rect x="16" y="7.5" width="3.5" height="9" rx="1.75"/></svg>';
 function greeting() {
   const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
   return n ? `Hallo, ${n}` : 'Hallo';
@@ -1886,7 +1937,7 @@ function backupState() {
 function renderBackupInfo() {
   const b = backupState();
   $('backupInfo').textContent = !b.real ? '' : (b.last ? `Zuletzt gesichert ${agoText(b.last)}.` : 'Noch nie gesichert.') +
-    ' Die Trainings liegen nur auf diesem Handy. Sichere die Datei ab und zu woanders, z. B. in deiner Cloud oder per Mail an dich.';
+    ' Leg die Datei ab und zu woanders ab, z. B. in deiner Cloud.';
 }
 
 // ======================================================================
@@ -2014,12 +2065,14 @@ function fillSettings() {
   $('inMass').value = fmtIn(settings.mass); $('inStep').value = fmtIn(settings.stepLen); $('inDrop').value = fmtIn(settings.landDrop ?? 5);
   $('inName').value = profile ? profile.name : '';
   $('inHeight').value = profile && profile.height ? profile.height : '';
+  $('inWeekGoal').value = weekGoal();
   $('inPos').value = profile && profile.pos || ''; $('inGoal').value = profile && profile.goal || ''; $('inDays').value = profile && profile.days || '';
 }
 
 function initSettings() {
   fillSettings();
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
+  $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); renderAll(); } else fillSettings(); };
   $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
   $('inDays').onchange = e => { if (profile) { profile.days = e.target.value.trim(); saveProfiles(); } };
   $('inName').onchange = e => {
@@ -2266,20 +2319,40 @@ function deltaHtml(now, before, unit, d = 0) {
   return `<div class="delta ${diff > 0 ? 'up' : 'down'}"><b>${txt}</b> vs Vorw.</div>`;
 }
 
+const weekGoal = () => (profile && profile.weekGoal) || 3;
+// Wochen in Folge mit mindestens einem Training. Die laufende Woche ohne Training bricht die Serie noch nicht.
+function weekStreak(list) {
+  let n = 0, w = startOfWeek();
+  if (!sumRange(list, w).trainings) w = startOfWeek(w - DAY);
+  while (sumRange(list, w, w + 7 * DAY).trainings) { n++; w = startOfWeek(w - DAY); }
+  return n;
+}
+const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.5 2-4.5.2 1.6 1 2.6 2 3 .3-3.4 1-6.3 1-9Zm0 20a7 7 0 0 1-7-7h2a5 5 0 0 0 10 0h2a7 7 0 0 1-7 7Z"/></svg>';
 function renderHomeWeek() {
   const el = $('homeWeek');
   if (!el) return;
   const list = realSessions();
-  if (!list.length) { el.innerHTML = ''; return; }
-  const w0 = startOfWeek(), cur = sumRange(list, w0), prev = sumRange(list, w0 - 7 * DAY, w0);
-  const t = jumpTrend(list), b = backupState();
-  el.innerHTML = `<h2>Diese Woche</h2><div class="tiles three">
-    <div class="tile"><div class="lbl">Trainings</div><div class="val">${cur.trainings}</div>${deltaHtml(cur.trainings, prev.trainings, '')}</div>
-    <div class="tile"><div class="lbl">Sprünge</div><div class="val">${cur.jumps}</div>${deltaHtml(cur.jumps, prev.jumps, '')}</div>
-    <div class="tile"><div class="lbl">Bester</div><div class="val">${cur.best != null ? nf(cur.best) + '<small> cm</small>' : '–'}</div>${deltaHtml(cur.best, prev.best, ' cm', 1)}</div>
-  </div>` +
-    (t ? `<button class="homenote" data-k="trend">Letzte 7 Tage: <b>${t.acute} Sprünge</b>, ${t.txt} in den 4 Wochen davor (Schnitt ${nf(t.base, 0)} pro Woche). <span class="more">Info</span></button>` : '') +
-    (b.due ? `<div class="warn soft"><span class="grow">Deine Trainings liegen nur auf diesem Handy. ${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Noch nie gesichert'}.</span><button class="tinted small" data-a="backup">Sichern</button></div>` : '');
+  if (!list.length) { setHTML(el, ''); return; }
+  const w0 = startOfWeek(), cur = sumRange(list, w0), prev = sumRange(list, startOfWeek(w0 - DAY), w0);
+  const b = backupState(), goal = weekGoal(), streak = weekStreak(list);
+  const off = 314.16 * (1 - Math.min(1, cur.trainings / goal));
+  const html = `<h2>Diese Woche</h2><div class="group"><div class="week">
+    <div class="ring${cur.trainings >= goal ? ' full' : ''}" role="img" aria-label="${cur.trainings} von ${goal} Trainings">
+      <svg viewBox="0 0 120 120"><circle class="rbg" cx="60" cy="60" r="50"/><circle class="rfg" cx="60" cy="60" r="50" data-off="${off}"/></svg>
+      <div class="rc"><span class="rv"><span data-n="${cur.trainings}">${cur.trainings}</span><small>/${goal}</small></span><span class="rl">Trainings</span></div></div>
+    <div class="wks">
+      <div class="wk"><div class="l">Sprünge</div><div class="v"><span data-n="${cur.jumps}">${cur.jumps}</span></div>${deltaHtml(cur.jumps, prev.jumps, '')}</div>
+      <div class="wk"><div class="l">Bester Sprung</div><div class="v">${cur.best != null ? `<span data-n="${cur.best}" data-d="1">${nf(cur.best)}</span><small> cm</small>` : '–'}</div>${deltaHtml(cur.best, prev.best, ' cm', 1)}</div>
+    </div></div>` +
+    // eine Zeile unter dem Ring: Sicherung fällig geht vor der Serie (Datenverlust vermeiden)
+    (b.due ? `<div class="streak"><span class="grow">${b.last ? 'Zuletzt gesichert ' + agoText(b.last) : 'Trainings noch nie gesichert'}</span><button class="tinted small" data-a="backup">Sichern</button></div>`
+      : streak >= 2 ? `<div class="streak">${FLAME}<span><b>${streak} Wochen</b> in Folge trainiert</span></div>` : '') + '</div>';
+  if (el._html === html) return;
+  setHTML(el, html);
+  // Ring füllen und Zahlen hochzählen, sobald sich etwas geändert hat
+  const fg = el.querySelector('.rfg');
+  requestAnimationFrame(() => requestAnimationFrame(() => { fg.style.strokeDashoffset = fg.dataset.off; }));
+  countUp(el);
 }
 // Sprünge der letzten 7 Tage gegen den Wochenschnitt der 4 Wochen davor. Erst ab 3 Wochen mit Training, sonst sagt der Schnitt nichts.
 function jumpTrend(list, now = Date.now()) {
@@ -2401,24 +2474,26 @@ function lineChart(c, series, step) {
 function renderStatsTab() {
   if (!$('statTiles')) return;
   document.querySelectorAll('#statRange button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.r === statRange)));
-  $('statTitle').innerHTML = 'Statistik <span class="mute">' + (statRange === 7 ? '7 Tage' : statRange === 30 ? '30 Tage' : 'alles') + '</span>';
+  document.querySelectorAll('#statView button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === statView)));
   const L = statSessions(), all = realSessions();
   const J = L.flatMap(s => jumpsOf(s));
   const hs = J.map(j => j.h);
-  $('statCharts').hidden = !L.length;
+  $('statCharts').hidden = $('statRecWrap').hidden = !L.length;
+  $('statCalWrap').hidden = $('statStreak').hidden = !all.length;
+  renderStreak(all); renderCal(all);
+  $('statCoach').innerHTML = coachCard(coachStats(L).slice(0, 1));
   if (!L.length) {
     $('statTiles').innerHTML = `<div class="tile" style="grid-column:1/-1"><div class="lbl">${all.length ? 'In diesem Zeitraum kein Training' : 'Noch keine Trainings'}</div>
       <div class="hint" style="margin-top:4px">${all.length ? 'Wähl oben einen längeren Zeitraum.' : 'Nach deinem ersten Training stehen hier Trends, Rekorde und alle Trainings.'}</div></div>`;
     return;
   }
-  const dur = L.reduce((a, s) => a + ((s.end || Date.now()) - s.start), 0);
-  const top5 = [...hs].sort((a, b) => b - a).slice(0, 5);
+  // eine Zeile mit vier Werten statt 2 x 2 Kacheln, damit der Überblick auf einen Bildschirm passt
   $('statTiles').innerHTML = [
-    ['Trainings', L.length, fmtDur(dur) + ' gesamt'],
-    ['Sprünge', J.length, nf(J.length / L.length, 0) + ' pro Training'],
-    ['Bester Sprung', nf(Math.max(...hs)) + '<small> cm</small>', 'Top 5: ' + nf(mean(top5)) + ' cm'],
-    ['Schnitt', nf(mean(hs)) + '<small> cm</small>', 'über alle Sprünge']
-  ].map(([l, v, h]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div><div class="hint">${h}</div></div>`).join('');
+    ['Trainings', `<span data-n="${L.length}">${L.length}</span>`],
+    ['Sprünge', `<span data-n="${J.length}">${J.length}</span>`],
+    ['Bester', nf(Math.max(...hs)) + '<small> cm</small>'],
+    ['Schnitt', nf(mean(hs)) + '<small> cm</small>']
+  ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
 
   // Trend: pro Training bester Sprung und Schnitt (älteste links)
   requestAnimationFrame(() => {
@@ -2445,9 +2520,9 @@ function renderStatsTab() {
   // Sprungarten
   const rows = [...TYPES, '?'].map(t => {
     const x = J.filter(j => typeOf(j) === t).map(j => j.h);
-    return x.length ? `<tr><td class="l"><span class="dot" style="background:${TYPE_COL[t]};margin-right:8px"></span>${t === '?' ? 'unbekannt' : t}</td><td>${x.length}</td><td>${nf(mean(x))}</td><td>${nf(Math.max(...x))}</td></tr>` : '';
+    return x.length ? `<div class="trow"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>${nf(mean(x))}</b><small> cm Schnitt</small></div></div>` : '';
   }).join('');
-  $('statTypes').innerHTML = `<thead><tr><th class="l">Art</th><th>Anzahl</th><th>Schnitt</th><th>Bester</th></tr></thead><tbody>${rows}</tbody>`;
+  $('statTypes').innerHTML = rows;
 
   // Rekorde (immer über alle Trainings)
   const recs = [];
@@ -2468,6 +2543,60 @@ function renderStatsTab() {
   el.innerHTML = recs.map(([l, v, i], k) => `<button class="cell rec" data-k="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`).join('')
     || '<div class="empty">Noch keine Rekorde.</div>';
   el.querySelectorAll('button').forEach(b => b.onclick = () => openSaved(recs[+b.dataset.k][3]));
+}
+
+// Serie wie bei Duolingo: Wochen in Folge, Flamme, die sieben Tage dieser Woche
+const dayOf = (t, i) => { const d = new Date(t); d.setDate(d.getDate() + i); return d.getTime(); };
+function renderStreak(list) {
+  const el = $('statStreak'); if (!el) return;
+  const n = weekStreak(list), goal = weekGoal(), w0 = startOfWeek(), today = startOfDay();
+  const trained = new Set(list.map(s => startOfDay(s.start))), cur = sumRange(list, w0).trainings;
+  const dots = [...'MDMDFSS'].map((l, i) => { const t = dayOf(w0, i);
+    return `<div><span>${l}</span><i class="${trained.has(t) ? 'on' : t > today ? 'fut' : ''}${t === today ? ' today' : ''}">${trained.has(t) ? ICON_CHECK : ''}</i></div>`; }).join('');
+  const foot = cur >= goal ? `Wochenziel geschafft: ${cur} von ${goal} Trainings`
+    : cur ? `Diese Woche ${cur} von ${goal} Trainings`
+    : n ? 'Trainier bis Sonntag, dann hält die Serie.' : 'Ein Training diese Woche startet die Serie.';
+  setHTML(el, `<div class="sk-top"><div><div class="sk-n num${n ? '' : ' off'}">${n}</div><div class="sk-l">${n === 1 ? 'Woche' : 'Wochen'} in Folge</div></div>` +
+    `<span class="sk-flame${cur ? '' : ' off'}">${FLAME}</span></div><div class="sk-week">${dots}</div><div class="sk-foot">${foot}</div>`);
+}
+
+// Monatskalender: Trainingstage als volle Kreise, Tage in Folge verbunden. Antippen öffnet das Training.
+let calMonth = null, calDays = new Map();   // angezeigter Monat (null = aktueller), Tag -> Trainings
+function renderCal(list) {
+  const now = new Date(), m = calMonth ? new Date(calMonth) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const y = m.getFullYear(), mo = m.getMonth(), lead = (new Date(y, mo, 1).getDay() + 6) % 7, len = new Date(y, mo + 1, 0).getDate();
+  calDays = new Map();
+  for (const s of [...list].sort((a, b) => a.start - b.start)) { const k = startOfDay(s.start); calDays.has(k) ? calDays.get(k).push(s) : calDays.set(k, [s]); }
+  const today = startOfDay(), first = list.length ? Math.min(...list.map(s => s.start)) : Date.now();
+  let cells = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<span class="wd">${d}</span>`).join('') + '<span></span>'.repeat(lead), days = 0;
+  for (let d = 1; d <= len; d++) {
+    const t = new Date(y, mo, d).getTime(), col = (lead + d - 1) % 7, L = calDays.get(t);
+    if (!L) { cells += `<span class="d${t === today ? ' today' : t > today ? ' fut' : ''}">${d}</span>`; continue; }
+    days++;
+    const jl = col > 0 && d > 1 && calDays.has(new Date(y, mo, d - 1).getTime()), jr = col < 6 && d < len && calDays.has(new Date(y, mo, d + 1).getTime());
+    cells += `<button class="d${jl ? ' jl' : ''}${jr ? ' jr' : ''}" data-t="${t}" aria-label="${d}. ${MONTHS[mo]}: ${L.length} ${L.length === 1 ? 'Training' : 'Trainings'}">${d}</button>`;
+  }
+  const isNow = y === now.getFullYear() && mo === now.getMonth(), f = new Date(first), isFirst = y < f.getFullYear() || (y === f.getFullYear() && mo <= f.getMonth());
+  setHTML($('statCal'), `<div class="mh"><button data-m="-1" aria-label="Voriger Monat"${isFirst ? ' disabled' : ''}>‹</button><b>${MONTHS[mo]} ${y}</b>` +
+    `<button data-m="1" aria-label="Nächster Monat"${isNow ? ' disabled' : ''}>›</button></div><div class="mg">${cells}</div>` +
+    `<div class="mf">${days ? `${days} ${days === 1 ? 'Trainingstag' : 'Trainingstage'} · antippen zum Ansehen` : 'In diesem Monat kein Training'}</div>`);
+}
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function onCalTap(e) {
+  const mb = e.target.closest('[data-m]');
+  if (mb) { const now = new Date(), m = calMonth ? new Date(calMonth) : new Date(now.getFullYear(), now.getMonth(), 1);
+    calMonth = new Date(m.getFullYear(), m.getMonth() + +mb.dataset.m, 1).getTime(); haptic('light'); renderCal(realSessions()); return; }
+  const db = e.target.closest('[data-t]'); if (!db) return;
+  const L = calDays.get(+db.dataset.t) || [];
+  if (L.length === 1) openSaved(L[0]); else if (L.length) openDay(L);
+}
+// mehrere Trainings an einem Tag: kurze Auswahl
+function openDay(L) {
+  $('infoBody').innerHTML = `<h3>${esc(new Date(L[0].start).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><div class="group">` +
+    L.map((ses, i) => { const h = histLine(ses);
+      return `<button class="cell hist" data-i="${i}"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join('') + '</div>';
+  $('infoBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { closeInfo(); openSaved(L[+b.dataset.i]); });
+  $('infoBg').hidden = false; document.body.style.overflow = 'hidden';
 }
 
 // ======================================================================
@@ -2970,11 +3099,15 @@ function openWelcome() {
 }
 function startOfDay(t = Date.now()) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
 function closeWelcome() { if ($('welcome').hidden) return; $('welcome').hidden = true; document.body.style.overflow = ''; }
-function welcomeTrain() {
-  closeWelcome(); switchTab('train');
+// Start-Knöpfe (Begrüßung, Home, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
+// Sonst starten, wenn beide Sensoren verbunden sind, und vorher die Sensoren verbinden lassen.
+function goTrain() {
+  closeWelcome(); viewed = null; switchTab('train');
+  if (session) { renderAll(); return; }
   if (sideState('L').cls === 'on' && sideState('R').cls === 'on') { withCalibration(() => { if (!session) startSession(); }); return; }
   startOnConnect = true; openConnect(true);
 }
+const welcomeTrain = goTrain;
 function welcomeStats() { closeWelcome(); viewed = null; renderAll(); switchTab('hist'); }
 
 // ======================================================================
@@ -3000,6 +3133,7 @@ function handleBack() {
     if (step) return onbStep(step - 1);
     return FaltumNative.minimize();
   }
+  if (tab === 'set' && $('setMain').hidden) return closeSub();
   if (viewed) { viewed = null; renderAll(); switchTab('hist'); return; }
   if (tab !== 'train') return switchTab('train');
   FaltumNative.minimize();
@@ -3026,7 +3160,6 @@ async function init() {
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
   $('btnSession').onclick = askEnd;
-  $('btnStart').onclick = () => withCalibration(() => startSession());
   $('btnCalSensors').onclick = () => openCalib(null);
   $('calSkip').onclick = () => closeCalib(false); $('calRetry').onclick = retryCalib;
   $('btnLearn2').onclick = openLearn;
@@ -3034,10 +3167,10 @@ async function init() {
   $('endNo').onclick = () => { $('endBg').hidden = true; };
   $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
   $('sumDone').onclick = closeSummary;
-  $('sumKi').onclick = openExport;
   $('sumView').onclick = () => { closeSummary(); if (sumSes) openSaved(sumSes); };
   $('btnCsv').onclick = () => viewed && exportCsv(viewed);
-  document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light'); if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+  $('tabStart').onclick = () => { haptic('medium'); goTrain(); };
   $('btnBattLog').onclick = exportBattLog;
   $('cDetails').onclick = () => { $('detBg').hidden = false; };
   $('detClose').onclick = () => { $('detBg').hidden = true; };
@@ -3065,6 +3198,10 @@ async function init() {
   $('wTrain').onclick = welcomeTrain; $('wStats').onclick = welcomeStats; $('wHome').onclick = () => { closeWelcome(); switchTab('train'); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
+  document.querySelectorAll('#statView button').forEach(b => b.onclick = () => setStatView(b.dataset.v));
+  $('statCal').addEventListener('click', onCalTap);
+  document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (tab !== 'set') switchTab('set'); openSub(b.dataset.sub); });
+  document.querySelectorAll('#tabSet .sub .navback').forEach(b => b.onclick = closeSub);
   document.querySelectorAll('#statRange button').forEach(b => b.onclick = () => { statRange = +b.dataset.r; saveLS('ft_statRange', statRange); renderStatsTab(); });
   document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
   $('codeClose').onclick = closeMyCode; $('codeCopy').onclick = copyCode; $('codeShare').onclick = shareCode;
@@ -3080,12 +3217,11 @@ async function init() {
   if (NATIVE) {
     FaltumNative.onBack(handleBack);
     $('oBtHow').textContent = FaltumNative.ios
-      ? 'Die App sucht beide Sensoren und verbindet sich von selbst. Das iPhone fragt einmal, ob Faltum Bluetooth verwenden darf. Tipp dort auf „Erlauben“.'
-      : 'Die App sucht beide Sensoren und verbindet sich von selbst. Android fragt einmal, ob die App Geräte in der Nähe finden darf. Tipp dort auf „Zulassen“.';
+      ? 'Die App findet beide Sensoren von selbst. Das iPhone fragt einmal nach Bluetooth: Tipp auf „Erlauben“.'
+      : 'Die App findet beide Sensoren von selbst. Android fragt einmal nach Geräten in der Nähe: Tipp auf „Zulassen“.';
     renderScanBtn();
   }
   $('btnBack').onclick = () => { viewed = null; renderAll(); switchTab('hist'); };
-  $('btnLearn').onclick = openLearn;
   $('lClose').onclick = closeLearn;
   $('lBtnStart').onclick = learnStart;
   $('lBtnConnect').onclick = connectNew;

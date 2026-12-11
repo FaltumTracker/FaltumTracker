@@ -9,6 +9,11 @@
   const C = window.Capacitor;
   const isNative = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
   const N = window.FaltumNative = { isNative, platform: isNative ? C.getPlatform() : 'web' };
+  // Haptik: kurzes Feedback bei Start, Ende, Bestwert und Tab-Wechsel. 'light' | 'medium' | 'heavy' | 'success'.
+  // Im Browser nur über navigator.vibrate (Android-Chrome); Safari auf dem iPhone kann das nicht.
+  const VIB = { light: 8, medium: 18, heavy: 30, success: [20, 60, 30] };
+  // Chrome blockt vibrate() vor dem ersten Tippen und meldet das als Fehler, also erst danach
+  N.haptic = kind => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(VIB[kind] || 12); } catch {} };
   if (!isNative) return;
   const IOS = N.platform === 'ios';
   N.ios = IOS;
@@ -27,7 +32,8 @@
       const reg = window.capacitorExports.registerPlugin;
       N.plugins = {
         App: reg('App'), Filesystem: reg('Filesystem'), Share: reg('Share'), Screen: reg('FaltumScreen'),
-        KeepAwake: reg('KeepAwake'), StatusBar: reg('StatusBar'), Keyboard: reg('Keyboard')   // nur iOS
+        KeepAwake: reg('KeepAwake'), StatusBar: reg('StatusBar'), Keyboard: reg('Keyboard'),   // nur iOS
+        Haptics: reg('Haptics')
       };
       // iOS: Die Leiste über der Tastatur (Pfeile zum nächsten Feld, Fertig) bleibt. Die Zahlentastatur
       // hat keine Eingabetaste, ohne die Leiste käme man nicht ins nächste Feld.
@@ -53,6 +59,11 @@
   N.setBars = (light, color) => (IOS
     ? call('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' })
     : call('Screen', 'setBars', { light: !!light, color: color || (light ? '#f4f1ea' : '#0b0a09') })).catch(() => {});
+
+  // ---------------- Haptik (Plugin @capacitor/haptics) ----------------
+  N.haptic = kind => (kind === 'success'
+    ? call('Haptics', 'notification', { type: 'SUCCESS' })
+    : call('Haptics', 'impact', { style: kind === 'heavy' ? 'HEAVY' : kind === 'medium' ? 'MEDIUM' : 'LIGHT' })).catch(() => {});
 
   // ---------------- Dateien teilen (CSV, JSON) ----------------
   // Schließt man das Teilen-Fenster ohne Auswahl, meldet das Plugin "canceled". Das ist kein Fehler.
@@ -208,7 +219,7 @@
       return list.map(d => devOf(d.id, d.name));
     },
     async getAvailability() {
-      if (IOS && !asked()) return true;   // noch nicht nach Bluetooth gefragt: nicht schon beim Öffnen fragen
+      if (!asked()) return true;   // noch nicht nach Bluetooth gefragt: nicht schon beim Öffnen fragen (iOS und Android)
       try { const B = await ble(); return await B.isEnabled(); } catch { return false; }
     }
   };
