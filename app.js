@@ -21,7 +21,7 @@ const TYPES = ['Angriff', 'Block', 'Aufschlag', 'Andere'];   // Zuspiel kommt mi
 const TYPE_COL = { Angriff: '#e9b45f', Block: '#8f877b', Aufschlag: '#8a9a7a', Andere: '#5c564e', '?': '#3a3631' };
 function readTypeCols() {
   const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
-  Object.assign(TYPE_COL, { Angriff: v('--acc2'), Block: v('--t-blk'), Aufschlag: v('--t-srv'), Andere: v('--t-oth'), '?': v('--t-unk') });
+  Object.assign(TYPE_COL, { Angriff: v('--t-atk') || v('--acc2'), Block: v('--t-blk'), Aufschlag: v('--t-srv'), Andere: v('--t-oth'), '?': v('--t-unk') });
 }
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const FAKE = '__fake';
@@ -171,6 +171,17 @@ async function autoConnect() {
   renderSensors();
 }
 
+// Bluetooth-Fehler auf Deutsch. Der Browser liefert englische Texte wie „GATT Server is disconnected“.
+function btMsg(e) {
+  const m = String(e && e.message || e || '');
+  if (e && e.name === 'BtOff') return m;
+  if (e && e.name === 'NotAllowedError') return 'Bluetooth ist für diese Seite nicht erlaubt. In den Website-Einstellungen des Browsers Bluetooth erlauben.';
+  if (e && e.name === 'SecurityError') return 'Bluetooth geht nur über eine sichere Adresse (https).';
+  if ((e && e.name === 'NetworkError') || /gatt|disconnect|connection/i.test(m)) return 'Verbindung zum Sensor abgebrochen. Sensor näher ans Handy halten und noch einmal verbinden.';
+  if (/time ?out/i.test(m)) return 'Der Sensor antwortet nicht. Kurz schütteln, damit er aufwacht, und noch einmal verbinden.';
+  return 'Bluetooth: ' + m;
+}
+
 async function connectNew() {
   if (NATIVE) return connectScan(false);
   try {
@@ -188,7 +199,7 @@ async function connectNew() {
     s.manual = false;
     await connectGatt(s);
   } catch (e) {
-    if (e.name !== 'NotFoundError') toast('Fehler: ' + e.message, 5000);
+    if (e.name !== 'NotFoundError') toast(btMsg(e), 5000);
   }
 }
 
@@ -214,7 +225,7 @@ async function connectScan(quiet) {
     }
     if (!found.length && !quiet) { toast('Kein Sensor gefunden. Schüttel die Sensoren kurz, dann wachen sie auf.', 5000); $('cShake').hidden = false; }
   } catch (e) {
-    if (!quiet) toast(e.name === 'BtOff' ? e.message : 'Bluetooth: ' + (e.message || e), 5000);
+    if (!quiet) toast(btMsg(e), 5000);
   } finally { scanBusy = false; renderScanBtn(); }
 }
 function renderScanBtn() {
@@ -254,7 +265,7 @@ async function connectGatt(s) {
       await bl.startNotifications();
       onBattLevel(s, (await bl.readValue()).getUint8(0));
     } catch {}
-    s.status = 'verbunden'; s.retry = 0; s.offs = [];
+    s.status = 'verbunden'; s.retry = 0; s.offs = []; btOff = false;
     s.needReplay = true; s.replaying = false; s.liveMax = 0; s.lastPkt = Date.now(); s.syncTimes = [];   // Firmware v3: nach dem ersten Zeitsignal Verpasstes abholen
     if (s.proto === 1) toast(s.name + ': alte Firmware, zählt keine Schritte', 5000);
   } catch (e) {
@@ -270,8 +281,13 @@ function onDisconnect(s) {
   if (!s.manual) scheduleReconnect(s);
 }
 
+// v0.32: Klappt das Neuverbinden mehrmals nicht, nachsehen, ob Bluetooth überhaupt an ist (dann sagt die
+// Zeile im Training „Bluetooth ist aus“ statt „verbindet neu“). btOff wird beim nächsten Verbinden zurückgesetzt.
+let btOff = false;
 function scheduleReconnect(s) {
   clearTimeout(s.retryTimer);
+  if (s.retry >= 2 && navigator.bluetooth && navigator.bluetooth.getAvailability)
+    navigator.bluetooth.getAvailability().then(on => { if (btOff !== !on) { btOff = !on; renderSensors(); } }).catch(() => {});
   const wait = Math.min(10000, 1000 * 2 ** s.retry);
   s.retry++;
   s.status = 'warte'; renderSensors();
@@ -287,7 +303,7 @@ function disconnectSensor(s) {
 async function resetSensor(s) {
   if (!s.ctrl) return;
   try { await s.ctrl.writeValue(new Uint8Array([1])); }
-  catch (e) { toast('Fehler: ' + e.message); }
+  catch (e) { toast(btMsg(e)); }
 }
 
 function onStatsData(s, dv) {
@@ -433,8 +449,16 @@ function renderBattWarn() {
     ? `<div class="warn">Akku ${side(o)} fast leer (${o.pct} %). Bald aufladen, sonst hört der Sensor mitten im Training auf zu messen.</div>`
     : `<div class="battnote">${battIcon({ pct: o.pct })} Akku ${side(o)} fast leer (${o.pct} %)</div>`).join('');
   // Home und Training: immer nur eine kurze Zeile, damit Home nicht scrollt. „Bald aufladen“ sagen die Meldung unter 10 % und die Sensoren
-  const short = !out.length ? '' : `<div class="battnote">${battIcon({ pct: Math.min(...out.map(o => o.pct)) })} Akku ` +
+  let short = !out.length ? '' : `<div class="battnote">${battIcon({ pct: Math.min(...out.map(o => o.pct)) })} Akku ` +
     (out.length === 1 ? `${side(out[0])} fast leer (${out[0].pct} %)` : `fast leer: L ${out[0].pct} %, R ${out[1].pct} %`) + '</div>';
+  // v0.32: Im laufenden Training sagen, wenn ein Sensor weg ist (Apple HIG „Workouts“: erklären, wenn
+  // Sensordaten fehlen). Nur für Sensoren, die verbunden waren; die App verbindet von selbst neu.
+  if (session && !viewed) {
+    // nur echte Trennung (Status), nicht schon nach 3 s Funkstille: die trennt der Wächter nach 8 s ohnehin
+    const lost = ['L', 'R'].filter(x => { const s = sensorFor(x); return s && !s.demo && !s.manual && s.status !== 'verbunden'; });
+    if (lost.length) short = `<div class="battnote lost" role="status">${lost.length === 2 ? 'Beide Sensoren' : 'Sensor ' + (lost[0] === 'L' ? 'links' : 'rechts')} ohne Verbindung. ${btOff ? 'Bluetooth ist aus. Schalte es ein, dann verbindet die App neu.' : 'Die App verbindet neu …'}</div>` + short;
+  }
+  if (viewed) short = '';   // gespeichertes Training: Akku von heute gehört nicht dazu
   for (const [id, h] of [['battWarn', short], ['cBattWarn', html]]) { const el = $(id); if (el && el.innerHTML !== h) el.innerHTML = h; }
 }
 function exportBattLog() {
@@ -928,7 +952,7 @@ function insight(ses) {
   if (pool.length < 12) pool = jumpsOf(ses).filter(j => j.app);
   if (pool.length < 12) {
     out.push(ses.v2 || pool.length
-      ? `Für eine Auswertung der Technik brauche ich mindestens 12 Sprünge mit Schrittdaten (bisher ${pool.length}).`
+      ? `Für eine Auswertung der Technik braucht die App mindestens 12 Sprünge mit Schrittdaten (bisher ${pool.length}).`
       : 'Für eine Auswertung der Technik braucht es die Firmware v2 (Schrittdaten).');
     return out;
   }
@@ -950,7 +974,7 @@ function insight(ses) {
     if (!best || Math.abs(rr) > Math.abs(best.r)) best = { c, r: rr, b: rr * sy / sx, xs, mx, n: p.length };
   }
   if (!best || Math.abs(best.r) < 0.3) {
-    out.push('In deinen Anlauf-Werten habe ich keinen deutlichen Zusammenhang mit der Sprunghöhe gefunden. Das kann heißen, dass dein Anlauf gleichmäßig ist, oder dass es noch zu wenige Sprünge sind.');
+    out.push('In deinen Anlauf-Werten zeigt sich kein deutlicher Zusammenhang mit der Sprunghöhe. Das kann heißen, dass dein Anlauf gleichmäßig ist, oder dass es noch zu wenige Sprünge sind.');
     return out;
   }
   const { c, r: rr, b, xs, mx } = best;
@@ -1036,7 +1060,7 @@ async function stopSession() {
       renderAll(); return null;
     }
     saved.unshift(s); allSaved.unshift(s);
-  } else toast('Keine Sprünge – nicht gespeichert');
+  } else if (!s.dropped) toast('Keine Sprünge, nichts gespeichert');
   await dbSetKV(curKey(), null);
   trainCache = null;
   releaseWakeLock();
@@ -1054,7 +1078,7 @@ function markDirty(now = false) {
 async function saveCurrent() {
   if (!db || !dirty) return;
   dirty = false; lastSave = Date.now();
-  try { await dbSetKV(curKey(), session); } catch { toast('Speichern fehlgeschlagen'); }
+  try { await dbSetKV(curKey(), session); } catch { toast('Speichern fehlgeschlagen. Ist der Speicher des Handys voll?', 6000); }
 }
 
 async function requestWakeLock() {
@@ -1175,11 +1199,15 @@ function renderConnect() {
 
 function renderSensorBar() {
   const p = $('pillL');
-  const dot = x => { const c = sideState(x).cls; return `<span class="sd"><i class="${c === 'on' || c === 'wait' ? c : ''}"></i>${x}</span>`; };
-  setHTML(p, dot('L') + dot('R'));
-  p.setAttribute('aria-label', 'Sensoren: ' + markLabel());
+  // v0.34: Akku je Tracker direkt neben L und R (Zahl in %, unter 20 % rot; blass, wenn der Wert vom letzten Mal stammt)
+  const bat = x => { const b = battOf(x); if (!b) return '';
+    return `<span class="sb${b.live ? '' : ' stale'}${!b.chg && battLevel(b.pct) !== 'ok' ? ' low' : ''}">${battIcon({ ...b, pct: b.pct })}${b.chg ? 'lädt' : b.pct + ' %'}</span>`; };
+  const dot = x => { const c = sideState(x).cls; return `<span class="sd" aria-hidden="true"><i class="${c === 'on' || c === 'wait' ? c : ''}"></i>${x}${bat(x)}</span>`; };
+  const bt = ['L', 'R'].map(x => { const b = battOf(x); return b ? `${x === 'L' ? 'links' : 'rechts'} ${b.chg ? 'lädt' : b.pct + ' %'}` : ''; }).filter(Boolean).join(', ');
+  setHTML(p, dot('L') + dot('R') + `<span class="vh">Sensoren: ${esc(markLabel())}${bt ? '. Akku ' + esc(bt) : ''}</span>`);   // v0.32: Name als Text statt aria-label
   $('pillR').hidden = true;
   renderBattWarn();
+  if (tab === 'go' && typeof renderGo === 'function') renderGo();   // v0.34: Akku auf der Trainings-Seite aktuell halten
 }
 
 // ---------- Daten für die eigene KI ----------
@@ -1328,7 +1356,7 @@ function renderSensors() {
 // Kachel: kleine Beschriftung, große Zahl. Antippen öffnet die Erklärung.
 const U = (v, unit) => v + '<small> ' + unit + '</small>';
 function tile(label, val, hint, key) {
-  return `<button class="tile tl"${key ? ` data-k="${key}" aria-label="${label}: Info"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div></button>`;
+  return `<button class="tile tl"${key ? ` data-k="${key}"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div>${key ? '<span class="vh">, Erklärung</span>' : ''}</button>`;
 }
 let moreOpen = false;
 
@@ -1400,10 +1428,10 @@ const INFO = {
     src: 'Biology of Sport 43/2026 (Saison 2024/25, 24 Profis)' },
   sd: { t: 'Streuung der Sprunghöhe', get: r => r.sd, fmt: v => '± ' + nf(v) + ' cm',
     what: 'Wie weit deine Sprünge im Schnitt von deinem Durchschnitt abweichen (Standardabweichung). Klein heißt: Du springst gleichmäßig hoch. Angriff, Block und Aufschlag zusammen machen den Wert größer.',
-    ref: ['Vergleichswerte dafür habe ich nicht gefunden. Am aussagekräftigsten ist der Vergleich mit deinen eigenen Trainings.'] },
+    ref: ['Vergleichswerte dafür kennen wir nicht. Am aussagekräftigsten ist der Vergleich mit deinen eigenen Trainings.'] },
   rsi: { t: 'Explosivität (RSI)', get: r => r.rsi, fmt: v => nf(v, 2),
     what: 'Sprunghöhe in Metern geteilt durch die Kontaktzeit des letzten Fußes in Sekunden. Hoch ist er, wenn du kurz am Boden bist und trotzdem hoch springst.',
-    ref: ['Für Anlaufsprünge im Volleyball habe ich keine veröffentlichten Vergleichswerte gefunden. Die bekannten RSI-Normen stammen aus Niedersprüngen von einer Kiste und sind nicht vergleichbar.'],
+    ref: ['Für Anlaufsprünge im Volleyball kennen wir keine veröffentlichten Vergleichswerte. Die bekannten RSI-Normen stammen aus Niedersprüngen von einer Kiste und sind nicht vergleichbar.'],
     note: 'Am aussagekräftigsten ist der Vergleich mit deinem eigenen Schnitt über die Wochen.' },
   dist: { t: 'Strecke', get: r => r.dist / 1000, fmt: v => nf(v, 2) + ' km',
     what: 'Schritte mal Schrittlänge. Weil kleine und große Schritte gleich zählen, ist das eine grobe Schätzung. Miss die Schrittlänge in den Einstellungen, dann wird sie genauer.',
@@ -1415,11 +1443,11 @@ const INFO = {
     src: 'Pawlik & Mroczek 2023, Scientific Reports' },
   feet: { t: 'Links / Rechts / Beide', get: null,
     what: 'Auf welchem Fuß du gelandet bist. „Beide“ heißt, beide Schuhe haben innerhalb von 0,25 Sekunden aufgesetzt.',
-    ref: ['Vergleichswerte dazu habe ich nicht gefunden.'] },
+    ref: ['Vergleichswerte dazu kennen wir nicht.'] },
   v0: { t: 'Absprunggeschwindigkeit', get: r => r.v0, fmt: v => nf(v, 2) + ' m/s',
     what: 'Wie schnell du beim Abheben nach oben unterwegs bist, berechnet aus der Sprunghöhe.',
     ref: ['Umgerechnet aus den Angriffssprüngen der ersten slowenischen Liga (64,4 cm): etwa 3,55 m/s. Bei 49,1 cm Blocksprung: etwa 3,10 m/s.'],
-    note: 'Das ist meine Umrechnung mit derselben Formel, die die App nutzt, keine eigene Messung der Studie.' },
+    note: 'Das ist unsere Umrechnung mit derselben Formel, die die App nutzt, keine eigene Messung der Studie.' },
   contact: { t: 'Kontaktzeit vor dem Absprung', get: r => r.contact, fmt: v => nf(v, 0) + ' ms',
     what: 'Wie lange der letzte Fuß beim Absprung am Boden steht, vom Aufsetzen bis zum Abheben.',
     ref: ['Eine Fallstudie mit zwei Spielerinnen: Beim Step-Close-Anlauf standen die Füße zusammen 0,37 s am Boden, beim Hop-Anlauf 0,28 s.'],
@@ -1430,14 +1458,14 @@ const INFO = {
     ref: ['Für diese Rechnung gibt es keine passenden Vergleichswerte. Kraftmessplatten in Studien messen anders.'] },
   power: { t: 'Leistung', get: r => r.powerAvg, fmt: v => nf(v, 0) + ' W',
     what: 'Geschätzt mit der Sayers-Formel aus Sprunghöhe und Körpergewicht. Die Formel ist für Sprünge aus dem Stand gemacht, für Anlaufsprünge ist sie nur ein Richtwert.',
-    ref: ['Vergleichswerte für Anlaufsprünge mit dieser Formel habe ich nicht gefunden.'],
+    ref: ['Vergleichswerte für Anlaufsprünge mit dieser Formel kennen wir nicht.'],
     src: 'Sayers u. a. 1999' },
   steps: { t: 'Schritte', get: r => r.steps, fmt: v => nf(v, 0),
     what: 'Alle Bodenkontakte beider Schuhe. Mit nur einem Schuh rechnet die App hoch.',
-    ref: ['Vergleichswerte für Schritte im Volleyball habe ich nicht gefunden. Für die Strecke gibt es welche, siehe dort.'] },
+    ref: ['Vergleichswerte für Schritte im Volleyball kennen wir nicht. Für die Strecke gibt es welche, siehe dort.'] },
   cad: { t: 'Schnellste Schrittfolge', get: r => r.cadMax, fmt: v => nf(v) + ' /s',
     what: 'Die meisten Schritte pro Sekunde in einem 3-Sekunden-Fenster. Zeigt, wie schnell deine Beine bei kurzen Antritten sind.',
-    ref: ['Vergleichswerte habe ich nicht gefunden.'] },
+    ref: ['Vergleichswerte kennen wir nicht.'] },
   active: { t: 'Aktive Zeit', get: r => r.activeMin, fmt: v => fmtDur(v * 60000),
     what: 'Die Zeit, in der du in Bewegung warst. Pausen über 5 Sekunden ohne Schritt oder Sprung zählen nicht mit.',
     ref: ['Im Spiel dauern 80 % der Ballwechsel höchstens 10 Sekunden.'],
@@ -1459,7 +1487,7 @@ const INFO = {
     ref: ['Ein Vergleich mit dir selbst, dafür gibt es keine Vergleichswerte.', 'Viele Trainer steigern die Zahl der Sprünge lieber Woche für Woche in kleinen Schritten als auf einen Schlag.'] },
   asym: { t: 'Seitenunterschied', get: r => r.asym != null ? Math.abs(r.asym) : null, fmt: v => nf(v, 0) + ' %',
     what: 'Wie viel härter ein Fuß bei beidbeinigen Landungen aufkommt als der andere. Braucht mindestens 5 beidbeinige Landungen.',
-    ref: ['Vergleichswerte für diese Messung am Schuh habe ich nicht gefunden.'] }
+    ref: ['Vergleichswerte für diese Messung am Schuh kennen wir nicht.'] }
 };
 
 function myAverage(key) {
@@ -1500,8 +1528,12 @@ function renderLast(ses, flash) {
     if (a) parts.push(a.n ? `${a.n} ${a.n === 1 ? 'Schritt' : 'Schritte'} Anlauf` : 'ohne Anlauf');
     if (last.contact) parts.push(`${last.contact} ms Kontakt`);
     const best = J.length > 1 && last.h >= Math.max(...J.map(j => j.h));
-    el.classList.toggle('best', best);
-    $('lastSub').innerHTML = viewed ? `Bester Sprung · ${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}` : parts.map(esc).join(' · ') + (best ? ' · <b>neuer Bestwert</b>' : '');
+    // v0.33: Einzelne Sprünge werden nicht grün oder rot bewertet (Poldi: nur die Rückblicke). Ohne Farbe:
+    // über allen früheren Trainings = „neuer Bestwert“, sonst der beste Sprung dieses Trainings = „bester Sprung heute“.
+    const old = viewed ? null : bestBefore(Infinity, session), pb = old != null && last.h > old && last.h >= Math.max(...J.map(j => j.h));
+    el.classList.toggle('best', best || pb);
+    $('lastSub').innerHTML = viewed ? `Bester Sprung · ${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}` : parts.map(esc).join(' · ') +
+      (pb ? ' · <b>neuer Bestwert</b>' : best ? ' · <b>bester Sprung heute</b>' : '');
   } else { el.classList.remove('best'); $('lastSub').textContent = viewed ? 'Keine Sprünge' : 'Warte auf den ersten Sprung'; }
   if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); haptic(el.classList.contains('best') ? 'success' : 'light'); }
 
@@ -1573,7 +1605,10 @@ function setupCanvas(c) {
   return { g, w, h };
 }
 
+// v0.32: Diagramme sind Bilder (canvas). Für die Vorlesefunktion steht das Wichtigste als Text daneben.
+function chartLabel(c, text) { if (c) c.setAttribute('aria-label', (c.dataset.title ? c.dataset.title + ': ' : '') + text); }
 function barChart(c, values, colors, step, avg = null) {
+  chartLabel(c, !values.length ? 'noch keine Daten' : `${values.length} Werte, höchster ${nf(Math.max(...values), Number.isInteger(Math.max(...values)) ? 0 : 1)}` + (avg != null ? `, Schnitt ${nf(avg)}` : ''));
   const { g, w, h } = setupCanvas(c);
   const padL = 30, padT = 10, padB = 8, plotW = w - padL - 6, plotH = h - padT - padB;
   const maxV = Math.max(step * 2, ...values) * 1.1;
@@ -1589,7 +1624,9 @@ function barChart(c, values, colors, step, avg = null) {
   values.forEach((v, i) => {
     const bh = v / maxV * plotH, x = padL + i * slot + 1, y = padT + plotH - bh;
     g.fillStyle = colors[i];
-    g.fillRect(x, y, bw, bh);
+    // v0.33: Balken oben abgerundet (Apple HIG: runde Ecken wie in Apple Fitness/Health)
+    const r = Math.min(bw / 2, 4, bh);
+    if (g.roundRect && r > 0) { g.beginPath(); g.roundRect(x, y, bw, bh, [r, r, 0, 0]); g.fill(); } else g.fillRect(x, y, bw, bh);
   });
   // Schnitt als gestrichelte Linie mit Beschriftung
   if (avg != null && values.length > 1) {
@@ -1658,8 +1695,15 @@ function swipeRow(front, onOpen) {
   front.addEventListener('keydown', e => { if (e.key === 'Enter') onOpen(); });
 }
 
+// v0.32: Liste nur neu bauen, wenn sich ein Training geändert hat. renderAll läuft nach jedem Sprung,
+// und bei 200 gespeicherten Trainings kostete der Neubau auf einem langsamen Handy spürbar Zeit.
+let histKey = null;
 function renderHistory() {
   const list = $('histList');
+  const key = saved.map(s => { const J = jumpsOf(s); let h = 0; for (const j of J) h += j.h || 0;
+    return s.id + ':' + (s.end || 0) + ':' + J.length + ':' + h.toFixed(2) + (s.demo ? 'd' : ''); }).join('|');
+  if (key === histKey) return;
+  histKey = key;
   $('histFoot').hidden = !saved.length;
   if (!saved.length) { list.innerHTML = '<div class="empty">Noch keine Trainings. Nach dem ersten Training steht es hier.</div>'; return; }
   list.innerHTML = '';
@@ -1675,7 +1719,23 @@ function renderHistory() {
 }
 
 // ---------- Tabs ----------
-let tab = 'train';
+let tab = 'train', histFrom = 'train';
+// v0.33: Tab Training: starten, Sensoren, die letzten drei Trainings
+function renderGo() {
+  $('goStartT').textContent = session ? 'Training läuft' : 'Sprungtraining';
+  $('goStart').setAttribute('aria-label', session ? 'Zum laufenden Training' : 'Sprungtraining starten');
+  const st = ['L', 'R'].map(sideState), on = st.filter(x => x.cls === 'on').length;
+  $('goSensV').textContent = on === 2 ? 'Sensoren da' : on ? '1 von 2 Sensoren' : 'Sensoren';
+  // v0.34: Akku beider Tracker auf der Trainings-Seite
+  const bL = battOf('L'), bR = battOf('R'), bs = b => b ? (b.chg ? 'lädt' : b.pct + ' %') : '–';
+  if ($('goBatt')) { $('goBatt').hidden = !bL && !bR;
+    setHTML($('goBatt'), ['L', 'R'].map(x => { const b = battOf(x); return `<span class="gb${b && !b.chg && battLevel(b.pct) !== 'ok' ? ' low' : ''}${b && !b.live ? ' stale' : ''}"><b>${x}</b>${b ? battIcon(b) : ''}${bs(b)}</span>`; }).join('') +
+      `<span class="gbt">${bL && bL.live || bR && bR.live ? 'Akku der Tracker' : 'Akku beim letzten Verbinden'}</span>`); }
+  const L = realSessions().slice().sort((a, b) => b.start - a.start).slice(0, 3);
+  setHTML($('goList'), !L.length ? '<div class="empty">Noch keine Trainings.</div>' : L.map((s, i) => { const h = histLine(s);
+    return `<button class="cell hist" data-i="${i}"><span class="grow"><span class="name">${esc(h.title)}</span><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join(''));
+  $('goList').onclick = e => { const b = e.target.closest('[data-i]'); if (b) openSaved(L[+b.dataset.i]); };
+}
 // ---------- Einstellungen: Unterseiten (Profil, Messung, KI, Daten, Datenschutz) ----------
 function openSub(id) { $('setMain').hidden = true; document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = x.id !== id); window.scrollTo(0, 0); }
 function closeSub() { document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = true); $('setMain').hidden = false; }
@@ -1691,21 +1751,39 @@ function setStatView(v) {
 
 function switchTab(t) {
   tab = t;
-  for (const [k, id] of [['train', 'tabTrain'], ['hist', 'tabHist'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
-  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === (t === 'rank' ? 'rank' : 'train')));
+  for (const [k, id] of [['train', 'tabTrain'], ['go', 'tabGo'], ['lab', 'tabLab'], ['hist', 'tabHist'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
+  // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf in der Mitte ist kein Tab
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === (['rank', 'go', 'lab'].includes(t) ? t : t === 'hist' && histFrom === 'go' ? 'go' : 'train') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (t === 'set') { fillSettings(); closeSub(); }
   if (t === 'hist') $('tabHist').dataset.v = statView;
   if (t === 'hist') { renderStatsTab(); countUp($('statTiles')); }
   if (t === 'rank') { renderRank(); rankSync(); }
   if (t === 'train') requestAnimationFrame(() => renderCharts(view()));
+  if (t === 'go') renderGo();
+  if (t === 'lab' && window.renderLab) renderLab();
+  if (session) { document.querySelector('.tabbar').classList.toggle('running', liveOpen && t === 'train' && !viewed); renderRunBar(); }
   window.scrollTo(0, 0);
 }
 
 // ---------- Training beenden ----------
+// v0.32: Sehr kurze Trainings (Apple HIG „Workouts“: nach wenigen Sekunden beendet → fragen, ob speichern).
+// Das Training startet beim ersten Sprung von selbst, ein Hüpfer im Flur reicht also schon.
+const isShortSession = ses => !!ses && jumpsOf(ses).length > 0 && jumpsOf(ses).length <= 2 && durOf(ses) < 120000;
 function askEnd() {
-  const n = session ? jumpsOf(session).length : 0;
-  $('endTitle').textContent = n ? `Training mit ${n} ${n === 1 ? 'Sprung' : 'Sprüngen'} beenden und speichern?` : 'Training beenden? Ohne Sprünge wird nichts gespeichert.';
+  const n = session ? jumpsOf(session).length : 0, short = isShortSession(session);
+  $('endTitle').textContent = short ? `Kurzes Training: ${n} ${n === 1 ? 'Sprung' : 'Sprünge'} in ${fmtDur(durOf(session))}. Speichern?`
+    : n ? `Training mit ${n} ${n === 1 ? 'Sprung' : 'Sprüngen'} beenden und speichern?` : 'Training beenden? Ohne Sprünge wird nichts gespeichert.';
+  $('endYes').textContent = short ? 'Speichern und beenden' : 'Training beenden';
+  $('endDrop').hidden = !short;
   $('endBg').hidden = false;
+}
+async function dropEnd() {
+  $('endBg').hidden = true;
+  if (!session) return;
+  if (pending) { clearTimeout(pending.timer); pending = null; }   // wartender Einzelfuß-Sprung gehört auch dazu
+  session.jumps = [];                 // stopSession speichert ein Training ohne Sprünge nicht
+  session.dropped = true;
+  await stopSession();
 }
 async function confirmEnd() {
   $('endBg').hidden = true;
@@ -1716,7 +1794,10 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.6
 function showSummary(ses) {
   const r = analyze(ses), tips = coachSession(ses), pb = tips.some(x => x.c === 'pb');
   $('sumDate').textContent = new Date(ses.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  $('sumHero').innerHTML = (pb ? '<span class="badge">neuer Bestwert</span>' : '') +
+  // v0.33: Abzeichen grün mit Abstand zum alten Bestwert
+  const old = bestBefore(ses.start, ses), up = pb && old != null && r.best > old;
+  $('sumHero').innerHTML = (pb ? `<span class="badge pb">neuer Bestwert${up ? ' +' + nf(r.best - old) + ' cm' : ''}</span>` : '') +
+    (up ? `<div class="was">vorher ${nf(old)} cm</div>` : '') +
     `<div class="v"><span data-n="${r.best}" data-d="1">${nf(r.best)}</span><small>cm</small></div><div class="l">Bester Sprung</div>`;
   $('sumTiles').innerHTML = [['Sprünge', `<span data-n="${r.n}">${r.n}</span>`], ['Schnitt', `<span data-n="${r.avg}" data-d="1">${nf(r.avg)}</span><small> cm</small>`], ['Dauer', fmtDur(durOf(ses))]]
     .map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
@@ -1752,6 +1833,8 @@ function onbStep(n) {
     if (!window.isSecureContext) w.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
     else if (!navigator.bluetooth) w.push('Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Mit den Demo-Sensoren kannst du sie trotzdem ausprobieren.');
     $('oBtWarn').textContent = w.join(' '); $('oBtWarn').hidden = !w.length; $('oBt').disabled = !!w.length;
+    const noBt = !!w.length && DEMO;   // v0.32: wie auf der Sensoren-Seite: Demo als Hauptknopf statt gesperrtem Knopf
+    $('oBt').hidden = noBt; $('oBtHow').hidden = noBt; $('oDemo').classList.toggle('tinted', !noBt);
     $('oSkip').hidden = true;
   }
 }
@@ -1796,7 +1879,7 @@ async function onbBluetooth() {
   if (!NATIVE) return onbFinish(false);   // Web: Chrome zeigt beim Verbinden seine Liste
   const b = $('oBt'); b.disabled = true; b.textContent = 'Warte auf Antwort …'; $('oBtWarn').hidden = true;
   try { await FaltumNative.ble(); onbFinish(false); }
-  catch (e) { $('oBtWarn').textContent = e.name === 'BtOff' ? e.message : 'Bluetooth: ' + (e.message || e); $('oBtWarn').hidden = false; $('oSkip').hidden = false; }
+  catch (e) { $('oBtWarn').textContent = btMsg(e); $('oBtWarn').hidden = false; $('oSkip').hidden = false; }
   finally { b.disabled = false; b.textContent = 'Bluetooth erlauben'; }
 }
 function onbSkip() { $('onb').hidden = true; document.body.style.overflow = ''; renderAll(); }
@@ -1807,11 +1890,32 @@ function onbFinish(demo) {
 }
 
 
+// v0.34: Während eines Trainings bleibt die App benutzbar. liveOpen = das laufende Training ist groß zu sehen.
+// Sonst zeigt eine grüne Leiste über der Tab-Leiste, dass das Training läuft (antippen öffnet es wieder).
+let liveOpen = true;
+function renderRunBar() {
+  const bar = $('runBar'); if (!bar) return;
+  const show = !!session && !(liveOpen && tab === 'train') && !viewed;
+  bar.hidden = !show;
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('withrun', show));
+  const goBtn = document.querySelector('.tabbar button[data-tab="go"]'); if (goBtn) goBtn.classList.toggle('live', !!session);
+  if (!show) return;
+  const p = isPaused(session), n = jumpsOf(session).length;
+  bar.classList.toggle('paused', p);
+  $('runT').textContent = p ? 'Training pausiert' : 'Training läuft';
+  $('runSub').textContent = `${fmtDur(durOf(session))} · ${n} ${n === 1 ? 'Sprung' : 'Sprünge'}`;
+  setHTML($('runPause'), p ? ICON_PLAY : ICON_PAUSE);
+  $('runPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause');
+}
+function openLive() { liveOpen = true; viewed = null; switchTab('train'); renderAll(); }
+function minimizeLive() { liveOpen = false; renderAll(); window.scrollTo(0, 0); }
+
 function renderAll(flash = false) {
-  const ses = view(), live = !!(viewed || session);
+  const ses = view(), live = !!(viewed || (session && liveOpen));
   $('idle').hidden = live; $('live').hidden = !live;
   $('viewBanner').hidden = true; $('viewActions').hidden = !viewed;   // Datum steht schon als Label oben
   $('liveCtrl').hidden = !!viewed;
+  $('liveMin').hidden = !!viewed || !session;   // v0.34
   $('detail').hidden = !viewed;
   $('btnBack').hidden = !viewed;
   $('liveClock').hidden = !session || !!viewed;
@@ -1824,23 +1928,79 @@ function renderAll(flash = false) {
   // Mitte-Knopf: ohne Training ein runder Start-Knopf. Im Training wird er so breit wie die Leiste (Home und Team sind dann weg):
   // tippen = Pause bzw. weiter, halten = beenden
   const ts = $('tabStart'), rec = !!session, paused = isPaused(session);
-  document.querySelector('.tabbar').classList.toggle('running', rec);
-  ts.setAttribute('aria-label', !rec ? 'Training starten' : (paused ? 'Training fortsetzen' : 'Training pausieren') + '. Gedrückt halten beendet das Training');
-  setHTML($('tsT'), (rec && !paused ? ICON_PAUSE : ICON_PLAY) + (rec ? `<b>${paused ? 'Weiter' : 'Pause'}</b><span class="tsh">Halten zum Beenden</span>` : ''));
+  document.querySelector('.tabbar').classList.toggle('running', rec && liveOpen && tab === 'train' && !viewed);
+  // v0.32: Name beginnt mit dem sichtbaren Text (WCAG 2.5.3), damit Sprachsteuerung „Pause“ findet
+  ts.setAttribute('aria-label', !rec ? 'Training starten' : (paused ? 'Weiter' : 'Pause') + ' Halten zum Beenden. Antippen ' + (paused ? 'setzt das Training fort' : 'pausiert das Training') + ', gedrückt halten beendet es');
+  setHTML($('tsT'), (rec && !paused ? ICON_PAUSE : ICON_PLAY) + (rec ? `<b>${paused ? 'Weiter' : 'Pause'}</b> <span class="tsh">Halten zum Beenden</span>` : ''));
   $('liveClock').classList.toggle('paused', paused); $('sessPause').hidden = !paused;
   if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   $('sessCount').textContent = session ? jumpsOf(session).length : 0;
-  renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses);
+  renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses); renderBattWarn();
   renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
   if (!live) renderToday(); renderBackupInfo();
   if (tab === 'hist') renderStatsTab();
   if (tab === 'rank') renderRank();
+  renderRunBar();
 }
 const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
 function initials() {
   const w = profile ? profile.name.trim().split(/\s+/) : [];
   return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '·';
+}
+// v0.33: Begrüßung nach Tageszeit
+function hello() {
+  const n = profile ? profile.name.trim().split(/\s+/)[0] : '', h = new Date().getHours();
+  const g = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+  return n ? `${g}, ${n}` : g;
+}
+// v0.33: Wochenanzeige „Drei Leitern“ statt Ringe, in der Sprache der Höhenleiter:
+// je Wert eine Leiter aus Sprossen, gefüllt von unten. Die Marke ist der Bezugswert
+// (Trainings: Wochenziel, Sprünge: Wochenschnitt der 4 Wochen davor, Höhe: Bestwert).
+// Weiß = auf dem Weg, Grün = Bezugswert erreicht. Sonst keine Farbe.
+function renderGauges(list, best) {
+  const w0 = startOfWeek(), wk = list.filter(s => s.start >= w0), wJ = wk.flatMap(jumpsOf);
+  const prev = list.filter(s => s.start < w0 && s.start >= w0 - 28 * DAY), pj = prev.reduce((a, s) => a + jumpsOf(s).length, 0) / 4;
+  const wTop = wJ.length ? Math.max(...wJ.map(j => j.h)) : 0, wg = weekGoal();
+  const G = [
+    { l: 'Trainings', v: String(wk.length), ref: `Ziel ${wg}`, p: wk.length / Math.max(1, wg) },
+    { l: 'Sprünge', v: String(wJ.length), ref: pj ? `Ø ${Math.round(pj)}` : 'noch kein Ø', p: pj ? wJ.length / pj : null },
+    { l: 'Höhe', v: wTop ? String(Math.round(wTop)) : '–', u: wTop ? 'cm' : '', ref: best != null ? `Best ${Math.round(best)}` : '', p: best ? wTop / best : null }
+  ];
+  const N = 18;
+  setHTML($('hGauges'), G.map(g => {
+    const p = g.p ?? 0, sc = Math.max(1, p), fill = Math.round(Math.min(1, p / sc) * N), mark = g.p == null ? -1 : Math.round(N / sc) - 1, ok = g.p != null && p >= 1;
+    let rungs = '';
+    for (let i = N - 1; i >= 0; i--) rungs += `<i class="${i < fill ? 'on' : ''}${i === mark ? ' mk' : ''}"></i>`;
+    return `<div class="lad3${ok ? ' ok' : ''}"><div class="l3r" aria-hidden="true">${rungs}</div>` +
+      `<div class="l3v">${g.v}${g.u ? `<small>${g.u}</small>` : ''}</div><div class="l3l">${g.l}</div><div class="l3ref">${esc(g.ref)}</div></div>`;
+  }).join(''));
+  $('hGauges').setAttribute('aria-label', G.map(g => `${g.l} ${g.v} ${g.u || ''}, ${g.ref}`).join('; '));
+  // Genauer: diese Woche gegen die Vorwoche
+  const pw = list.filter(s => s.start >= w0 - 7 * DAY && s.start < w0), pJ = pw.flatMap(jumpsOf);
+  const avg = J => J.length ? mean(J.map(j => j.h)) : null, top = J => J.length ? Math.max(...J.map(j => j.h)) : null;
+  const dur = L => L.reduce((a, s) => a + (s.end ? durOf(s) : 0), 0), mins = ms => ms ? `${Math.max(1, Math.round(ms / 60000))} min` : '–';
+  // v0.33: als Kacheln mit kleinem Leiter-Diagramm je Wochentag (Mo bis So), Wert der Woche groß, Vorwoche klein
+  const days = [...Array(7)].map((_, i) => wk.filter(s => startOfDay(s.start) === startOfDay(w0 + i * DAY + 3 * 3600000)));
+  const per = f => days.map(L => { const J = L.flatMap(jumpsOf); return f(L, J); });
+  const todayI = Math.floor((startOfDay() - w0) / DAY + .5);
+  const T = [
+    { l: 'Sprünge', v: String(wJ.length), u: '', a: wJ.length, b: pJ.length, pv: String(pJ.length), tol: 0, d: per((L, J) => J.length) },
+    { l: 'Schnitt', v: avg(wJ) == null ? '–' : nf(avg(wJ)), u: 'cm', a: avg(wJ), b: avg(pJ), pv: avg(pJ) == null ? '–' : nf(avg(pJ)) + ' cm', tol: .5, d: per((L, J) => avg(J) || 0) },
+    { l: 'Höhe', v: top(wJ) == null ? '–' : nf(top(wJ)), u: 'cm', a: top(wJ), b: top(pJ), pv: top(pJ) == null ? '–' : nf(top(pJ)) + ' cm', tol: .5, d: per((L, J) => top(J) || 0) },
+    { l: 'Zeit', v: String(Math.round(dur(wk) / 60000)), u: 'min', a: dur(wk), b: dur(pw), pv: mins(dur(pw)), tol: 60000, d: per(L => dur(L) / 60000) }
+  ];
+  const NR = 9, WD = ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
+  setHTML($('hDetail'), T.map(t => {
+    const cls = t.a != null && t.b != null && Math.abs(t.a - t.b) > t.tol ? (t.a > t.b ? 'up' : 'down') : '';
+    const mx = Math.max(...t.d, 0) || 1;
+    const cols = t.d.map((v, i) => { const n = v > 0 ? Math.max(1, Math.round(v / mx * NR)) : 0; let r = '';
+      for (let k = NR - 1; k >= 0; k--) r += `<i${k < n ? ' class="on"' : ''}></i>`;
+      return `<div class="dcol${i === todayI ? ' now' : ''}${i > todayI ? ' fut' : ''}"><div class="drg">${r}</div><span>${WD[i]}</span></div>`; }).join('');
+    return `<section class="otile dtile ${cls}"><div class="ohead"><span class="lbl">${t.l}</span><button class="oarrow" data-arrow="trend" aria-label="${t.l}: Trends ansehen">${OARROW}</button></div>` +
+      `<div class="dsub">Diese Woche</div><div class="dval">${t.v}${t.u ? `<small>${t.u}</small>` : ''}</div>` +
+      `<div class="dchart" aria-hidden="true">${cols}</div><div class="dprev">Vorwoche ${t.pv}</div></section>`;
+  }).join(''));
 }
 function greeting() {
   const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
@@ -1878,8 +2038,60 @@ function drawLadder(el, h, best, acc) {
   paint(0); el._raf = requestAnimationFrame(step);
 }
 
+// ---------- v0.33: Veränderung grün oder rot zeigen ----------
+// Höchster Sprung vor dem Zeitpunkt t über alle Trainings (except = ein Training, das nicht zählt, z. B. das laufende)
+function bestBefore(t, except) {
+  let b = null;
+  for (const s of realSessions()) { if (s === except) continue; for (const j of jumpsOf(s)) if (j.at < t && (b == null || j.h > b)) b = j.h; }
+  return b;
+}
+const DP_ICON = { 1: '<path d="M6 10.5V1.5M2 5.5 6 1.5 10 5.5"/>', '-1': '<path d="M6 1.5v9M2 6.5 6 10.5 10 6.5"/>', 0: '<path d="M2 6h8"/>' };
+const dirOf = (d, tol = .5) => Math.abs(d) < tol ? 0 : d > 0 ? 1 : -1;
+// Pille mit Pfeil und Unterschied: „▲ 2,4 cm“ grün, „▼ 1,0 cm“ rot. pb = gefüllt grün (neuer Bestwert)
+function dpill(d, { u = 'cm', dec = 1, pb = false, tol = .5 } = {}) {
+  const dir = dirOf(d, tol), cls = pb ? 'pb' : dir === 1 ? 'up' : dir === -1 ? 'down' : 'eq';
+  const word = dir === 1 ? 'plus' : dir === -1 ? 'minus' : '';
+  return `<span class="dp ${cls}"><svg viewBox="0 0 12 12" aria-hidden="true">${DP_ICON[dir]}</svg><span class="vh">${word} </span>${nf(Math.abs(d), dec)}${u ? ' ' + u : ''}</span>`;
+}
+
 // ---------- Home: höchster Sprung des letzten Trainingstags, Trends, Liste mit allen Seiten ----------
 let todayList = [];
+// v0.34: Eine Zeile Fortschritt unter der Begrüßung, immer mit Beleg aus den eigenen Daten.
+// Nur Tatsachen aus der Vergangenheit, keine Versprechen. Es wird der stärkste wahre Satz genommen.
+function renderMotiv(list) {
+  const box = $('hMotiv'); if (!box) return;
+  const now = Date.now(), W = 7 * DAY, w0 = startOfWeek();
+  const inR = (a, b) => list.filter(s => s.start >= a && s.start < b);
+  const hsOf = L => L.flatMap(s => jumpsOf(s).map(j => j.h));
+  const top5 = L => { const h = hsOf(L).sort((a, b) => b - a); return h.length >= 5 ? mean(h.slice(0, 5)) : null; };
+  const c = [];
+  // 1) Höhe: Top-5-Schnitt der letzten 4 Wochen gegen die 4 Wochen davor
+  const r1 = v => v == null ? null : Math.round(v * 10) / 10;
+  const a = r1(top5(inR(now - 28 * DAY, now + 1))), b = r1(top5(inR(now - 56 * DAY, now - 28 * DAY)));
+  if (a != null && b != null && a - b >= 0.5) c.push({ w: 3 + (a - b), t: `Du springst höher als vor einem Monat.`,
+    b: `Top 5 der letzten 4 Wochen ${nf(a, 1)} cm, davor ${nf(b, 1)} cm (+${nf(r1(a - b), 1)} cm)`, v: [b, a] });
+  // 2) Bestwert in den letzten 14 Tagen
+  const all = hsOf(list), best = all.length ? Math.max(...all) : null, bRec = hsOf(inR(now - 14 * DAY, now + 1)), bOld = hsOf(inR(0, now - 14 * DAY));
+  if (best != null && bRec.length && bOld.length && Math.max(...bRec) >= best && best > Math.max(...bOld)) c.push({ w: 4, t: `Neuer Bestwert in den letzten zwei Wochen.`,
+    b: `${nf(best, 1)} cm, vorher ${nf(Math.max(...bOld), 1)} cm`, v: [Math.max(...bOld), best] });
+  // 3) Sprünge diese Woche gegen letzte Woche
+  const jn = inR(w0, now + 1).reduce((x, s) => x + jumpsOf(s).length, 0), jl = inR(w0 - W, w0).reduce((x, s) => x + jumpsOf(s).length, 0);
+  if (jn > jl && jl > 0) c.push({ w: 2 + Math.min(1, (jn - jl) / jl), t: `Diese Woche schon mehr Sprünge als letzte.`, b: `${nf(jn, 0)} Sprünge, letzte Woche ${nf(jl, 0)}`, v: [jl, jn] });
+  // 4) Wochen in Folge mit Training
+  let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws -= W;
+  while (inR(ws, ws + W).length) { wk++; ws -= W; }
+  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`, v: Array(Math.min(wk, 6)).fill(1) });
+  // 5) Rückfall: Gesamtzahl als ehrlicher Beleg
+  const tj = all.length;
+  if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}`, v: [] });
+  if (!c.length) { box.hidden = true; return; }
+  const m = c.sort((x, y) => y.w - x.w)[0];
+  $('hMotivT').textContent = m.t; $('hMotivB').textContent = m.b;
+  const mx = Math.max(...m.v, 1);
+  $('hMotivL').innerHTML = m.v.map((v, i) => `<i class="${i === m.v.length - 1 ? 'now' : ''}" style="height:${Math.max(18, v / mx * 100).toFixed(0)}%"></i>`).join('');
+  box.hidden = false;
+}
+
 function renderToday() {
   const list = realSessions(), d0 = startOfDay();
   let day = list.filter(s => s.start >= d0);
@@ -1891,19 +2103,44 @@ function renderToday() {
   const J = day.flatMap(jumpsOf), hs = J.map(j => j.h), top = hs.length ? Math.max(...hs) : null;
   const allH = list.flatMap(s => jumpsOf(s).map(j => j.h)), best = allH.length ? Math.max(...allH) : null;
   const isToday = !day.length || startOfDay(day[0].start) === d0;
-  $('trainEyebrow').textContent = (isToday ? '' : 'Zuletzt · ') +
-    new Date(day.length ? day[0].start : Date.now()).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('trainEyebrow').textContent = '';
+  // v0.33: Übersicht beginnt mit einer Begrüßung (Tageszeit + Vorname) und dem heutigen Datum
+  $('hDate').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('hHello').textContent = hello();
+  renderMotiv(list);   // v0.34
+  $('tdWhen').textContent = isToday && day.length ? 'Heute' : 'Letztes Training';
+  $('tdDate').textContent = !day.length ? '' : new Date(day[0].start).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   $('tdNum').textContent = top != null ? Math.round(top) : '–';
-  $('tdOpen').disabled = $('tdSub').disabled = !day.length;
   drawLadder($('tdLadder'), top, best, true);
   // Eine Zeile zum letzten Trainingstag: Sprünge, Schnitt, Zeit
   const ms = day.reduce((a, s) => a + (s.end ? durOf(s) : 0), 0), min = Math.round(ms / 60000);
   const time = !ms ? '' : min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} h`;
-  $('tdSub').textContent = !day.length ? 'Noch kein Training. Tipp auf Start.'
-    : [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, hs.length && `Schnitt ${Math.round(mean(hs))} cm`, time].filter(Boolean).join(' · ') + ' ›';
+  $('tdSub').textContent = !day.length ? 'Noch kein Training. Starten kannst du im Tab Training.'
+    : [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, hs.length && `Schnitt ${Math.round(mean(hs))} cm`, time].filter(Boolean).join(' · ');
+  // v0.33: Unter der Zahl die Veränderung. Neuer Bestwert: um wie viel über dem alten. Sonst: gegen den letzten Trainingstag davor.
+  let dl = '', mood = '';
+  if (top != null) {
+    const d0s = Math.min(...day.map(s => s.start));
+    // nur Trainings, die vor diesem Trainingstag begonnen haben (Sprünge können wenige ms vor dem Trainingsbeginn liegen)
+    const pj = list.filter(s => s.start < d0s).flatMap(s => jumpsOf(s).map(j => j.h)), prevBest = pj.length ? Math.max(...pj) : null;
+    if (prevBest != null && top > prevBest) {
+      dl = dpill(top - prevBest, { pb: true, tol: .05 }) + `<span>neuer Bestwert · vorher ${nf(prevBest)} cm</span>`; mood = 'up';
+    } else {
+      const prev = list.filter(s => s.start < d0s && jumpsOf(s).length);
+      if (prev.length) {
+        const d1 = startOfDay(Math.max(...prev.map(s => s.start)));
+        const pt = Math.max(...prev.filter(s => startOfDay(s.start) === d1).flatMap(s => jumpsOf(s).map(j => j.h)));
+        const dir = dirOf(top - pt);
+        dl = dpill(top - pt) + `<span>zum Training davor (${nf(pt)} cm)</span>`; mood = dir === 1 ? 'up' : dir === -1 ? 'down' : '';
+      }
+    }
+  }
+  setHTML($('tdDelta'), dl);
+  $('idle').dataset.mood = mood;
   renderTrends();
   // Liste: von Home überallhin, jeweils mit einem kurzen Wert
-  $('hCal').textContent = `${list.filter(s => s.start >= startOfWeek()).length} diese Woche`;
+  renderGauges(list, best);
+  if (window.labNext) { const n = labNext(); $('hLabT').textContent = n.title; $('hLabM').textContent = `${n.prog} · etwa ${n.min} min`; }   // v0.34
   $('hRec').textContent = best != null ? `${Math.round(best)} cm` : '–';
   $('hList').textContent = String(list.length);
   // Ist eine Sicherung fällig: Punkt an den Initialen (Einstellungen) und ein Wort in der Zeile „Daten und Sicherung“
@@ -1948,15 +2185,19 @@ function renderTrends() {
   setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + trGrid(T));
   // Home: dieselben vier Kacheln. Ohne Vergleich zeigen sie schon, was gemessen wird.
   const row = $('tdTrends');
-  setHTML(row, `<span class="wh"><span class="lbl">Trends · 4 Wochen</span><span class="lbl">›</span></span>` + trGrid(T));
-  row.setAttribute('aria-label', 'Trends ansehen: ' + T.map(r => `${r.l} ${r.dir == null ? (r.now == null ? 'noch keine Daten' : 'noch kein Vergleich') : trWord(r.dir)}`).join(', '));
+  setHTML(row, trGrid(T, true));   // v0.33: Überschrift steht darüber, jede Kachel hat oben rechts einen Pfeil
+  // v0.32: kein aria-label mehr, das den sichtbaren Text ersetzt; die Richtung steht als unsichtbarer Text in jeder Kachel
 }
 // Bester Sprung (pre 'Ø') ist der Schnitt der besten Sprünge je Training: ein einzelner Ausreißer kippt den Trend nicht,
 // und 12 Wochen haben nicht automatisch den höheren Höchstwert als 4. Deshalb weicht er von „Bestwerte“ ab.
-const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}" aria-label="${esc(r.l)}: ${r.dir == null ? (r.now == null ? 'noch keine Daten' : 'noch kein Vergleich') : trWord(r.dir)}">` +
-  `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}</div>` +
+const OARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg>';
+const trGrid = (T, arrow) => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}">` +
+  (arrow ? `<button class="oarrow" data-arrow="trend" aria-label="${esc(r.l)}: Trends ansehen">${OARROW}</button>` : '') +
+  `<div class="lbl">${trIcon(r.dir)}${esc(arrow ? r.s : r.l)}${r.dir == null ? '' : `<span class="vh">: ${trWord(r.dir)},</span>`}</div>` +
   `<div class="tv">${r.now == null ? '–' : (r.pre || '') + nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
-  `<div class="tb">${r.before != null ? 'vorher ' + (r.pre || '') + nf(r.before, r.d) + (r.u ? ' ' + r.u : '') : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
+  `<div class="tb">${r.before != null ? trDelta(r) + 'vorher ' + (r.pre || '') + nf(r.before, r.d) : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
+// v0.33: Unterschied in Grün oder Rot vor dem alten Wert, z. B. „+3,9 · vorher Ø 46,2“
+const trDelta = r => r.dir == null || r.now == null ? '' : `<span class="dd">${r.now - r.before >= 0 ? '+' : '−'}${nf(Math.abs(r.now - r.before), r.d)}</span> · `;
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
 // --p (0 bis 1) zeigt den Fortschritt. btn._held: das Halten war fertig, der folgende Klick zählt nicht.
@@ -2014,7 +2255,7 @@ function drawCurve(c, j) {
   g.fillStyle = v('--s1'); g.fillRect(x(0), 0, x(T) - x(0), h);      // Flugphase etwas heller
   g.strokeStyle = v('--hair'); g.lineWidth = 1;
   g.beginPath(); g.moveTo(0, Math.round(y(0)) + .5); g.lineTo(w, Math.round(y(0)) + .5); g.stroke();
-  g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
+  g.strokeStyle = v('--t'); g.lineWidth = 2; g.beginPath();
   g.moveTo(0, y(0)); g.lineTo(x(0), y(0));
   for (let k = 0; k <= 60; k++) { const t = T * k / 60; g.lineTo(x(t), y(v0 * t - G * t * t / 2)); }
   g.lineTo(w, y(yEnd)); g.stroke();
@@ -2056,7 +2297,7 @@ async function openShare(j) {
   sp(0); g.fillStyle = '#fff'; g.font = `500 48px ${F}`; g.fillText('Faltum', 96, 1810);
   g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.62)'; g.font = `400 40px ${F}`; g.fillText('faltumtracker.de', 984, 1810);
   shareBlob = await new Promise(r => c.toBlob(r, 'image/png'));
-  if (!shareBlob) return toast('Bild ging nicht', 4000);
+  if (!shareBlob) return toast('Das Bild ließ sich nicht erstellen. Noch einmal versuchen.', 4000);
   const img = $('shImg'); if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(shareBlob);
   const f = new File([shareBlob], 'faltum-sprung.png', { type: 'image/png' });
@@ -2141,7 +2382,7 @@ function learnUndoLast() {
 function renderLearnSensors() {
   if (!learnOpen) return;
   setHTML($('lDots'), markSvg());
-  $('lSensorHint').textContent = sensors.size ? `${sensors.size} Sensor(en) verbunden.` : 'Noch kein Sensor verbunden.';
+  $('lSensorHint').textContent = sensors.size ? (sensors.size === 1 ? '1 Sensor verbunden.' : `${sensors.size} Sensoren verbunden.`) : 'Noch kein Sensor verbunden.';
 }
 
 function renderLearn() {
@@ -2274,8 +2515,9 @@ function makeDemoSensor(side, t0) {
   const batt = () => {                                         // simulierter Akku
     const sec = (Date.now() - t0b) / 1000;
     if (side === 'L') return sec < 15 ? { chg: 1, pct: 74, mv: 4160 } : { chg: 0, pct: Math.max(0, 74 - Math.floor((sec - 15) / 60)), mv: 3980 - Math.floor(sec / 10) };
-    const pct = Math.max(0, 19 - Math.floor(sec / 12));
-    return { chg: 0, pct, mv: 3650 - Math.floor(sec / 2) };
+    // v0.33: Demo-Akku bleibt im grünen Bereich (vorher fiel rechts von 19 % ab, die Demo zeigte immer „Akku fast leer“)
+    const pct = Math.max(60, 86 - Math.floor(sec / 120));
+    return { chg: 0, pct, mv: 4050 - Math.min(150, Math.floor(sec / 20)) };
   };
   s.hasBatt = true;
   s.syncTimer = setInterval(() => {
@@ -2372,6 +2614,11 @@ function fillSettings() {
 
 function initSettings() {
   fillSettings();
+  $('lookSeg').onclick = e => {
+    const b = e.target.closest('[data-look]'); if (!b) return;
+    try { localStorage.setItem('ft_look', b.dataset.look); } catch {}
+    haptic('light'); applyTheme(); renderAll();
+  };
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
   $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); renderAll(); } else fillSettings(); };
   $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
@@ -2395,7 +2642,7 @@ function initSettings() {
     if (!calib) { calib = { count: 0, sides: new Set() }; $('btnCalib').textContent = 'Fertig (0 Schritte)'; return; }
     const c = calib; calib = null; $('btnCalib').textContent = 'Schrittlänge messen';
     const steps = c.count * (c.sides.size === 1 ? 2 : 1);
-    if (steps < 6) { toast('Zu wenige Schritte erkannt (' + steps + ')'); return; }
+    if (steps < 6) { toast(`Nur ${steps} Schritte erkannt, mindestens 6 nötig. Noch einmal messen und dabei normal gehen.`, 5000); return; }
     const d = parseFloat(String(prompt(`${steps} Schritte erkannt. Wie viele Meter bist du gelaufen?`, '18')).replace(',', '.'));
     if (!(d > 0)) return;
     settings.stepLen = Math.round(d / steps * 100) / 100; settings.stepMeasured = true;
@@ -2407,12 +2654,20 @@ function initSettings() {
 // ======================================================================
 // Profile und Farbschema
 // ======================================================================
+// 13.12.2026: Erscheinungsbild Automatisch (wie das Handy), Hell oder Dunkel. Gilt für das Gerät, nicht je Profil.
+// profile.theme (Sensorfarbe) bleibt gespeichert (Rangliste), wirkt aber nicht auf die Farben.
+const LOOK_MQ = matchMedia('(prefers-color-scheme: light)');
+const lookPref = () => { try { return localStorage.getItem('ft_look') || 'auto'; } catch { return 'auto'; } };
 function applyTheme() {
-  // v0.30.2: immer reines Schwarz. profile.theme bleibt gespeichert (Rangliste), wirkt aber nicht mehr.
+  const k = lookPref(), light = k === 'light' || (k === 'auto' && LOOK_MQ.matches), bg = light ? '#f2f2f7' : '#000000';
+  document.documentElement.classList.toggle('light', light);
   readTypeCols();
-  document.querySelector('meta[name="theme-color"]').content = '#000000';
-  if (NATIVE) FaltumNative.setBars(false, '#000000');
+  document.querySelector('meta[name="theme-color"]').content = bg;
+  if (NATIVE) FaltumNative.setBars(light, bg);
+  document.querySelectorAll('#lookSeg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.look === k)));
 }
+applyTheme();   // sofort, damit ein heller Start nicht erst schwarz aufblitzt
+LOOK_MQ.addEventListener('change', () => { if (lookPref() === 'auto') { applyTheme(); if (profile) renderAll(); } });
 
 function renderThemes() {
   $('themes').innerHTML = Object.entries(THEMES).map(([k, t]) =>
@@ -2663,20 +2918,28 @@ const hexA = (c, a) => {   // Farbe (#rgb, #rrggbb oder rgb/rgba) mit neuer Deck
 // Statistik: oben Sprunghöhe pro Training (bester Sprung in Amber mit Verlauf, Schnitt hell),
 // gespiegelt darunter die Zahl der Sprünge pro Training (neutral). Älteste links.
 function trendChart(c, best, avg, counts, labels) {
+  { const b = best.filter(x => x != null);
+    chartLabel(c, !b.length ? 'noch keine Daten' : `${b.length} Trainings von ${labels[0]} bis ${labels[labels.length - 1]}, bester Sprung je Training zwischen ${nf(Math.min(...b))} und ${nf(Math.max(...b))} cm`); }
   const { g, w, h } = setupCanvas(c);
   const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
-  const padL = 32, padR = 10, padT = 8, padB = 22, gap = 12;
+  const padL = 32, padR = 10, padT = 8, padB = 22, gap = 18;
   const plotW = w - padL - padR, inner = h - padT - padB - gap, topH = Math.round(inner * .64), botH = inner - topH;
   const base = padT + topH, base2 = base + gap, n = best.length;
   const hs = [...best, ...avg].filter(x => x != null);
-  const maxH = Math.max(40, Math.ceil(Math.max(0, ...hs) * 1.08 / 20) * 20);
+  // v0.32: Achse nicht ab 0, sondern knapp unter dem kleinsten Wert (wie die Höhenleiter ab 30 cm). Sonst liegen
+  // alle Linien eng oben und man sieht keine Veränderung. Raster alle 10 cm.
+  const minH = hs.length ? Math.max(0, Math.floor((Math.min(...hs) - 3) / 10) * 10) : 0;
+  const maxH = Math.max(minH + 20, Math.ceil(Math.max(0, ...hs) * 1.04 / 10) * 10);
   const mc = Math.max(0, ...counts), stepC = mc > 200 ? 100 : mc > 100 ? 50 : mc > 40 ? 20 : 10, maxC = Math.max(stepC, Math.ceil(mc / stepC) * stepC);
   const X = i => padL + 4 + (n === 1 ? (plotW - 8) / 2 : i / (n - 1) * (plotW - 8));
-  const Y = x => base - x / maxH * topH, Y2 = x => base2 + x / maxC * botH;
+  const Y = x => base - (x - minH) / (maxH - minH) * topH, Y2 = x => base2 + x / maxC * botH;
   g.font = '11px ' + v('--mono'); g.lineWidth = 1;
   const grid = (y, t) => { y = Math.round(y) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke(); g.fillStyle = v('--dim'); g.fillText(t, 0, y + 4); };
-  for (let t = 0; t <= maxH; t += 20) grid(Y(t), t);
-  grid(Y2(maxC), maxC);
+  const stepH = maxH - minH > 40 ? 20 : 10;
+  for (let t = minH; t <= maxH; t += stepH) grid(Y(t), t);
+  // Sprünge unten: nur eine Linie, beschriftet mit Einheit, damit sie nicht wie eine Höhe aussieht
+  { const y = Math.round(Y2(maxC)) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
+    const t = 'Sprünge bis ' + maxC; g.fillStyle = v('--dim'); g.fillText(t, w - padR - g.measureText(t).width, base2 - 4); }
   if (!n) return;
   const pts = arr => arr.map((x, i) => x == null ? null : [X(i), x]).filter(Boolean);
   // Sprünge, gespiegelt
@@ -2739,6 +3002,31 @@ function lineChart(c, series, step) {
   }
 }
 
+// Bestwerte, immer über alle Trainings (auch wenn im gewählten Zeitraum keins liegt)
+function renderRecords(all) {
+  const recs = [];
+  const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+  let bestJ = null, bestJS = null;
+  for (const s of all) for (const j of jumpsOf(s)) if (!bestJ || j.h > bestJ.h) { bestJ = j; bestJS = s; }
+  if (bestJ) {   // v0.33: um wie viel der Rekord über dem davor liegt
+    const pj = all.filter(s => s.start < bestJS.start).flatMap(s => jumpsOf(s).map(j => j.h)), prev = pj.length ? Math.max(...pj) : null;
+    recs.push(['Höchster Sprung', nf(bestJ.h) + ' cm', fmtD(bestJ.at) + ' · ' + typeOf(bestJ), bestJS, prev != null && bestJ.h > prev ? `+${nf(bestJ.h - prev)} cm` : '']);
+  }
+  for (const t of TYPES) {
+    let bj = null, bs = null;
+    for (const s of all) for (const j of jumpsOf(s)) if (typeOf(j) === t && (!bj || j.h > bj.h)) { bj = j; bs = s; }
+    if (bj && bj !== bestJ) recs.push(['Höchster ' + t, nf(bj.h) + ' cm', fmtD(bj.at), bs]);
+  }
+  const most = all.reduce((m, s) => !m || jumpsOf(s).length > jumpsOf(m).length ? s : m, null);
+  if (most) recs.push(['Meiste Sprünge', jumpsOf(most).length + '', fmtD(most.start), most]);
+  const bestAvg = all.filter(s => jumpsOf(s).length >= 10).map(s => [s, analyze(s).avg]).sort((a, b) => b[1] - a[1])[0];
+  if (bestAvg) recs.push(['Bester Schnitt (ab 10 Sprüngen)', nf(bestAvg[1]) + ' cm', fmtD(bestAvg[0].start), bestAvg[0]]);
+  const el = $('statRecords');
+  el.innerHTML = recs.map(([l, v, i, , dd], k) => `<button class="cell rec" data-k="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}${dd ? ` · <span class="dd">${esc(dd)}</span>` : ''}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`).join('')
+    || '<div class="empty">Noch keine Bestwerte. Nach dem ersten Training stehen sie hier.</div>';
+  el.querySelectorAll('button').forEach(b => b.onclick = () => openSaved(recs[+b.dataset.k][3]));
+}
+
 function renderStatsTab() {
   if (!$('statTiles')) return;
   document.querySelectorAll('#statRange button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.r === statRange)));
@@ -2746,7 +3034,8 @@ function renderStatsTab() {
   const L = statSessions(), all = realSessions();
   const J = L.flatMap(s => jumpsOf(s));
   const hs = J.map(j => j.h);
-  $('statCharts').hidden = $('statRecWrap').hidden = !L.length;
+  $('statCharts').hidden = $('statTypesWrap').hidden = !L.length;
+  renderRecords(all);
   $('statCalWrap').hidden = $('statStreak').hidden = !all.length;
   renderStreak(all); renderCal(all);
   renderTrends();
@@ -2774,7 +3063,8 @@ function renderStatsTab() {
     for (let i = weeks - 1; i >= 0; i--) bins.push(sumRange(all, w0 - i * 7 * DAY, w0 - (i - 1) * 7 * DAY).jumps);
     // Sprünge pro Woche: neutral, die aktuelle Woche (rechts) in Amber
     const a2 = cs.getPropertyValue('--acc2').trim(), neutral = cs.getPropertyValue('--chart').trim();
-    const maxB = Math.max(...bins), stepW = maxB > 400 ? 200 : maxB > 200 ? 100 : maxB > 80 ? 50 : 20;
+    // v0.32: höchstens drei Rasterlinien, sonst stehen die Zahlen in dem flachen Diagramm übereinander
+    const maxB = Math.max(...bins), stepW = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(x => x >= maxB / 2) || 5000;
     barChart($('chartWeek'), bins, bins.map((_, i) => i === bins.length - 1 ? a2 : neutral), stepW);
   });
 
@@ -2784,26 +3074,6 @@ function renderStatsTab() {
     return x.length ? `<div class="trow"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>${nf(mean(x))}</b><small> cm Schnitt</small></div></div>` : '';
   }).join('');
   $('statTypes').innerHTML = rows;
-
-  // Rekorde (immer über alle Trainings)
-  const recs = [];
-  const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
-  let bestJ = null, bestJS = null;
-  for (const s of all) for (const j of jumpsOf(s)) if (!bestJ || j.h > bestJ.h) { bestJ = j; bestJS = s; }
-  if (bestJ) recs.push(['Höchster Sprung', nf(bestJ.h) + ' cm', fmtD(bestJ.at) + ' · ' + typeOf(bestJ), bestJS]);
-  for (const t of TYPES) {
-    let bj = null, bs = null;
-    for (const s of all) for (const j of jumpsOf(s)) if (typeOf(j) === t && (!bj || j.h > bj.h)) { bj = j; bs = s; }
-    if (bj && bj !== bestJ) recs.push(['Höchster ' + t, nf(bj.h) + ' cm', fmtD(bj.at), bs]);
-  }
-  const most = all.reduce((m, s) => !m || jumpsOf(s).length > jumpsOf(m).length ? s : m, null);
-  if (most) recs.push(['Meiste Sprünge', jumpsOf(most).length + '', fmtD(most.start), most]);
-  const bestAvg = all.filter(s => jumpsOf(s).length >= 10).map(s => [s, analyze(s).avg]).sort((a, b) => b[1] - a[1])[0];
-  if (bestAvg) recs.push(['Bester Schnitt (ab 10 Sprüngen)', nf(bestAvg[1]) + ' cm', fmtD(bestAvg[0].start), bestAvg[0]]);
-  const el = $('statRecords');
-  el.innerHTML = recs.map(([l, v, i], k) => `<button class="cell rec" data-k="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`).join('')
-    || '<div class="empty">Noch keine Bestwerte.</div>';
-  el.querySelectorAll('button').forEach(b => b.onclick = () => openSaved(recs[+b.dataset.k][3]));
 }
 
 // Serie wie bei Duolingo: Wochen in Folge, Flamme, die sieben Tage dieser Woche
@@ -2948,8 +3218,8 @@ const apiMsg = e => e && e.code === 'network' && navigator.onLine !== false
   ? 'Der Ranglisten-Server ist gerade nicht erreichbar. Probier es später nochmal.'
   : API_ERR[e && e.code] || 'Der Server hat gerade ein Problem. Probier es später nochmal.';
 
-function myRankStats() {
-  const all = rankSessions(), now = Date.now();
+function myRankStats(src) {
+  const all = src || rankSessions(), now = Date.now();
   const hsAll = all.flatMap(s => jumpsOf(s).map(j => j.h));
   const hs30 = all.filter(s => s.start >= now - 30 * DAY).flatMap(s => jumpsOf(s).map(j => j.h)).sort((a, b) => b - a);
   const j7 = all.filter(s => s.start >= now - 7 * DAY).reduce((a, s) => a + jumpsOf(s).length, 0);
@@ -2988,6 +3258,7 @@ function onApiError(e) {
 
 // Werte hochladen und Rangliste holen. Ohne force höchstens einmal pro Minute.
 async function rankSync(force = false) {
+  return;   // v0.34: Rangliste ist vorerst nur eine Vorschau, kein Abgleich mit dem Server
   if (!rankToken() || rankBusy) return;
   if (!force && Date.now() - rankLastSync < 60000) return;
   rankBusy = true; rankLastSync = Date.now();
@@ -3040,11 +3311,47 @@ function rankRows(list, removable) {
   }).join('');
 }
 
+// v0.34: Beispielfreunde für die Web-Demo (ausgedacht)
+const RANK_DEMO = [
+  { name: 'Lena', best: 61.2, top5: 56.8, j7: 240, at: Date.now() - 3 * 3600e3 },
+  { name: 'Jonas', best: 58.9, top5: 55.1, j7: 310, at: Date.now() - 26 * 3600e3 },
+  { name: 'Mia', best: 54.3, top5: 51.0, j7: 180, at: Date.now() - 50 * 3600e3 },
+  { name: 'Tom', best: 63.5, top5: 59.4, j7: 150, at: Date.now() - 5 * 3600e3 },
+  { name: 'Ben', best: 49.7, top5: 46.2, j7: 95, at: Date.now() - 4 * 86400e3 }
+];
+// v0.34: Rangliste als Höhenleiter. Jede Person steht auf ihrer Höhe, Namen rutschen bei engen Werten auseinander.
+function rankLadder(list) {
+  const el = $('rankLadder'); if (!el) return;
+  const M = METRIC[rankMetric], rows = list.filter(r => r[rankMetric] != null).sort((a, b) => b[rankMetric] - a[rankMetric]).slice(0, 6);
+  if (!rows.length) { el.hidden = true; return; } el.hidden = false;
+  const vs = rows.map(r => r[rankMetric]), step = M.unit ? 5 : 50;
+  const lo = Math.floor((Math.min(...vs) - step * .6) / step) * step, hi = Math.ceil((Math.max(...vs) + step * .3) / step) * step;
+  const H = 280, T = 26, B = 26, y = v => T + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - T - B);
+  let html = '<div class="rail"></div>';
+  for (let v = lo; v <= hi; v += step / (M.unit ? 5 : 5)) html += `<div class="rg" style="top:${y(v).toFixed(1)}px"></div>`;
+  for (let v = lo; v <= hi; v += step) html += `<div class="sc" style="top:${y(v).toFixed(1)}px">${nf(v, 0)}${M.unit ? ' cm' : ''}</div>`;
+  let last = -1e9;
+  rows.forEach((r, i) => { let t = y(r[rankMetric]); if (t - last < 30) t = last + 30; last = t;
+    html += `<div class="pin${r.me ? ' me' : ''}${i === 0 ? ' p1' : ''}" style="top:${t.toFixed(1)}px"><span class="bar"></span>` +
+      `<span class="cn"><b>${i + 1}</b><span>${esc(r.me ? 'Du' : r.name)}</span></span><span class="cv">${nf(r[rankMetric], M.d)}</span></div>`; });
+  el.innerHTML = html;
+}
 function renderRank() {
   if (!$('rankList') || !profile) return;
   // Web-Demo: Demo-Trainings zählen nicht, und ohne Namen gibt es keine Rangliste
-  $('rankWeb').hidden = NATIVE;
-  if (!NATIVE) { $('rankJoin').hidden = $('rankMain').hidden = true; return; }
+  // v0.34: vorerst überall nur eine Vorschau mit Beispielfreunden. Die echte Rangliste (Server, Anmeldung mit Sensorpaar) kommt später.
+  const RANK_PREVIEW = true;
+  $('rankWeb').hidden = !RANK_PREVIEW;
+  $('rankMain').classList.toggle('demo', RANK_PREVIEW);
+  if (RANK_PREVIEW) {
+    $('rankJoin').hidden = true; $('rankMain').hidden = false;
+    document.querySelectorAll('#rankMetric button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.m === rankMetric)));
+    $('rankHint').textContent = METRIC[rankMetric].hint;
+    const L = [{ ...myRankStats(realSessions()), name: profile.name, me: true }, ...RANK_DEMO];   // Vorschau: auch Demo-Trainings zählen
+    $('rankList').innerHTML = rankRows(L, false); rankLadder(L);
+    $('rankTeams').innerHTML = ''; $('rankFoot').textContent = ''; $('rankStatus').textContent = '';
+    return;
+  }
   const joined = !!rankToken();
   $('rankJoin').hidden = joined; $('rankMain').hidden = !joined;
   $('rankJoinBtn').disabled = rankBusy;
@@ -3058,6 +3365,7 @@ function renderRank() {
   const meLocal = { ...(b && b.me || {}), ...myRankStats(), name: profile.name, theme: profile.theme || 'onyx', me: true };
 
   $('rankList').innerHTML = rankRows([meLocal, ...(b ? b.friends : [])], true);
+  rankLadder([meLocal, ...(b ? b.friends : [])]);
   $('rankFoot').textContent = b && b.friends.length ? '' : 'Noch keine Freunde. Teil deinen Freundescode oder füg den Code eines Freundes ein.';
   $('rankList').querySelectorAll('button.del').forEach(x => x.onclick = () => removeFriend(x.dataset.id, x.dataset.name));
 
@@ -3334,7 +3642,7 @@ function startOfDay(t = Date.now()) { const d = new Date(t); d.setHours(0, 0, 0,
 // Start-Knöpfe (Home, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
 // Sonst starten, wenn beide Sensoren verbunden sind, und vorher die Sensoren verbinden lassen.
 function goTrain() {
-  viewed = null; switchTab('train');
+  viewed = null; liveOpen = true; switchTab('train');
   if (session) { renderAll(); return; }
   if (sideState('L').cls === 'on' && sideState('R').cls === 'on') { withCalibration(() => { if (!session) startSession(); }); return; }
   startOnConnect = true; openConnect(true);
@@ -3345,6 +3653,8 @@ function goTrain() {
 // ======================================================================
 function handleBack() {
   const open = id => $(id) && !$(id).hidden;
+  if (tab === 'lab' && !OVERLAYS.some(open) && window.labBack && labBack()) return;   // v0.34: JumpersLab eine Ebene zurück
+  if (session && liveOpen && tab === 'train' && !viewed && !OVERLAYS.some(open)) return minimizeLive();   // v0.34: Training läuft weiter, App bleibt benutzbar
   if (open('infoBg')) return closeInfo();
   if (open('exportBg')) return closeExport();
   if (open('codeBg')) return closeMyCode();
@@ -3370,6 +3680,61 @@ function handleBack() {
   FaltumNative.minimize();
 }
 
+// ---------- v0.32: große Systemschrift (Android) ----------
+// Die Android-WebView übernimmt die Schriftgröße aus den Android-Einstellungen (Textzoom). Fließtext soll
+// mitwachsen, die riesigen Zahlen aber nicht: Bei 130 % liefe die 176-px-Zahl über den Rand. Gemessen wird
+// mit einem unsichtbaren 100-px-Zeichen. Ist es größer als 100 px, bekommen die großen Zahlen zoom = 1/Faktor
+// (CSS :root[data-tz]). Im Browser und auf dem iPhone ist der Faktor 1, dann ändert sich nichts.
+function measureTextZoom() {
+  const p = document.createElement('span'); p.className = 'tzprobe'; p.textContent = '0'; p.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(p);
+  const tz = p.getBoundingClientRect().height / 100; p.remove();
+  const r = document.documentElement;
+  if (tz > 1.04 && tz < 4) { r.style.setProperty('--tzi', (1 / tz).toFixed(3)); r.dataset.tz = tz.toFixed(2); }
+  else { r.style.removeProperty('--tzi'); delete r.dataset.tz; }
+}
+
+// ---------- v0.32: Fenster und Blätter für Tastatur und Vorlesefunktion ----------
+// Öffnet sich ein Blatt oder eine Vollbild-Seite, springt der Fokus hinein (sonst liest VoiceOver/TalkBack
+// weiter die Seite darunter vor). Beim Schließen kommt er dorthin zurück, wo er vorher war.
+// Escape schließt wie die Android-Zurück-Taste (handleBack), aber nur Blätter und Unterseiten, nie die App.
+const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'jdet', 'sum', 'learn', 'profiles', 'calib', 'connect', 'onb'];
+function initOverlayFocus() {
+  const prev = new Map();
+  const focusable = el => [...el.querySelectorAll('button, [href]')]   // keine Eingabefelder: sonst springt die Tastatur auf
+    .find(x => !x.disabled && !x.closest('[hidden]') && x.offsetParent !== null);
+  const mo = new MutationObserver(recs => {
+    for (const r of recs) {
+      const el = r.target;
+      if (el.hidden) {
+        const p = prev.get(el); prev.delete(el);
+        if (p && p.isConnected && !p.closest('[hidden]') && (!document.activeElement || document.activeElement === document.body || el.contains(document.activeElement))) {
+          try { p.focus({ preventScroll: true }); } catch {}
+        }
+      } else if (!prev.has(el)) {
+        prev.set(el, document.activeElement);
+        requestAnimationFrame(() => {
+          if (el.hidden || el.contains(document.activeElement)) return;
+          const f = el.querySelector('[role="dialog"]') ? focusable(el) : null;
+          // Vollbild-Seiten: Fokus auf die Überschrift (liest den Titel vor), Blätter: auf den ersten Knopf
+          const h = !f && el.querySelector('h1:not([hidden]), h2:not([hidden])');
+          const t = f || h;
+          if (!t) return;
+          if (h && !h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+          try { t.focus({ preventScroll: true }); } catch {}
+        });
+      }
+    }
+  });
+  for (const id of OVERLAYS) { const el = $(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }); }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('onb').hidden || (!$('profiles').hidden && !profile)) return;   // Einführung und erstes Profil: kein Zurück per Escape
+    const any = OVERLAYS.some(id => $(id) && !$(id).hidden) || (tab === 'set' && $('setMain').hidden) || viewed;
+    if (any) { e.preventDefault(); handleBack(); }
+  });
+}
+
 // ======================================================================
 // Start
 // ======================================================================
@@ -3377,7 +3742,11 @@ function checkSupport() {
   const w = $('warn'), msgs = [];
   if (!window.isSecureContext) msgs.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
   if (!navigator.bluetooth) msgs.push('Dieser Browser kann kein Web-Bluetooth. Auf Android Chrome verwenden.');
-  if (msgs.length) { w.textContent = msgs.join(' ') + ' Die Demo funktioniert trotzdem.'; w.hidden = false; $('btnConnect').disabled = true; }
+  if (msgs.length) {
+    w.textContent = msgs.join(' ') + ' Die Demo funktioniert trotzdem.'; w.hidden = false; $('btnConnect').disabled = true;
+    // v0.32: Ohne Bluetooth kein grauer, gesperrter Hauptknopf. Die Demo wird zum Hauptknopf (z. B. Safari auf dem iPhone).
+    if (DEMO) { $('btnConnect').hidden = true; $('btnDemo').classList.remove('tinted'); }
+  }
   else if (navigator.bluetooth.getAvailability) {
     navigator.bluetooth.getAvailability().then(ok => {
       if (!ok) { w.textContent = NATIVE && FaltumNative.ios ? 'Bluetooth ist aus oder nicht erlaubt. Bluetooth im Kontrollzentrum einschalten.' : 'Bluetooth ist aus oder nicht vorhanden. Bluetooth und Standort einschalten.'; w.hidden = false; }
@@ -3386,7 +3755,8 @@ function checkSupport() {
 }
 
 async function init() {
-  checkSupport(); initSettings();
+  measureTextZoom(); checkSupport(); initSettings(); initOverlayFocus();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') measureTextZoom(); });
   $('btnConnect').onclick = connectNew;
   for (const id of ['btnDemo', 'lBtnDemo', 'oDemo']) $(id).hidden = !DEMO;
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
@@ -3394,13 +3764,22 @@ async function init() {
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
   $('btnMe').onclick = () => switchTab('set');
   document.querySelectorAll('.toToday').forEach(b => b.onclick = () => switchTab('train'));
-  $('tdOpen').onclick = () => todayList.length === 1 ? openSaved(todayList[0]) : todayList.length && openDay(todayList);
-  $('tdSub').onclick = () => $('tdOpen').onclick();
+  // v0.33: Kacheln sind nicht antippbar, nur der Pfeil oben rechts führt weiter (wie Apple Fitness)
+  $('idle').addEventListener('click', e => {
+    const a = (e.target.closest('[data-arrow]') || {}).dataset?.arrow; if (!a) return;
+    haptic('light'); viewed = null; histFrom = 'train';
+    if (a === 'go') { switchTab('go'); return; }
+    if (a === 'lab') { if (window.labOpenNext) labOpenNext(); switchTab('lab'); return; }
+    renderAll(); switchTab('hist'); setStatView(a === 'cal' ? 'sum' : 'chart');
+  });
+  $('goStart').onclick = () => { haptic('medium'); goTrain(); };
+  $('goSens').onclick = () => openConnect(false);
+  $('goCal').onclick = () => openCalib(null);
+  $('goAll').onclick = () => { viewed = null; histFrom = 'go'; renderAll(); switchTab('hist'); setStatView('list'); };
   $('homeList').onclick = e => {
     const g = (e.target.closest('[data-go]') || {}).dataset?.go;
     if (g) { viewed = null; renderAll(); switchTab('hist'); setStatView(g); }
   };
-  $('tdTrends').onclick = () => { viewed = null; renderAll(); switchTab('hist'); setStatView('chart'); };
   $('lastH').parentElement.onclick = () => openJump(heroJump);
   $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
@@ -3409,15 +3788,21 @@ async function init() {
   $('btnCalSensors').onclick = () => openCalib(null);
   $('calSkip').onclick = () => closeCalib(false); $('calRetry').onclick = retryCalib;
   $('btnLearn2').onclick = openLearn;
-  $('endYes').onclick = confirmEnd;
+  $('endYes').onclick = confirmEnd; $('endDrop').onclick = dropEnd;
   $('endNo').onclick = () => { $('endBg').hidden = true; };
   $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
   $('sumDone').onclick = closeSummary;
   $('sumView').onclick = () => { closeSummary(); if (sumSes) openSaved(sumSes); };
   $('btnCsv').onclick = () => viewed && exportCsv(viewed);
-  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light'); if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light');
+    if (session && b.dataset.tab === 'go') { openLive(); return; }   // v0.34: Training-Tab führt zum laufenden Training
+    if (session && b.dataset.tab === 'train' && liveOpen) { liveOpen = false; viewed = null; switchTab('train'); renderAll(); return; }
+    if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+  $('runOpen').onclick = () => { haptic('light'); openLive(); };
+  $('runPause').onclick = () => { haptic('medium'); if (!session) return; if (isPaused(session)) resumeSession(); else pauseSession(); renderAll(); };
+  $('liveMin').onclick = () => { haptic('light'); minimizeLive(); };
   // Mitte-Knopf: ohne Training starten; im Training tippen = Pause oder weiter, halten = beenden
-  holdTo($('tabStart'), 1200, confirmEnd, () => !!session);
+  holdTo($('tabStart'), 1200, () => isShortSession(session) ? askEnd() : confirmEnd(), () => !!session);
   $('tabStart').onclick = e => {
     if ($('tabStart')._held) { $('tabStart')._held = false; return; }
     if (!session) { haptic('medium'); goTrain(); return; }
@@ -3501,6 +3886,7 @@ async function init() {
   window.addEventListener('resize', () => { renderCharts(view()); if (tab === 'hist') renderStatsTab(); });
   setInterval(() => {
     $('sessTime').textContent = session ? fmtDur(durOf(session)) : '00:00';
+    renderRunBar();
     watchdog(); renderSensors();
     if (learnOpen && session) $('lTime').textContent = fmtDur(durOf(session));
     if (dirty) saveCurrent();

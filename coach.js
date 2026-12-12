@@ -5,7 +5,7 @@
 // Wortwahl (SICHERHEIT 2.8): nur Messwerte und Trainingsplanung. Keine Aussagen über Verletzungen,
 // Überlastung, Gesundheit oder Diagnosen.
 // Wird vor app.js geladen und ruft dessen Funktionen erst beim Anzeigen auf.
-// Ein Hinweis: { t: Überschrift, d: Erklärung, c: '' | 'up' (besser geworden) | 'pb' (Rekord) }
+// Ein Hinweis: { t: Überschrift, d: Erklärung, c: '' | 'up' (höher, grün) | 'down' (niedriger, rot, ab v0.33) | 'pb' (Rekord) }
 // ======================================================================
 const COACH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5z"/></svg>';
 
@@ -41,7 +41,7 @@ function coachHome() {
     else if (a != null && b != null && b - a >= 1.5) out.push({ t: `Bestwerte ${nf(b - a)} cm niedriger`, d: 'Deine letzten 3 Trainings lagen unter den 3 davor.' });
   }
   // Ermüdung im letzten Training
-  if (r.fatigue != null && r.fatigue < -8) out.push({ t: 'Zum Ende hin niedriger', d: `Im letzten Training lagen die letzten 10 Sprünge ${nf(-r.fatigue, 0)} % unter den ersten 10.` });
+  if (r.fatigue != null && r.fatigue < -8) out.push({ t: 'Zum Ende hin niedriger', d: `Im letzten Training lagen die letzten 10 Sprünge ${nf(-r.fatigue, 0)} % unter den ersten 10.`, c: 'down' });
   // Wochenziel
   const goal = weekGoal(), cur = sumRange(list, startOfWeek());
   if (cur.trainings >= goal) out.push({ t: 'Wochenziel geschafft', d: `${cur.trainings} von ${goal} Trainings diese Woche.`, c: 'up' });
@@ -63,10 +63,10 @@ function coachSession(ses) {
   const avgs = prev.slice(0, 5).map(s => analyze(s).avg).filter(x => x != null);
   if (avgs.length >= 3 && r.avg != null) {
     const m = mean(avgs), d = r.avg - m;
-    if (Math.abs(d) >= 0.5) out.push({ t: `Schnitt ${d > 0 ? '+' : '−'}${nf(Math.abs(d))} cm`, d: `${nf(r.avg)} cm heute, ${nf(m)} cm im Mittel deiner letzten ${avgs.length} Trainings.`, c: d > 0 ? 'up' : '' });
+    if (Math.abs(d) >= 0.5) out.push({ t: `Schnitt ${d > 0 ? '+' : '−'}${nf(Math.abs(d))} cm`, d: `${nf(r.avg)} cm heute, ${nf(m)} cm im Mittel deiner letzten ${avgs.length} Trainings.`, c: d > 0 ? 'up' : 'down' });
   }
-  if (r.fatigue != null && r.fatigue < -5) out.push({ t: 'Zum Ende hin niedriger', d: `Die letzten 10 Sprünge lagen ${nf(-r.fatigue, 0)} % unter den ersten 10.` });
-  else if (r.fatigue != null && r.fatigue > 5) out.push({ t: 'Am Ende höher als am Anfang', d: `Die letzten 10 Sprünge lagen ${nf(r.fatigue, 0)} % über den ersten 10.` });
+  if (r.fatigue != null && r.fatigue < -5) out.push({ t: 'Zum Ende hin niedriger', d: `Die letzten 10 Sprünge lagen ${nf(-r.fatigue, 0)} % unter den ersten 10.`, c: 'down' });
+  else if (r.fatigue != null && r.fatigue > 5) out.push({ t: 'Am Ende höher als am Anfang', d: `Die letzten 10 Sprünge lagen ${nf(r.fatigue, 0)} % über den ersten 10.`, c: 'up' });
   if (r.top20 != null && r.n >= 5 && r.top20 >= 3) out.push({ t: `${nf(r.top20)} cm: beste 20 % über dem Schnitt`, d: 'So weit lagen deine besten 20 % über deinem Schnitt.' });
   if (!out.length) out.push({ t: plural(r.n, 'Sprung', 'Sprünge') + ' gespeichert', d: 'Nach ein paar Trainings mehr vergleicht der Coach dich mit dir selbst.' });
   return out.slice(0, 3);
@@ -80,7 +80,7 @@ function coachStats(L) {
   const B = [...L].reverse().map(bestOf).filter(x => x != null);
   if (B.length >= 4) {
     const h = B.length >> 1, d = mean(B.slice(-h)) - mean(B.slice(0, h));
-    if (Math.abs(d) >= 0.5) out.push({ t: `Bestwerte ${d > 0 ? '+' : '−'}${nf(Math.abs(d))} cm`, d: `Die neuere Hälfte deiner Trainings im Zeitraum liegt ${nf(Math.abs(d))} cm ${d > 0 ? 'höher' : 'niedriger'} als die ältere.`, c: d > 0 ? 'up' : '' });
+    if (Math.abs(d) >= 0.5) out.push({ t: `Bestwerte ${d > 0 ? '+' : '−'}${nf(Math.abs(d))} cm`, d: `Die neuere Hälfte deiner Trainings im Zeitraum liegt ${nf(Math.abs(d))} cm ${d > 0 ? 'höher' : 'niedriger'} als die ältere.`, c: d > 0 ? 'up' : 'down' });
     else out.push({ t: 'Bestwerte stabil', d: `Zwischen der älteren und der neueren Hälfte deiner Trainings liegen weniger als 0,5 cm.` });
   }
   // Trainings pro Woche

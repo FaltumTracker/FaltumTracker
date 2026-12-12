@@ -1,7 +1,7 @@
 Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
-InterVariable.woff2 is Inter 4 (variable: weight 100–900, optical size 14–32 = Inter and Inter Display), unchanged from github.com/rsms/inter.
+InterVariable.woff2 is Inter 4 (variable: weight 100–900, optical size 14–32 = Inter and Inter Display), from github.com/rsms/inter. Since app v0.32 subset to Latin characters (pyftsubset, all axes and OpenType features kept), otherwise unchanged.
 
 PREAMBLE
 The goals of the Open Font License (OFL) are to stimulate worldwide

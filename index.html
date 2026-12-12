@@ -8,19 +8,26 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Faltum</title>
+<link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <style>
-  /* Faltum v0.31, Designregel „Höhenleiter“ (siehe DESIGN-Hoehenleiter.md im Versionsordner).
+  /* Faltum v0.33, Designregel „Höhenleiter“ (siehe DESIGN-Hoehenleiter.md im Versionsordner).
      Ein Bildschirm, eine Zahl: riesig und dünn, alles andere klein und ruhig. Die Höhenleiter zeigt, wie hoch gesprungen wurde.
      Reines Schwarz, Weiß in drei Stufen. Orange höchstens einmal pro Bildschirm: oberster Strich der Leiter, höchster Punkt der Flugkurve oder Live-Punkt.
-     Grün nur als kleiner Trend-Akzent: steigt = grün (Trend-Zeichen, Kurve „Bester Sprung“), fällt = grau. Kein Rot, es beißt sich mit dem Orange.
+     v0.33: Grün und Rot zeigen, wie es sich entwickelt: steigt = Grün #30d158, fällt = Rot #ff375f (mit Blaustich, damit es nicht wie das Orange aussieht).
+     Ein neuer Bestwert zeigt immer, um wie viel er über dem alten liegt. Volleyball-Farben Blau und Gelb für Block und Aufschlag.
      Nur Inter (variabel, Gewicht 100–900, optische Größe 14–32: ab 32 px wird sie von selbst zu Inter Display). OFL, liegt in fonts/.
      Keine Karten, keine Rahmen, keine runden Ecken außer Start-Knopf (Kreis 64, im Training breite Pille 56). Seitenrand 24, Abstände 4, 8, 14, 22, 34, 48. */
   @font-face { font-family: "Inter"; src: url(fonts/InterVariable.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
   :root {
+    /* 13.12.2026: Grundfarben für hell und dunkel. pg = Seite, fg = Schrift und Striche, ink = Schrift auf fg-Flächen, c0 bis c3 = Flächen */
+    --pg: #000; --fg: #fff; --ink: #000; --c0: #111; --c1: #1c1c1e; --c2: #2c2c2e; --c3: #3a3a3c;
     --bg: #000; --s1: #0e0e0e; --s2: #1a1a1a; --t: #fff; --t2: rgba(255,255,255,.62); --t3: rgba(255,255,255,.50); --hair: rgba(255,255,255,.10); --acc-o: #ff6a2b;
-    --up: #3ddc97; --down: var(--t2);
+    --up: #30d158; --down: #ff375f;   /* v0.33: Apple-Grün und Apple-Pink-Rot (Rot mit Blaustich, damit es sich vom Orange abhebt) */
+    --up-bg: rgba(48,209,88,.15); --down-bg: rgba(255,55,95,.15);
+    --vb-blue: #0a84ff; --vb-yellow: #ffd60a;   /* Volleyball: die Farben des Balls */
+    --t-atk: #ff6a2b;
     /* die alten Namen zeigen auf die neuen Werte, damit alle Teile der App mitziehen */
     --card: transparent; --card2: var(--s2); --line: var(--hair); --line2: rgba(255,255,255,.28);
     --edge: transparent; --hi: none; --hi2: none;
@@ -28,7 +35,7 @@
     --acc: #fff; --acc-ink: #000; --acc2: #fff; --tint: #fff; --sage: var(--t2);
     --ok: #fff; --bad: #fff; --orange: var(--t2);
     --bar: #000; --scrim: rgba(0,0,0,.72); --float: var(--s1); --shadow: none;
-    --chart: rgba(255,255,255,.3); --t-blk: rgba(255,255,255,.62); --t-srv: rgba(255,255,255,.42); --t-oth: rgba(255,255,255,.26); --t-unk: #1a1a1a;
+    --chart: rgba(255,255,255,.3); --t-blk: #0a84ff; --t-srv: #ffd60a; --t-oth: rgba(255,255,255,.34); --t-unk: #1a1a1a;
     --ease: cubic-bezier(.22,1,.36,1); --spring: cubic-bezier(.22,1,.36,1);
     --r: 0; --r2: 0;
     --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
@@ -39,13 +46,16 @@
     --hero-st: normal; --hero-w: 200; --hero-s: normal; --hero-tt: none;
     --mono: var(--font);
   }
+  /* Heller Modus (13.12.2026, Einstellungen > Erscheinungsbild): dieselben Regeln, umgedreht. Seite Apple-Hellgrau #f2f2f7,
+     Kacheln Weiß, Schrift Schwarz in drei Stufen. Orange bleibt der Akzent. Grün und Rot in den dunkleren Apple-Tönen für helle Flächen. */
   :root.light {
-    --bg: #f4f1ea; --card: #fdfbf7; --card2: #ebe5da; --line: rgba(26,23,20,.09); --line2: rgba(26,23,20,.24);
-    --edge: rgba(26,23,20,.06); --hi: 0 1px 2px rgba(26,23,20,.05); --hi2: none;
-    --text: #1a1714; --text2: #4f473d; --dim: #736a5e;
-    --ok: #2f8f55; --bad: #cf3a3f; --orange: #b9551b; --sage: #5f6d4e;
-    --bar: rgba(253,251,247,.84); --scrim: rgba(26,23,20,.32); --float: rgba(253,251,247,.97); --shadow: 0 12px 28px rgba(26,23,20,.14);
-    --chart: #968d80; --t-blk: #8a8275; --t-srv: #6f8460; --t-oth: #bcb4a6; --t-unk: #ddd6ca;
+    --pg: #f2f2f7; --fg: #000; --ink: #fff; --c0: #e3e3e8; --c1: #fff; --c2: #eeeef0; --c3: #d8d8dd;
+    --bg: #f2f2f7; --s1: #fff; --s2: #e5e5ea; --t: #000; --t2: rgba(0,0,0,.62); --t3: rgba(0,0,0,.56); --hair: rgba(0,0,0,.10);
+    --up: #248a3d; --down: #d30f45; --up-bg: rgba(36,138,61,.12); --down-bg: rgba(211,15,69,.10);
+    --vb-blue: #007aff; --vb-yellow: #c99700; --line2: rgba(0,0,0,.25);
+    --acc: #000; --acc-ink: #fff; --acc2: #000; --tint: #000; --ok: #000; --bad: #000;
+    --bar: #f2f2f7; --scrim: rgba(0,0,0,.32);
+    --chart: rgba(0,0,0,.28); --t-blk: #007aff; --t-srv: #c99700; --t-oth: rgba(0,0,0,.3); --t-unk: #e5e5ea;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
@@ -333,8 +343,6 @@
     padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); animation: sheetUp .42s var(--ease); }
   @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
   .sheet .group, .sheet .cell, .sheet .sensor, .sheet .mine, .sheet textarea.export { background: var(--card2); }
-  :root.light .sheet { background: var(--bg); }
-  :root.light .sheet .group, :root.light .sheet .cell, :root.light .sheet .sensor, :root.light .sheet .mine, :root.light .sheet textarea.export { background: var(--card); }
   .sheet::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--line2); margin: 0 auto 12px; }
   .sheet .shead { display: flex; align-items: center; min-height: 44px; margin-bottom: 8px; }
   .sheet .shead h3 { flex: 1; margin: 0; font: 700 16px var(--font); text-align: center; }
@@ -352,7 +360,7 @@
   .asheet button:active { transform: none; background: var(--card2); }
   .asheet button.destr { color: var(--bad); }
   .asheet button.cancel { font-weight: 700; border-top: 0; background: var(--card); border-radius: var(--r); }
-  textarea.export { width: 100%; height: 40vh; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--card); color: var(--text);
+  textarea.export { width: 100%; height: 40vh; font: 14px/1.5 var(--font); background: var(--card); color: var(--text);
     border: 0; border-radius: var(--r2); padding: 14px; resize: vertical; }
 
   /* Tab-Leiste: schwebende Pille, in der Mitte der Start-Knopf */
@@ -364,8 +372,8 @@
   .tabbar button { flex: 1; min-width: 0; background: none; color: var(--dim); border-radius: 24px; min-height: 56px; padding: 6px 0 4px; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 3px; font: 600 10.5px var(--font); font-stretch: 82%; letter-spacing: .01em; transition: color .2s var(--ease), transform .35s var(--spring); }
   .tabbar button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .35s var(--spring); }
-  .tabbar button[aria-selected="true"] { color: var(--text); }
-  .tabbar button[aria-selected="true"] svg { transform: translateY(-1px) scale(1.08); stroke-width: 2; }
+  .tabbar button[aria-current="page"] { color: var(--text); }
+  .tabbar button[aria-current="page"] svg { transform: translateY(-1px) scale(1.08); stroke-width: 2; }
   .tabbar .tstart { flex: 0 0 72px; color: var(--text); }
   .tabbar .tstart .tsb { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--acc); color: var(--acc-ink);
     margin-top: -26px; box-shadow: 0 8px 20px rgba(0,0,0,.35), 0 0 0 4px var(--bg); transition: transform .35s var(--spring), background-color .2s var(--ease); }
@@ -571,11 +579,12 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0s !important; } }
   /* ======================= v0.30.2: Designregel „Höhenleiter“ =======================
      Diese Schicht steht zuletzt und gilt vor allem, was darüber steht. */
-  *, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; text-shadow: none !important; }
-  html, body { background: #000; font: 400 15px/1.45 var(--font); font-optical-sizing: auto; }
+  /* v0.33: runde Ecken wieder erlaubt (Poldi, Apple HIG). Die Radien weiter oben gelten wieder; Schatten bleiben aus. */
+  *, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
+  html, body { background: var(--pg); font: 400 15px/1.45 var(--font); font-optical-sizing: auto; }
   .page { padding: 0 24px calc(94px + env(safe-area-inset-bottom)); animation: none; }
-  .nav { margin: 0 -24px; padding: calc(4px + env(safe-area-inset-top)) 24px 4px; background: #000; min-height: 56px; }
-  :focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+  .nav { margin: 0 -24px; padding: calc(4px + env(safe-area-inset-top)) 24px 4px; background: var(--pg); min-height: 56px; }
+  :focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
   /* Schrift: Zahlen immer dünn, Beschriftungen als einzige in Versalien */
   .num, .tile .val, .runbar span, .slot .big, .chartbox .chead .val, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rl, .v2, .sk-n {
     font-family: var(--font); font-weight: 200; font-stretch: normal; font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
@@ -593,7 +602,7 @@
   .cell { padding: 12px 0; min-height: 52px; }
   .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .prof + .prof::before { left: 0; }
   .cell:active { background: var(--s1); }
-  .swfront { background: #000; }
+  .swfront { background: var(--c1); }   /* v0.33: gleiche Fläche wie die runde Gruppe */
   .tiles { gap: 14px; }
   .tile { padding: 0; }
   .chartbox { padding: 8px 0 0; }
@@ -602,35 +611,35 @@
   .coach .ch svg { display: none; }
   .note { padding: 0; }
   .sheet { background: var(--s1); border-top: 1px solid var(--hair); }
-  .full { background: #000; padding-left: calc(24px + env(safe-area-inset-left)); padding-right: calc(24px + env(safe-area-inset-right)); }
+  .full { background: var(--pg); padding-left: calc(24px + env(safe-area-inset-left)); padding-right: calc(24px + env(safe-area-inset-right)); }
   .full .top h1 { font-weight: 500; }
   .asheet button { font-weight: 500; }
   label.field { background: none; padding: 12px 0; }
-  input, textarea, select { border-radius: 0; }
+  input, textarea, select { border-radius: 10px; }
   /* Knöpfe: rechteckig. Hauptknopf weiß, sonst eine ruhige Fläche --s2 */
   button { font: 500 15px var(--font); min-height: 48px; transition: opacity .12s var(--ease), background-color .15s var(--ease); }
   button:active { transform: none; opacity: .7; }
   button.wide, .wide-btn { min-height: 56px; font-size: 16px; }
-  button.ghost, button.tinted { background: var(--s2); color: #fff; }
+  button.ghost, button.tinted { background: var(--s2); color: var(--fg); }
   button.link { background: none; color: var(--t2); min-height: 48px; padding: 0; font-weight: 500; }
   .seg { background: none; border-bottom: 1px solid var(--hair); padding: 0; gap: 0; }
   .seg button { background: none; color: var(--t3); border-bottom: 2px solid transparent; min-height: 44px; font-weight: 500; }
-  .seg button[aria-selected="true"] { background: none; color: #fff; border-bottom-color: #fff; }
+  .seg button[aria-selected="true"] { background: none; color: var(--fg); border-bottom-color: var(--fg); }
   .seg.sm { border: 0; }
   .seg.sm button { min-height: 44px; padding: 0 8px; border: 0; font-size: 13px; }
-  .seg.sm button[aria-selected="true"] { color: #fff; text-decoration: underline; text-underline-offset: 6px; }
+  .seg.sm button[aria-selected="true"] { color: var(--fg); text-decoration: underline; text-underline-offset: 6px; }
   /* Tab-Leiste: nur Wörter, in der Mitte der Start-Knopf (Kreis 64, weiß, schwarzes Dreieck) */
-  .tabbar { background: #000; border-top: 1px solid var(--hair); padding-bottom: env(safe-area-inset-bottom); pointer-events: auto; }
+  .tabbar { background: var(--pg); border-top: 1px solid var(--hair); padding-bottom: env(safe-area-inset-bottom); pointer-events: auto; }
   .tabbar .in { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; max-width: 700px; min-height: 80px; padding: 0 24px; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .tabbar button[data-tab] { min-height: 48px; padding: 0; display: block; background: none; }
   .tabbar button[data-tab="train"] { text-align: left; } .tabbar button[data-tab="rank"] { text-align: right; }
-  .tabbar button[aria-selected="true"] { color: #fff; }
+  .tabbar button[aria-current="page"] { color: var(--fg); }
   .tabbar .tstart { min-height: 64px; padding: 0; background: none; }
   .tabbar .tstart { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: visible;
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
   .tabbar .tstart .tsb { position: relative; isolation: isolate; overflow: hidden; flex: none; width: 64px; height: 64px; border-radius: 32px !important;
-    background: #fff; color: #000; border: 1.5px solid #fff; animation: none; transition: width .4s var(--spring), height .4s var(--spring), margin .4s var(--spring), transform .35s var(--spring); }
-  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; background: #000; transform: scaleX(var(--p, 0)); transform-origin: left; }
+    background: var(--fg); color: var(--ink); border: 1.5px solid var(--fg); animation: none; transition: width .4s var(--spring), height .4s var(--spring), margin .4s var(--spring), transform .35s var(--spring); }
+  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(var(--p, 0)); transform-origin: left; }
   .tabbar .tstart .tsb .t { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; color: #fff; mix-blend-mode: difference; white-space: nowrap; }
   .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: currentColor; margin-left: 3px; flex: none; }
   .tabbar .tstart .tsb b { font: 600 16px var(--font); }
@@ -640,35 +649,293 @@
   .tabbar.running .tstart .tsb { width: calc(min(100vw, 700px) - 48px); height: 56px; margin-top: 0; border-radius: 28px !important; }
   .tabbar.running .tstart:active .tsb { transform: scale(.98); }
   .tabbar.running .tstart .tsb svg { margin-left: 0; }
+  /* v0.33: Start-Knopf kleiner (Poldi: der große Kreis passte nicht), Leiste niedriger. Im Training die Pille 48 hoch */
+  .tabbar .in { grid-template-columns: 1fr 52px 1fr; min-height: 64px; }
+  .tabbar .tstart { min-height: 52px; }
+  .tabbar .tstart .tsb { width: 44px; height: 44px; border-radius: 22px !important; }
+  .tabbar .tstart .tsb svg { width: 17px; height: 17px; margin-left: 2px; }
+  .tabbar.running .tstart .tsb { height: 48px; border-radius: 24px !important; }
+
+  /* v0.33: Leiste wie Apple Fitness: vier Tabs mit Symbol und Wort. Gestartet wird im Tab Training.
+     Im Training bleibt nur der breite Knopf (tippen = Pause, halten = beenden). */
+  .tabbar .in { grid-template-columns: repeat(4, 1fr); min-height: 58px; padding: 0 8px; position: relative; }
+  .tabbar button[data-tab] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 0 0;
+    text-align: center !important; letter-spacing: 0 !important; text-transform: none !important; font: 500 10.5px var(--font) !important; color: #8e8e93; }
+  .tabbar button[data-tab] svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar button[data-tab][aria-current="page"] { color: var(--fg); }
+  .tabbar button[data-tab][aria-current="page"] svg { stroke-width: 2; }
+  .tabbar .tstart { display: none; }
+  .tabbar.running .tstart { display: flex; position: absolute; inset: 0; }
+  .tabbar.running .tstart .tsb { width: calc(min(100vw, 700px) - 48px); }
+
+  /* v0.33: Übersicht */
+  .hgreet { padding: 6px 0 14px; }
+  .hgreet .eyebrow { margin: 0 0 2px; }
+  .hello { margin: 0; font-size: 32px; line-height: 1.12; }
+  .otile { position: relative; background: var(--c1); border-radius: 18px; padding: 14px 16px 16px; margin-bottom: 12px; }
+  .ohead { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-bottom: 6px; }
+  .oarrow { width: 30px; height: 30px; min-height: 0 !important; flex: none; margin: -4px -6px -4px 0; border-radius: 15px !important; display: grid; place-items: center; background: #1f1f21; color: var(--t2); padding: 0; }
+  .oarrow svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .oarrow:active { background: var(--c2); }
+  .otile .hero { margin-top: 0; }
+  .otile .heronum, .otile .hsub { pointer-events: none; }
+  .otile .hsub { margin-bottom: 0; }
+  .osec { margin: 22px 0 8px; }
+  .tg { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .tg .tc { position: relative; min-width: 0; }
+  .tg .tc .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tg .tc .oarrow { position: absolute; top: 9px; right: 8px; margin: 0; width: 22px; height: 22px; min-height: 0 !important; border-radius: 11px !important; }
+  .tg .tc .oarrow svg { width: 11px; height: 11px; }
+  .tg .tc .lbl { padding-right: 20px; letter-spacing: .04em !important; font-size: 11px !important; }
+  #tdTrends { cursor: default; }
+  .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+  .lad3 { min-width: 0; display: grid; grid-template-columns: 18px 1fr; grid-template-rows: auto auto 1fr; column-gap: 10px; align-items: end; }
+  .l3r { grid-row: 1 / 4; display: flex; flex-direction: column; gap: 3px; height: 96px; }
+  .l3r i { flex: 1; border-radius: 1.5px; background: #2a2a2c; }
+  .l3r i.on { background: var(--fg); }
+  .l3r i.mk { box-shadow: none; background: #8e8e93; width: 140%; }
+  .l3r i.on.mk { background: var(--fg); }
+  .lad3.ok .l3r i.on { background: var(--up); }
+  .l3v { font: 200 28px/1 var(--font); white-space: nowrap; color: var(--fg); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .l3v small { font: 500 12px var(--font); color: var(--t2); margin-left: 2px; letter-spacing: 0; }
+  .lad3.ok .l3v { color: var(--up); }
+  .l3l { font: 600 12px var(--font); color: var(--fg); margin-top: 4px; }
+  .l3ref { font: 400 12px var(--font); color: var(--t2); align-self: start; margin-top: 1px; }
+  .drow { min-height: 56px; }
+  .drow .grow { display: flex; flex-direction: column; gap: 1px; }
+  .drow .dv { font: 500 16px var(--font); color: var(--fg); font-variant-numeric: tabular-nums; }
+  .drow .dv.up { color: var(--up); } .drow .dv.down { color: var(--down); }
+  .drow .dpv { font: 400 13px var(--font); color: var(--t2); font-variant-numeric: tabular-nums; }
+
+  /* v0.33: Tab Training und JumpersLab */
+  .gostart { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; border-radius: 16px !important;
+    background: var(--acc); color: var(--acc-ink, var(--ink)); font: 600 17px var(--font); margin-top: 8px; }
+  .gostart svg { width: 18px; height: 18px; fill: currentColor; }
+  .gostart:active { transform: scale(.98); }
+  #goList .cell { width: 100%; text-align: left; }
+  #goList .cell .grow { display: flex; flex-direction: column; }
+  .otile.lab { margin-top: 8px; }
+  .labt { margin: 0; color: var(--t2); font-size: 15px; line-height: 1.45; }
+
+  /* v0.33: nach Poldis Apple-Fitness-Bildern. Fette große Titel, Kacheln var(--c1) mit fettem Titel
+     und grauem Kreis mit Pfeil (>) oben rechts, Leiste unten als schwebende Kapsel. */
+  h1.large, .hello { font: 700 34px/1.1 var(--font) !important; letter-spacing: -.01em !important; }
+  .ohead .lbl { font: 700 20px var(--font) !important; letter-spacing: -.01em !important; text-transform: none !important; color: var(--fg); }
+  .oarrow { background: var(--c3); color: #c7c7cc; }
+  .oarrow svg { stroke-width: 2.4; }
+  .osec .lbl { font: 700 22px var(--font) !important; letter-spacing: -.01em !important; text-transform: none !important; color: var(--fg); }
+  .osec { margin: 26px 0 10px; }
+  .tg .tc .lbl { font: 700 15px var(--font) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--fg); }
+  .tabbar { background: none !important; border-top: 0 !important; padding: 0 16px calc(8px + env(safe-area-inset-bottom)) !important; pointer-events: none !important; }
+  .tabbar .in { pointer-events: auto; max-width: 520px; margin: 0 auto; min-height: 66px !important; padding: 5px !important; border-radius: 33px !important;
+    background: rgba(36,36,38,.92) !important; backdrop-filter: blur(20px) saturate(1.6) !important; -webkit-backdrop-filter: blur(20px) saturate(1.6) !important;
+    box-shadow: 0 0 0 .5px rgba(255,255,255,.08), 0 8px 24px rgba(0,0,0,.5) !important; }
+  .tabbar button[data-tab] { min-height: 56px !important; border-radius: 28px !important; color: #f2f2f7; font-weight: 500 !important; }
+  .tabbar button[data-tab][aria-current="page"] { background: var(--c0); color: var(--fg); }
+  .tabbar.running .tstart { inset: 5px; }
+  .tabbar.running .tstart .tsb { width: 100% !important; height: 56px !important; border-radius: 28px !important; }
+  .page { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
+  #tabTrain:has(> #idle:not([hidden])) { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
+  .dgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .dtile { margin: 0; padding: 14px 14px 12px; }
+  .dtile .ohead .lbl { font-size: 17px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dtile .oarrow { width: 26px; height: 26px; border-radius: 13px !important; margin: 0 -4px 0 6px; }
+  .dsub { font: 500 13px var(--font); color: var(--t2); }
+  .dval { font: 200 34px/1.05 var(--font); color: var(--fg); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: 2px 0 10px; white-space: nowrap; }
+  .dval small { font: 500 14px var(--font); color: var(--t2); margin-left: 3px; letter-spacing: 0; }
+  .dtile.up .dval { color: var(--up); } .dtile.down .dval { color: var(--down); }
+  .dchart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .dcol { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .dcol span { font: 500 10px var(--font); color: var(--t3, rgba(255,255,255,.4)); }
+  .dcol.now span { color: var(--fg); }
+  .drg { display: flex; flex-direction: column; gap: 2px; width: 100%; height: 50px; }
+  .drg i { flex: 1; border-radius: 1px; background: var(--c2); }
+  .drg i.on { background: var(--fg); }
+  .dtile.up .drg i.on { background: var(--up); } .dtile.down .drg i.on { background: var(--down); }
+  .dcol.fut .drg i { background: #232325; }
+  .dprev { font: 400 12px var(--font); color: var(--t2); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .osub { font: 400 15px var(--font); color: var(--t2); margin: -4px 0 4px; }
+  .gocard { padding: 18px 20px 20px; margin-top: 4px; }
+  .gotop { display: flex; justify-content: space-between; align-items: flex-start; }
+  .goic { width: 44px; height: 44px; fill: none; stroke: var(--fg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .goic circle { fill: var(--fg); stroke: none; }
+  .goplay { width: 54px; height: 54px; min-height: 0 !important; padding: 0; border-radius: 27px !important; background: var(--fg); color: var(--ink); display: grid; place-items: center; }
+  .goplay svg { width: 22px; height: 22px; fill: currentColor; margin-left: 3px; }
+  .goplay:active { transform: scale(.94); }
+  .gotitle { font: 700 26px var(--font); color: var(--fg); margin: 18px 0 16px; }
+  .gobtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gobtn { min-height: 54px !important; border-radius: 16px !important; background: var(--c2); color: var(--fg); display: flex; align-items: center; justify-content: center; gap: 8px;
+    font: 500 14px var(--font) !important; padding: 0 10px; }
+  .gobtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .gobtn circle { fill: none; }
+
+  /* v0.34: Akkuanzeige der Tracker */
+  .sd .sb { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font: 500 12px var(--font); letter-spacing: 0; color: var(--t2); font-variant-numeric: tabular-nums; }
+  .sd .sb svg.batt { width: 20px; height: 10px; color: var(--fg); }
+  .sd .sb.low { color: var(--down); } .sd .sb.low svg.batt rect[fill]:not([fill="currentColor"]) { fill: var(--down); }
+  .sd .sb.stale { opacity: .55; }
+  .gobatt { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--c2); font: 500 14px var(--font); color: var(--fg); font-variant-numeric: tabular-nums; }
+  .gobatt[hidden] { display: none; }
+  .gb { display: inline-flex; align-items: center; gap: 6px; } .gb b { font-weight: 700; color: var(--t2); }
+  .gb svg.batt { width: 24px; height: 12px; }
+  .gb.low { color: var(--down); } .gb.stale { opacity: .55; }
+  .gbt { margin-left: auto; font-size: 12px; color: var(--t2); }
+
+  /* v0.34: Training läuft weiter, während man die App benutzt */
+  .runbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 100px); z-index: 4;   /* wie die Tab-Leiste: unter Vollbild-Seiten (5) und Blättern (8) */
+    width: calc(min(100vw, 700px) - 32px); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 4px; border-radius: 26px;
+    background: rgba(28, 58, 38, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 0 0 1px rgba(48, 209, 88, .35), 0 8px 24px rgba(0,0,0,.5); }
+  .runbar[hidden] { display: none; }
+  .runopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; background: none !important; padding: 4px 10px !important; min-height: 44px; text-align: left; color: var(--fg); }
+  .rdot { width: 10px; height: 10px; border-radius: 50%; background: var(--up); flex: none; animation: rpulse 1.6s ease-in-out infinite; }
+  .runbar.paused .rdot { animation: none; background: #8e8e93; }
+  .runbar.paused { background: rgba(44, 44, 46, .94); box-shadow: 0 0 0 1px var(--line2), 0 8px 24px rgba(0,0,0,.5); }
+  @keyframes rpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(48,209,88,.6); } 50% { box-shadow: 0 0 0 6px rgba(48,209,88,0); } }
+  @media (prefers-reduced-motion: reduce) { .rdot { animation: none; } }
+  .rtx { display: flex; flex-direction: column; min-width: 0; }
+  .rtx b { font: 600 15px/1.2 var(--font); }
+  .rtx span { font: 500 13px/1.2 var(--font); color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .runpause { width: 44px; height: 44px; min-height: 44px !important; padding: 0 !important; border-radius: 22px !important; background: var(--fg) !important; color: var(--ink); display: grid; place-items: center; flex: none; }
+  .runpause svg { width: 18px; height: 18px; fill: currentColor; }
+  .tabbar button[data-tab="go"].live { position: relative; }
+  .tabbar button[data-tab="go"].live::after { content: ""; position: absolute; top: 8px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 50%; background: var(--up); }
+  .livemin { display: grid; place-items: center; margin: 0 0 6px; padding: 0 !important; width: 44px; height: 44px; min-height: 44px !important; border-radius: 22px !important; background: var(--c1) !important; color: var(--fg); }
+  .livemin svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .page.withrun { padding-bottom: 170px; }
+
+  /* v0.34: Fortschritt mit Beleg unter der Begrüßung */
+  .motiv { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 16px; border-radius: 18px; background: var(--c1); }
+  .mvtx { flex: 1; min-width: 0; }
+  .mvt { font: 600 17px/1.3 var(--font); color: var(--fg); }
+  .mvb { font: 500 13px/1.35 var(--font); color: var(--t2); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .mvl { display: flex; align-items: flex-end; gap: 4px; height: 44px; flex: none; }
+  .mvl i { width: 12px; border-radius: 3px; background: var(--c3); }
+  .mvl i.now { background: var(--up); }
+
+  /* v0.34: Rangliste als Höhenleiter: jede Person steht auf ihrer Höhe */
+  #rankMain.demo .demohide { display: none; }
+  .group .rk { padding: 10px 0; gap: 10px; min-height: 60px; }
+  .group .rk span.del { width: 4px; }
+  .group .rk .del { margin-right: -10px; }
+  .group .rk.me { background: none; }
+  .group .rk.me .name { color: var(--fg); }
+  .group .rk .grow { flex: 1; }
+  .rlad { position: relative; height: 280px; padding: 0; margin: 4px 0 18px; overflow: hidden; }
+  .rlad .rail { position: absolute; top: 16px; bottom: 16px; left: 58px; width: 34px; border-left: 3px solid var(--c3); border-right: 3px solid var(--c3); }
+  .rlad .rg { position: absolute; left: 58px; width: 34px; height: 3px; background: var(--c2); }
+  .rlad .sc { position: absolute; left: 12px; width: 40px; text-align: right; font: 500 11px var(--font); color: var(--t2); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+  .rlad .pin { position: absolute; left: 61px; right: 14px; display: flex; align-items: center; gap: 10px; transform: translateY(-50%); }
+  .rlad .pin .bar { width: 28px; height: 4px; border-radius: 2px; background: #8e8e93; flex: none; }
+  .rlad .pin .cn { display: flex; align-items: center; gap: 8px; min-width: 0; background: var(--c2); border-radius: 12px; padding: 3px 10px 3px 3px; font: 600 13px var(--font); color: var(--fg); }
+  .rlad .pin .cn b { width: 20px; height: 20px; border-radius: 10px; background: var(--ink); display: grid; place-items: center; font: 700 11px var(--font); flex: none; }
+  .rlad .pin .cn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rlad .pin .cv { margin-left: auto; font: 300 18px var(--font); color: var(--fg); font-variant-numeric: tabular-nums; }
+  .rlad .pin.me .bar { background: var(--fg); } .rlad .pin.me .cn { background: var(--fg); color: var(--ink); } .rlad .pin.me .cn b { background: var(--ink); color: var(--fg); }
+  .rlad .pin.p1 .cv { font-weight: 500; }
+
+  /* v0.34: JumpersLab, gemacht zum Haben-Wollen: Als Nächstes, Sprossen sammeln, Wochen in Folge */
+  .labhero { display: grid; grid-template-columns: 54px 1fr; gap: 16px; padding: 18px; background: linear-gradient(160deg, #2a2a2d, var(--c1) 60%); }
+  .lhart { display: flex; flex-direction: column-reverse; gap: 5px; padding: 4px 0; border-left: 3px solid var(--c3); border-right: 3px solid var(--c3); }
+  .lhart i { height: 5px; margin: 0 4px; border-radius: 2px; background: var(--c3); }
+  .lhart i.on { background: var(--fg); }
+  .lhart.sm { width: 34px; gap: 4px; padding: 2px 0; } .lhart.sm i { height: 4px; margin: 0 3px; }
+  .lhtitle { font: 700 22px/1.15 var(--font); color: var(--fg); margin: 2px 0 4px; }
+  .lhtitle.sm { font-size: 18px; }
+  .lhgo { margin-top: 14px; min-height: 46px !important; font-size: 16px !important; }
+  .lstats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .lstats .otile { margin: 0 0 12px; padding: 14px 16px; }
+  .lsv { font: 200 40px/1 var(--font); color: var(--fg); font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+  .hlabrow { display: flex; gap: 14px; align-items: center; }
+  .pcard { overflow: hidden; }
+  .part { display: flex; gap: 6px; height: 34px; margin: -14px -16px 12px; padding: 0 16px; align-items: flex-end; background: #232325; }
+  .part i { flex: 1; border-radius: 3px 3px 0 0; background: var(--c3); }
+  .part i:nth-child(1) { height: 30%; } .part i:nth-child(2) { height: 45%; } .part i:nth-child(3) { height: 60%; } .part i:nth-child(4) { height: 75%; }
+  .part i:nth-child(5) { height: 90%; } .part i:nth-child(6) { height: 70%; } .part i:nth-child(7) { height: 50%; }
+  .art1 .part i:nth-child(odd) { height: 85%; } .art1 .part i:nth-child(even) { height: 35%; }
+  .art2 .part { flex-direction: row-reverse; }
+  .art3 .part i { height: 55%; } .art3 .part i:nth-child(4) { height: 95%; }
+  .pcard:not(.locked) .part i:nth-child(-n+3) { background: var(--fg); }
+  .pcard.locked .part { opacity: .7; }
+
+  .labsub { color: var(--t2); font-size: 15px; line-height: 1.4; margin: -6px 0 16px; }
+  .labt { margin: 4px 0 0; color: var(--t2); font-size: 15px; line-height: 1.45; }
+  .labnote { font-size: 13px; color: var(--t2); line-height: 1.4; margin: 8px 0 14px; padding-left: 10px; border-left: 2px solid var(--c3); }
+  .pmeta { font: 500 13px var(--font); color: var(--t2); }
+  .pmeta b { color: var(--fg); font-weight: 600; }
+  .pmeta.big { font-size: 15px; margin: -8px 0 6px; }
+  .pprog { font: 500 13px var(--font); color: var(--t2); margin-top: 6px; }
+  .lrung { display: flex; gap: 3px; margin-top: 12px; height: 18px; }
+  .lrung i { flex: 1; max-width: 14px; border-radius: 2px; background: var(--c2); }
+  .lrung i.on { background: var(--fg); }
+  .pcard.locked .lbl { color: #c7c7cc; }
+  .oarrow .lk, .lk { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ldemo { font: 600 11px var(--font); color: var(--ink); background: var(--fg); border-radius: 6px; padding: 2px 7px; }
+  .wide2 { width: 100%; margin-top: 12px; }
+  .labdisc { display: block; margin: 18px auto 0; color: var(--t2); font-size: 14px; }
+  .goplaywide { width: 100%; min-height: 54px !important; border-radius: 16px !important; background: var(--fg); color: var(--ink); font: 600 17px var(--font) !important; margin-top: 14px; }
+  .goplaywide:disabled { background: var(--c3); color: #8e8e93; }
+  details.ex { padding: 12px 14px; margin-bottom: 8px; }
+  details.ex summary { list-style: none; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  details.ex summary::-webkit-details-marker { display: none; }
+  .exn { width: 28px; height: 28px; flex: none; border-radius: 14px; background: var(--c2); display: grid; place-items: center; font: 600 13px var(--font); color: var(--fg); }
+  details.ex .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .exname { font: 600 16px var(--font); color: var(--fg); }
+  details.ex .labt { margin: 10px 0 2px 40px; }
+  .sens { flex: none; font: 600 11px var(--font); color: var(--t2); border: 1px solid var(--c3); border-radius: 8px; padding: 3px 7px; }
+  .paytop { text-align: left; margin-bottom: 14px; }
+  .paylad { display: flex; flex-direction: column-reverse; gap: 4px; width: 44px; margin-bottom: 14px; }
+  .paylad i { height: 4px; border-radius: 2px; background: var(--fg); }
+  .paylad i:nth-child(n+6) { background: var(--c3); }
+  .paytop h1.large { margin-bottom: 6px; }
+  .feat { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .feat .fi { position: relative; padding-left: 26px; color: var(--fg); font-size: 15px; line-height: 1.4; }
+  .feat .fi::before { content: ""; position: absolute; left: 2px; top: 4px; width: 12px; height: 7px; border-left: 2px solid var(--up); border-bottom: 2px solid var(--up); transform: rotate(-45deg); }
+  .feat.lwarn .fi::before { width: 6px; height: 6px; border: 0; border-radius: 3px; background: var(--fg); transform: none; top: 8px; left: 5px; }
+  .otile .feat + .pmeta { margin-top: 12px; }
+  .plan { width: 100%; min-height: 64px !important; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 16px !important;
+    background: var(--c1); color: var(--fg); padding: 0 16px; margin-top: 10px; box-shadow: inset 0 0 0 2px transparent; }
+  .plan .grow { display: flex; flex-direction: column; gap: 2px; }
+  .plan.sel { outline: 2px solid var(--fg); outline-offset: -2px; }
+  .pprice { font: 600 17px var(--font); }
+  .demobox { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--c2); color: var(--fg); font-size: 13px; line-height: 1.4; }
+  .lsmall { font-size: 12px; line-height: 1.45; color: var(--t2); margin-top: 14px; }
+  .paylinks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; }
+  .paylinks .link { font-size: 13px; color: #c7c7cc; padding: 0; min-height: 32px; }
+  .chk { display: flex; gap: 12px; align-items: center; margin: 18px 2px 0; font-size: 15px; color: var(--fg); }
+  .chk input { width: 22px; height: 22px; accent-color: var(--fg); }
   .liveclock.paused { color: var(--t2); }
   .liveclock.paused .ldot { background: var(--t2); animation: none; }
   /* Sicherung fällig: kleiner Punkt an den Initialen */
   .pbadge { position: relative; }
-  .pbadge[data-due="1"]::after { content: ""; position: absolute; top: 9px; right: 6px; width: 6px; height: 6px; border-radius: 50% !important; background: #fff; }
-  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pbadge[data-due="1"]::after { content: ""; position: absolute; top: 9px; right: 6px; width: 6px; height: 6px; border-radius: 50% !important; background: var(--fg); }
+  [tabindex="-1"]:focus { outline: none; }
+  /* v0.32: große Systemschrift (Android-Textzoom): Text wächst mit, die großen Zahlen behalten ihre Größe (app.js measureTextZoom) */
+  .tzprobe { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; font-family: var(--font); font-size: 100px; line-height: 1; }
+  :root[data-tz] .num.xl, :root[data-tz] .sum-hero .v, :root[data-tz] .v2, :root[data-tz] .tc .tv, :root[data-tz] #learn .card .num { zoom: var(--tzi); }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* Sensoren oben: Kreis voll = verbunden, leer = getrennt oder kein Sensor */
   .spill { background: none; padding: 0 4px; min-height: 48px; gap: 14px; font: 600 11px var(--font); letter-spacing: .14em; color: var(--t3); }
   .sd { display: inline-flex; align-items: center; gap: 6px; }
   .sd i { width: 10px; height: 10px; border-radius: 50% !important; border: 1px solid var(--t2); }
-  .sd i.on, .sd i.on.low, .sd i.on.crit { background: #fff; border-color: #fff; }
+  .sd i.on, .sd i.on.low, .sd i.on.crit { background: var(--fg); border-color: var(--fg); }
   .sd i.wait { border-style: dashed; animation: blink 1.2s ease-in-out infinite; }
   .sd b { font-weight: 500; color: var(--t2); letter-spacing: 0; }
-  .pbadge { width: 48px; min-height: 48px; padding: 0; background: none; color: #fff; font: 500 15px var(--font); border: 0; }
+  .pbadge { width: 48px; min-height: 48px; padding: 0; background: none; color: var(--fg); font: 500 15px var(--font); border: 0; }
   /* Live-Uhr und Beenden */
   .liveclock { display: inline-flex; align-items: center; gap: 8px; color: var(--acc-o); font: 500 17px var(--font); font-variant-numeric: tabular-nums; }
   .ldot { width: 8px; height: 8px; border-radius: 50% !important; background: var(--acc-o); animation: blink 1.6s ease-in-out infinite; }
   .nav .liveclock + .spill { padding: 0; gap: 10px; }
   /* Hauptzahl und Leiter */
   .hero { display: flex; align-items: flex-end; gap: 22px; margin-top: 14px; }
-  .heronum { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; padding: 0; min-height: 0; color: #fff; text-align: left; }
-  .heronum .num.xl { display: block; width: 100%; white-space: nowrap; overflow: hidden; font-size: 176px; line-height: .9; color: #fff; }
+  .heronum { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; padding: 0; min-height: 0; color: var(--fg); text-align: left; }
+  .heronum .num.xl { display: block; width: 100%; white-space: nowrap; overflow: hidden; font-size: 176px; line-height: .9; color: var(--fg); }
   .heronum .unit { margin-top: 4px; }
   .ladder { position: relative; flex: none; width: 44px; height: 260px; display: flex; flex-direction: column-reverse; justify-content: space-between; }
   .ladder.tall { height: 320px; }
   .ladder i { display: block; height: 2px; width: 60%; margin-left: auto; background: var(--s2); transition: background-color 90ms linear; }
   .ladder i.maj { width: 100%; }
-  .ladder i.on { background: #fff; }
-  .ladder i.at { background: #fff; height: 3px; width: 100%; }
+  .ladder i.on { background: var(--fg); }
+  .ladder i.at { background: var(--fg); height: 3px; width: 100%; }
   .ladder i.at.acc { background: var(--acc-o); }
   .ladder .bestline { position: absolute; left: -8px; right: 0; border-top: 1px dashed var(--t2); }
   .hero.rev .ladder i { margin-left: 0; margin-right: auto; }
@@ -676,33 +943,33 @@
   /* Zweite Zahlen: höchstens drei nebeneinander */
   .trio, .duo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 34px; }
   .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 22px; }
-  .v2 { font-size: 48px; line-height: 1; margin-top: 4px; white-space: nowrap; color: #fff; }
+  .v2 { font-size: 48px; line-height: 1; margin-top: 4px; white-space: nowrap; color: var(--fg); }
   .v2 small { margin-left: 4px; }
   #live .sub { margin-top: 14px; min-height: 20px; font-size: 13px; }
-  #live .sub b { color: #fff; font-weight: 500; }
+  #live .sub b { color: var(--fg); font-weight: 500; }
   /* Woche als sieben Balken, heute weiß */
   /* Sprungart: nur Wörter, gewählt weiß und unterstrichen */
   .typebtns { gap: 0; margin: 22px 0 4px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
   .typebtns button { min-height: 48px; background: none !important; border: 0 !important; color: var(--t3); font: 500 14px var(--font); padding: 0; }
   .typebtns button.pred { color: var(--t2); text-decoration: underline dashed; text-underline-offset: 6px; }
-  .typebtns button.sel { color: #fff; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  .typebtns button.sel { color: var(--fg); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
   #clfInfo { font-size: 12px; color: var(--t3); }
   #btnLearn2 { font-size: 13px; }
   /* Verlauf: Serie und Monatskalender in Schwarz-Weiß */
   .streak-card { padding: 0; border: 0; }
-  .sk-n { font-size: 96px; line-height: .9; color: #fff; }
+  .sk-n { font-size: 96px; line-height: .9; color: var(--fg); }
   .sk-n.off { color: var(--t2); }
   .sk-l { font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--t3); margin-top: 8px; }
   .sk-flame { display: none; }
-  .sk-week i { background: var(--s2); color: #000; }
-  .sk-week i.on { background: #fff; }
-  .sk-week i.today { outline: 1px solid #fff; outline-offset: 2px; }
+  .sk-week i { background: var(--s2); color: var(--ink); }
+  .sk-week i.on { background: var(--fg); }
+  .sk-week i.today { outline: 1px solid var(--fg); outline-offset: 2px; }
   .sk-week i.fut { background: none; outline: 1px solid var(--s2); outline-offset: -1px; }
   .mcal { padding: 0; margin-top: 14px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
   .mcal .mh b { font-weight: 500; }
-  .mcal button.d { color: #000; font-weight: 500; }
-  .mcal button.d::before { background: #fff; }
-  .mcal .d.today { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+  .mcal button.d { color: var(--ink); font-weight: 500; }
+  .mcal button.d::before { background: var(--fg); }
+  .mcal .d.today { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
   .mcal .d.today::after { display: none; }
   #statTiles { margin: 22px 0 4px; }
   .tiles.strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -710,7 +977,7 @@
   .tiles.strip .val { font-size: 34px; }
   /* Listen */
   .trow { padding: 10px 0; }
-  .trow .dot, .legend i { border-radius: 0 !important; }
+  .trow .dot, .legend i { border-radius: 3px !important; }
   /* Ein Sprung im Detail */
   #jdet .heronum .num.xl { font-size: 112px; }
   #jdTrio .v2 { font-size: 34px; }
@@ -723,6 +990,9 @@
   .sum-hero .v { font-weight: 200; }
   .sum-hero .v small { font: 500 15px var(--font); }
   #jdCurve { display: block; width: 100%; height: 200px; margin-top: 34px; }
+  /* v0.32: Die Zahl wuchs per flex:1 auf über 300 px, darunter stand eine leere Fläche. Jetzt nimmt die Flugkurve den freien Platz (200 bis 320 px). */
+  #jdet .heronum { flex: none; }
+  #jdet #jdCurve { flex: 1 1 200px; height: auto; min-height: 200px; max-height: 320px; }
   .shimg { display: block; width: 100%; max-height: 64vh; object-fit: contain; margin-top: 8px; }
   /* Willkommen und Einstieg ohne Versalien-Titel */
   .hero-q { text-transform: none; font-weight: 200; letter-spacing: -.02em; }
@@ -734,7 +1004,7 @@
   /* Pfeil im dünnen Ring wie in Apple Fitness; leerer Ring = noch kein Vergleich */
   .tar { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; }
   .tar circle { stroke-width: 1; }
-  .tc .lbl { color: #fff; }
+  .tc .lbl { color: var(--fg); }
   .tc.up .tar { color: var(--up); } .tc.down .tar { color: var(--down); }
   .tc .tv { font: 200 34px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 5px; white-space: nowrap; }
   .tc .tv small { margin-left: 4px; }
@@ -757,7 +1027,7 @@
   .htr .tc .tv { font-size: 30px; margin-top: 5px; }
   .hlist { margin-top: 22px; }
   .hlist .cell { min-height: 44px; padding: 9px 0; }
-  #tabTrain:has(> #idle:not([hidden])) { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }   /* Home endet direkt über der Leiste unten */
+  #tabTrain:has(> #idle:not([hidden])) { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }   /* v0.33: Leiste 64 hoch. Home endet direkt über der Leiste unten */
   /* Home scrollt nie: auf niedrigen Bildschirmen (iPhone mini, SE) Leiter, Zahl und Abstände kleiner */
   @media (max-height: 830px) {   /* iPhone mini 812; Höhen ohne Abzug der Ränder oben und unten */
     #idle .heronum .num.xl { font-size: 92px; }
@@ -770,6 +1040,57 @@
     .htr .tg { gap: 10px; } .htr .tc .tv { font-size: 26px; margin-top: 3px; }
     .hlist .cell { min-height: 40px; padding: 7px 0; }
   }
+  /* ---------- v0.33: Farbe und Leben (Grün/Rot für die Entwicklung, Lichtschein, Volleyball) ---------- */
+  /* v0.33: Lichtschein hinter der Zahl wieder entfernt (Poldi). Grüner/roter Verlauf bleibt nur in den Trend-Kacheln. */
+  /* Veränderung als Pille: Pfeil und Zahl, grün oder rot */
+  .hdelta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; min-height: 26px; font-size: 13px; color: var(--t2); }
+  .hdelta:empty { display: none; }
+  .dp { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 7px; border-radius: 999px !important; font: 600 13px/1.3 var(--font);
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dp svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .dp.up { color: var(--up); background: var(--up-bg); }
+  .dp.down { color: var(--down); background: var(--down-bg); }
+  .dp.eq { color: var(--t2); background: rgba(255,255,255,.08); }
+  .dp.pb { color: #04210f; background: var(--up); }
+  /* Trends als Kacheln mit runden Ecken (wie Apple Fitness / WHOOP), oben leicht eingefärbt */
+  .tg .tc { border-radius: 18px !important; padding: 12px 14px 13px; background: var(--c1); }
+  .tg .tc.up { background: linear-gradient(180deg, rgba(48,209,88,.24), rgba(48,209,88,0) 85%), var(--c1); }
+  .tg .tc.down { background: linear-gradient(180deg, rgba(255,55,95,.22), rgba(255,55,95,0) 85%), var(--c1); }
+  .tc.up .tv { color: var(--up); } .tc.down .tv { color: var(--down); }
+  .tc .dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tc.up .dd { color: var(--up); } .tc.down .dd { color: var(--down); }
+  .htr .tg { gap: 10px; }
+  .htr .tc .lbl { gap: 6px; }
+  .htr .tar { width: 20px; height: 20px; }
+  /* Wochenziel als kleiner Ring wie in Apple Fitness */
+  .wring { width: 20px; height: 20px; flex: none; transform: rotate(-90deg); margin-right: 8px; vertical-align: -5px; }
+  .wring circle { fill: none; stroke-width: 3.2; }
+  .wring .bg { stroke: rgba(48,209,88,.22); } .wring .fg { stroke: var(--up); stroke-linecap: round; }
+  #hCal { display: inline-flex; align-items: center; }
+  /* Live und Zusammenfassung: neuer Bestwert grün */
+  .badge.pb { background: var(--up); color: #04210f; border-radius: 999px !important; }
+  .sum-hero .was { font-size: 13px; color: var(--t2); margin: -6px 0 12px; }
+  .cell.rec .dd { color: var(--up); font-weight: 600; }
+  /* v0.33: Alle Ecken rund (Apple HIG: Formen folgen den runden Ecken des Geräts).
+     Listen als Inset-Gruppen wie in den iOS-Einstellungen: Fläche var(--c0), Radius 16, Innenabstand 16. Knöpfe als Kapsel. */
+  .group { background: var(--c1); border: 0 !important; border-radius: 16px; padding: 0 16px; }
+  .group + .group { margin-top: 18px; }
+  .cell:active { background: #1a1a1a; }
+  .coach { border: 0 !important; background: var(--c0); border-radius: 16px; padding: 14px 16px 6px; }
+  .sheet { border-radius: 24px 24px 0 0; border-top: 0; }
+  .asheet .agroup, .asheet button.cancel { border-radius: 16px; }
+  .mcal { border: 0 !important; background: var(--c0); border-radius: 16px; padding: 4px 12px 10px; }
+  .typebtns { border: 0 !important; background: var(--c0); border-radius: 14px; padding: 0 6px; }
+  /* Umschalter wie das iOS-Segmented-Control: graue Kapsel, gewählt hellere Fläche */
+  .seg { background: var(--c0); border: 0 !important; border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button { border: 0 !important; border-radius: 9px; min-height: 38px; color: var(--t2); text-decoration: none !important; }
+  .seg button[aria-selected="true"] { background: var(--c2); color: var(--fg); }
+  .seg.sm { padding: 2px; border-radius: 10px; }
+  .seg.sm button { min-height: 32px; border-radius: 8px; }
+  .group.streak-card, .streak-card { padding: 16px 16px 12px; }
+  .coach .tip.up b, .coach .tip.pb b { color: var(--up); } .coach .tip.down b { color: var(--down); }
+  @media (max-height: 830px) { .tg .tc { padding: 10px 12px 11px; } .hdelta { margin-top: 6px; } }
+  @media (max-height: 700px) { .tg .tc { padding: 8px 10px 9px; } }
   /* Einführung: Beispiel-Seiten mit Leiter und Trends */
   #onb2 .hero, #onb3 .otr { margin: 10px 0 30px; }
   #onb2 .heronum .num.xl { font-size: 150px; }
@@ -787,15 +1108,41 @@
   .sk-foot { grid-column: 1 / -1; margin-top: 14px; }
   @media (max-width: 359px) { .heronum .num.xl, #live .heronum .num.xl { font-size: 120px; } .v2 { font-size: 40px; } .ladder { height: 220px; } .ladder.tall { height: 280px; } }
   @media (prefers-reduced-motion: reduce) { .ladder i { transition: none; } .ldot, .sd i.wait { animation: none; } }
+  /* Tippflächen mindestens 44 hoch (Apple 44 pt, Android 48 dp). Wo das Aussehen gleich bleiben soll, wächst nur die unsichtbare Fläche. */
+  button.small, .prof button.small, .seg button, .seg.sm button, button.link, .mcal .mh button { min-height: 44px; }
+  .trow select, td select { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+  .mcal .d { height: 40px; }
+  .mcal button.d::before { top: 5px; bottom: 5px; }
+  .hsub { position: relative; }
+  .hsub::after { content: ''; position: absolute; left: 0; right: 0; top: -13px; bottom: -13px; }
+  .lookseg { margin: 0 0 4px; }
+  .lookfoot { margin: 6px 0 12px; }
+  /* Heller Modus: Stellen mit eigenen Verläufen oder Transparenz */
+  :root.light .oarrow { color: #3a3a3c; }
+  :root.light .tabbar .in { background: rgba(255,255,255,.9) !important; box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.12) !important; }
+  :root.light .tabbar button[data-tab] { color: #1c1c1e; }
+  :root.light .pcard.locked .lbl, :root.light .paylinks .link { color: #6e6e73; }
+  :root.light .cell:active { background: #e5e5ea; }
+  :root.light .l3r i { background: #e5e5ea; }
+  :root.light .dcol.fut .drg i { background: #f5f5f7; }
+  :root.light .part { background: #f2f2f7; }
+  :root.light .rk.p1 .pos, :root.light .badge { color: var(--ink); }
+  :root.light .badge.pb, :root.light .dp.pb { color: #fff; }
+  :root.light .labhero { background: linear-gradient(160deg, #fff, #f4f4f7 60%); }
+  :root.light .runbar { background: rgba(214,243,222,.96); box-shadow: 0 0 0 1px rgba(36,138,61,.35), 0 8px 24px rgba(0,0,0,.12); }
+  :root.light .runbar.paused { background: rgba(229,229,234,.96); box-shadow: 0 0 0 1px var(--line2), 0 8px 24px rgba(0,0,0,.12); }
+  :root.light .rtx span { color: var(--t2); }
+  :root.light .dp.eq { background: rgba(0,0,0,.06); }
+  :root.light .seg button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 </style>
 </head>
 <body>
 <!-- ================= Tab: Training ================= -->
-<div id="tabTrain" class="page">
+<div id="tabTrain" class="page" role="main">
   <div class="nav">
     <button id="btnBack" class="navback" hidden><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Verlauf</button>
     <span id="liveClock" class="liveclock" hidden><i class="ldot"></i><span id="sessPause" hidden>Pause</span><span id="sessTime">00:00</span></span>
-    <button id="pillL" class="spill" aria-label="Sensoren"></button>
+    <button id="pillL" class="spill"></button>
     <button id="pillR" class="spill" hidden aria-label="Rechter Sensor"></button>
     <span class="grow"></span>
     <button id="btnMe" class="pbadge" aria-label="Einstellungen"></button>
@@ -808,21 +1155,44 @@
   <!-- Home: höchster Sprung des letzten Trainingstags mit Leiter, Trends wie in Apple Fitness, darunter Kalender, Bestwerte, Trainings.
        Sensoren: L und R oben links. Einstellungen: Initialen oben rechts -->
   <div id="idle">
-    <div class="hero">
-      <button id="tdOpen" class="heronum" aria-label="Training ansehen"><span id="tdNum" class="num xl">–</span><span class="unit">cm</span></button>
-      <div id="tdLadder" class="ladder" aria-hidden="true"></div>
-    </div>
-    <button id="tdSub" class="hsub"></button>
-    <button id="tdTrends" class="htr"></button>
+    <!-- v0.33: Übersicht wie Apple Fitness. Große Begrüßung, dann Kacheln. Kacheln selbst sind nicht antippbar,
+         nur der Pfeil oben rechts führt zur Analyse bzw. zum Tab. -->
+    <div class="hgreet"><div id="hDate" class="eyebrow"></div><h1 id="hHello" class="large hello">Hallo</h1>
+      <div id="hMotiv" class="motiv" hidden><div class="mvtx"><div id="hMotivT" class="mvt"></div><div id="hMotivB" class="mvb"></div></div><div id="hMotivL" class="mvl" aria-hidden="true"></div></div></div>
+    <section class="otile">
+      <div class="ohead"><span class="lbl">Diese Woche</span><button class="oarrow" data-arrow="cal" aria-label="Kalender öffnen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <div id="hGauges" class="gauges" role="img"></div>
+    </section>
+    <section class="otile">
+      <div class="ohead"><span id="tdWhen" class="lbl">Letztes Training</span><button class="oarrow" data-arrow="go" aria-label="Zum Training"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <div id="tdDate" class="osub"></div>
+      <div class="hero">
+        <div id="tdOpen" class="heronum"><span class="vh">Höchster Sprung: </span><span id="tdNum" class="num xl">–</span><span class="unit">cm</span></div>
+        <div id="tdLadder" class="ladder" aria-hidden="true"></div>
+      </div>
+      <div id="tdDelta" class="hdelta"></div>
+      <div id="tdSub" class="hsub"></div>
+    </section>
+    <section id="hLab" class="otile hlab">
+      <div class="ohead"><span class="lbl">JumpersLab</span><button class="oarrow" data-arrow="lab" aria-label="Zum JumpersLab"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <div class="hlabrow"><div class="lhart sm" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+      <div><div class="pmeta">Als Nächstes</div><div id="hLabT" class="lhtitle sm"></div><div id="hLabM" class="pmeta"></div></div></div>
+    </section>
+    <div class="osec"><span class="lbl">Deine Woche</span></div>
+    <div id="hDetail" class="dgrid"></div>
+    <div class="osec"><span class="lbl">Trends · 4 Wochen</span></div>
+    <div id="tdTrends" class="htr"></div>
     <div id="homeList" class="group hlist">
-      <button class="cell" data-go="sum"><span class="grow">Kalender</span><span id="hCal" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="cell" data-go="rec"><span class="grow">Bestwerte</span><span id="hRec" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="cell" data-go="list"><span class="grow">Trainings</span><span id="hList" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="cell" data-go="list"><span class="grow">Alle Trainings</span><span id="hList" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span id="hCal" hidden></span>
     </div>
   </div>
 
   <!-- Live: letzter Sprung, Leiter links, darunter Bestwert und Sprünge. Beim Ansehen eines Trainings: bester Sprung und alle Werte -->
   <div id="live" hidden>
+    <h1 class="vh">Training</h1>
+    <button id="liveMin" class="livemin" aria-label="Training minimieren, App weiter benutzen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
     <div class="hero rev">
       <div id="lvLadder" class="ladder tall" aria-hidden="true"></div>
       <div class="heronum"><span id="lastH" class="num xl" aria-live="polite">–</span><span class="unit">cm</span></div>
@@ -838,12 +1208,12 @@
 
     <div id="detail">
       <h2>Sprunghöhen</h2>
-      <div class="chartbox"><canvas id="chartH"></canvas><div id="legend" class="legend"></div></div>
+      <div class="chartbox"><canvas id="chartH" role="img" data-title="Sprunghöhen in diesem Training"></canvas><div id="legend" class="legend"></div></div>
 
       <div id="stats"></div>
 
       <h2>Sprünge pro 5 Minuten</h2>
-      <div class="chartbox"><canvas id="chartF" style="height:120px"></canvas></div>
+      <div class="chartbox"><canvas id="chartF" role="img" data-title="Sprünge pro 5 Minuten" style="height:120px"></canvas></div>
 
       <h2>Nach Sprungart</h2>
       <div id="typeTable" class="group tlist"></div>
@@ -867,7 +1237,7 @@
 </div>
 
 <!-- ================= Tab: Statistik ================= -->
-<div id="tabHist" class="page" hidden>
+<div id="tabHist" class="page" role="main" hidden>
   <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Home</button></div>
   <div class="titlerow"><h1 id="statTitle" class="large">Verlauf</h1>
   <div id="statRange" class="seg sm" role="tablist" aria-label="Zeitraum">
@@ -884,14 +1254,14 @@
   <div data-view="chart"><div id="statTrends" class="trends"></div><div id="statCharts">
     <h2>Sprunghöhe pro Training</h2>
     <div class="chartbox">
-      <canvas id="chartTrend"></canvas>
+      <canvas id="chartTrend" role="img" data-title="Sprunghöhe pro Training"></canvas>
       <div class="legend"><span><i class="lg-best"></i>Bester Sprung</span><span><i class="lg-avg"></i>Schnitt</span><span><i class="lg-cnt"></i>Sprünge (unten)</span></div></div>
     <h2>Sprünge pro Woche</h2>
-    <div class="chartbox"><canvas id="chartWeek"></canvas></div>
+    <div class="chartbox"><canvas id="chartWeek" role="img" data-title="Sprünge pro Woche"></canvas></div>
   </div></div>
   <div data-view="rec"><div id="statRecWrap">
-    <h2>Nach Sprungart</h2>
-    <div id="statTypes" class="group tlist"></div>
+    <div id="statTypesWrap"><h2>Nach Sprungart</h2>
+    <div id="statTypes" class="group tlist"></div></div>
     <h2>Bestwerte</h2>
     <div id="statRecords" class="group"></div>
   </div></div>
@@ -904,11 +1274,39 @@
 </div>
 
 <!-- ================= Tab: Rangliste ================= -->
-<div id="tabRank" class="page" hidden>
+<!-- v0.33: Training: starten, Sensoren, letzte Trainings -->
+<div id="tabGo" class="page" role="main" hidden>
   <div class="nav"></div>
-  <h1 class="large">Team</h1>
+  <h1 class="large">Training</h1>
+  <section class="otile gocard">
+    <div class="gotop">
+      <svg class="goic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M5 21l4-4 1-4M10 13l3-3 2 3 3 1M8.5 9.5 11 8l2.5 2M3 13l3-1"/></svg>
+      <button id="goStart" class="goplay" aria-label="Training starten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    </div>
+    <div id="goStartT" class="gotitle">Sprungtraining</div>
+    <div class="gobtns">
+      <button id="goSens" class="gobtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0"/><circle cx="12" cy="16.5" r="1.5"/></svg><span id="goSensV">Sensoren</span></button>
+      <button id="goCal" class="gobtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg><span>Kalibrieren</span></button>
+    </div>
+    <div id="goBatt" class="gobatt" hidden></div>
+  </section>
+  <div class="osec"><span class="lbl">Letzte Trainings</span></div>
+  <div id="goList" class="group"></div>
+  <div class="group" style="margin-top:14px"><button id="goAll" class="cell"><span class="grow">Alle Trainings und Analyse</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+</div>
 
-  <div id="rankWeb" class="group hero" hidden><p class="info">Die Rangliste gibt es in der App für iPhone und Android. Die Web-Version ist eine Demo.</p></div>
+<!-- v0.33: JumpersLab, das Sprungtraining (kommt mit dem Programm vom Physiotherapeuten) -->
+<div id="tabLab" class="page" role="main" hidden>
+  <div id="labNav" class="nav"></div>
+  <h1 id="labTitle" class="large">JumpersLab</h1>
+  <div id="labBody"></div>
+</div>
+
+<div id="tabRank" class="page" role="main" hidden>
+  <div class="nav"></div>
+  <h1 class="large">Ladder</h1>
+
+  <p id="rankWeb" class="labnote" hidden>Vorschau mit Beispieldaten. Die echte Rangliste kommt später. Dann meldest du dich mit deinem Sensorpaar an und vergleichst dich mit Freunden und deinem Team.</p>
   <div id="rankJoin" hidden>
     <div class="group hero">
       <p class="info">Vergleich deine Sprünge mit Freunden und deinem Team. Die Rangliste gleicht sich von selbst ab.</p>
@@ -924,12 +1322,14 @@
       <button data-m="best" role="tab">Bestwert</button><button data-m="top5" role="tab">Top 5</button><button data-m="j7" role="tab">Sprünge</button>
     </div>
     <p id="rankHint" class="foot" style="margin:-4px 16px 12px"></p>
+    <div id="rankLadder" class="otile rlad" aria-hidden="true"></div>
     <h2>Freunde</h2>
     <div id="rankList" class="group"></div>
     <p id="rankFoot" class="foot"></p>
     <div id="rankTeams"></div>
     <p id="rankStatus" class="foot" role="button" tabindex="0" style="margin-top:12px"></p>
 
+    <div class="demohide">
     <h2>Freunde und Teams</h2>
     <div class="group">
       <button id="btnMyCode" class="cell"><span class="grow">Mein Freundescode</span><span id="myFriendCode" class="val2 mono"></span></button>
@@ -944,11 +1344,12 @@
       <button id="btnLeaveRank" class="cell destr">Aus der Rangliste austreten</button>
     </div>
     <p class="foot">Brauchst du beim Handywechsel, sonst ist das Ranglisten-Konto weg.</p>
+    </div>
   </div>
 </div>
 
 <!-- ================= Tab: Einstellungen ================= -->
-<div id="tabSet" class="page" hidden>
+<div id="tabSet" class="page" role="main" hidden>
   <div id="setMain">
   <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Home</button></div>
   <h1 class="large">Einstellungen</h1>
@@ -963,14 +1364,21 @@
     <button class="cell" data-sub="subAI"><span class="grow">Angaben für die KI</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
 
-  <div id="themes" class="themes" hidden></div>
+  <div class="group">
+    <div class="cell"><span class="grow">Erscheinungsbild</span></div>
+    <div id="lookSeg" class="seg lookseg" role="tablist" aria-label="Erscheinungsbild">
+      <button data-look="auto" role="tab">Automatisch</button><button data-look="light" role="tab">Hell</button><button data-look="dark" role="tab">Dunkel</button>
+    </div>
+    <p class="foot lookfoot">Automatisch folgt der Einstellung des Handys.</p>
+  </div>
 
   <div class="group">
     <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><span id="setDataDue" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
-  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.31</span></p>
+  <div id="themes" class="themes" hidden></div>
+  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.34</span></p>
   </div>
 
   <div id="subBody" class="sub" hidden>
@@ -982,7 +1390,7 @@
     <label class="field"><span>Körpergröße</span><input id="inHeight" type="number" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
     <label class="field"><span>Wochenziel</span><input id="inWeekGoal" type="number" min="1" max="14" step="1" inputmode="numeric"><span class="unit">Trainings</span></label>
     </div>
-    <p class="foot">Gewicht für Absprungkraft und Leistung, Größe für die Schrittlänge. Das Wochenziel füllt den Ring auf Home.</p>
+    <p class="foot">Gewicht für Absprungkraft und Leistung, Größe für die Schrittlänge. Das Wochenziel steht auf Home bei Kalender, z. B. „2 von 3 diese Woche“.</p>
   </div>
 
   <div id="subMeasure" class="sub" hidden>
@@ -1062,15 +1470,22 @@
   </div>
 </div>
 
+<!-- v0.34: Leiste „Training läuft“ über der Tab-Leiste, solange ein Training läuft und man woanders in der App ist -->
+<div id="runBar" class="runbar" hidden>
+  <button id="runOpen" class="runopen" aria-label="Zum laufenden Training"><i class="rdot" aria-hidden="true"></i><span class="rtx"><b id="runT">Training läuft</b><span id="runSub"></span></span></button>
+  <button id="runPause" class="runpause" aria-label="Pause"></button>
+</div>
 <!-- ================= Tab-Leiste ================= -->
-<nav class="tabbar" role="tablist"><div class="in">
-  <button data-tab="train" role="tab" aria-selected="true">Home</button>
+<nav class="tabbar" aria-label="Hauptbereiche"><div class="in">
+  <button data-tab="train" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Übersicht</span></button>
+  <button data-tab="go"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M10 2.5h4M12 2.5V6"/></svg><span>Training</span></button>
+  <button data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.3 15h9.4"/></svg><span>JumpersLab</span></button>
+  <button data-tab="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="6" width="6" height="15" rx="1.5"/><rect x="2.5" y="11" width="6.5" height="10" rx="1.5"/><rect x="15" y="14" width="6.5" height="7" rx="1.5"/></svg><span>Ladder</span></button>
   <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
-  <button data-tab="rank" role="tab" aria-selected="false">Team</button>
 </div></nav>
 
 <!-- ================= Einstieg beim ersten Öffnen ================= -->
-<div id="onb" class="full" hidden>
+<div id="onb" class="full" role="dialog" aria-modal="true" aria-label="Einführung" hidden>
   <div id="onb1" class="ostep">
     <div class="mid">
       <div class="brandmark"><svg viewBox="-2863 -855 6485 1178" aria-label="Faltum" role="img"><g transform="translate(-3083.6,-834.8) scale(17.223)"><path d="M62,0 L154,0 L138,19 L64,19 C48,19 35,21 19.65,37.01 Q14.79,37.64 16.35,32.99 C21,20 32,0 62,0 Z"/><path d="M60,29 L120,29 L104,48 L62,48 C46,48 33,50 17.65,66.01 Q12.79,66.64 14.35,61.99 C19,49 30,29 60,29 Z"/></g><path d="M519 -702V-565H233V-417H447V-284H233V0H62V-702ZM821 -566Q880 -566 924.5 -542.0Q969 -518 993 -479V-558H1164V0H993V-79Q968 -40 923.5 -16.0Q879 8 820 8Q752 8 696.0 -27.5Q640 -63 607.5 -128.5Q575 -194 575 -280Q575 -366 607.5 -431.0Q640 -496 696.0 -531.0Q752 -566 821 -566ZM871 -417Q820 -417 784.5 -380.5Q749 -344 749 -280Q749 -216 784.5 -178.5Q820 -141 871 -141Q922 -141 957.5 -178.0Q993 -215 993 -279Q993 -343 957.5 -380.0Q922 -417 871 -417ZM1459 -740V0H1288V-740ZM1894 -145V0H1807Q1714 0 1662.0 -45.5Q1610 -91 1610 -194V-416H1542V-558H1610V-694H1781V-558H1893V-416H1781V-192Q1781 -167 1793.0 -156.0Q1805 -145 1833 -145ZM2540 -558V0H2369V-76Q2343 -39 2298.5 -16.5Q2254 6 2200 6Q2136 6 2087.0 -22.5Q2038 -51 2011.0 -105.0Q1984 -159 1984 -232V-558H2154V-255Q2154 -199 2183.0 -168.0Q2212 -137 2261 -137Q2311 -137 2340.0 -168.0Q2369 -199 2369 -255V-558ZM3602 -326V0H3432V-303Q3432 -357 3403.5 -386.5Q3375 -416 3325 -416Q3275 -416 3246.5 -386.5Q3218 -357 3218 -303V0H3048V-303Q3048 -357 3019.5 -386.5Q2991 -416 2941 -416Q2891 -416 2862.5 -386.5Q2834 -357 2834 -303V0H2663V-558H2834V-488Q2860 -523 2902.0 -543.5Q2944 -564 2997 -564Q3060 -564 3109.5 -537.0Q3159 -510 3187 -460Q3216 -506 3266.0 -535.0Q3316 -564 3375 -564Q3479 -564 3540.5 -501.0Q3602 -438 3602 -326Z"/></svg></div>
@@ -1095,7 +1510,7 @@
     <div class="mid">
       <span class="lbl">Beispiel</span>
       <div id="oTrends" class="trends otr"></div>
-      <h1 class="large">Trends zeigen, ob du höher springst</h1>
+      <h1 class="large">Trends zeigen, wie sich deine Sprünge verändern</h1>
       <p>Wenn du die App öffnest, siehst du dein letztes Training und die Trends: die letzten 4 Wochen gegen die 12 Wochen davor.</p>
     </div>
     <div class="bottom"><button id="oGo3" class="wide">Weiter</button></div>
@@ -1135,7 +1550,7 @@
 </div>
 
 <!-- ================= Kalibrieren ================= -->
-<div id="calib" class="full" hidden>
+<div id="calib" class="full" role="dialog" aria-modal="true" aria-label="Kalibrieren" hidden>
   <div class="top"><span style="flex:1"></span><h1 style="flex:none">Kalibrieren</h1><span style="flex:1;display:flex;justify-content:flex-end"><button id="calSkip" class="navbtn" style="width:auto">Überspringen</button></span></div>
   <div class="mid calmid">
     <div class="rings">
@@ -1149,7 +1564,7 @@
 </div>
 
 <!-- ================= Sensoren verbinden ================= -->
-<div id="connect" class="full" hidden>
+<div id="connect" class="full" role="dialog" aria-modal="true" aria-label="Sensoren" hidden>
   <div class="top"><span class="spacer"></span><button id="cDetails" class="navbtn">Details</button></div>
   <h1 class="large">Sensoren</h1>
   <div id="cMark" class="cmark"></div>
@@ -1171,7 +1586,7 @@
 
 <div id="detBg" class="sheetbg" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-label="Sensor-Details">
-    <div class="shead"><h3>Sensor-Details</h3><button id="detClose" class="navbtn" style="font-weight:600">Fertig</button></div>
+    <div class="shead"><h3 aria-level="2">Sensor-Details</h3><button id="detClose" class="navbtn" style="font-weight:600">Fertig</button></div>
     <div class="group"><div id="sensorList"><div class="empty">Noch kein Sensor verbunden.</div></div></div>
     <h2>Zeitabgleich prüfen</h2>
     <div class="group">
@@ -1190,10 +1605,11 @@
 
 <!-- ================= Training beenden: Aktionsblatt ================= -->
 <div id="endBg" class="sheetbg" hidden>
-  <div class="asheet" role="dialog" aria-modal="true">
+  <div class="asheet" role="dialog" aria-modal="true" aria-labelledby="endTitle">
     <div class="agroup">
       <div id="endTitle" class="atitle">Training beenden und speichern?</div>
       <button id="endYes" class="destr">Training beenden</button>
+      <button id="endDrop" class="destr" hidden>Verwerfen, nicht speichern</button>
     </div>
     <div class="agroup"><button id="endNo" class="cancel">Weiter trainieren</button></div>
   </div>
@@ -1201,7 +1617,7 @@
 
 <!-- ================= Neues Training? (nach dem Beenden) ================= -->
 <div id="againBg" class="sheetbg" hidden>
-  <div class="asheet" role="dialog" aria-modal="true">
+  <div class="asheet" role="dialog" aria-modal="true" aria-labelledby="againTitle">
     <div class="agroup">
       <div id="againTitle" class="atitle">Neues Training starten?</div>
       <button id="againYes">Neues Training starten</button>
@@ -1211,7 +1627,7 @@
 </div>
 
 <!-- ================= Zusammenfassung nach dem Training ================= -->
-<div id="sum" class="full" hidden>
+<div id="sum" class="full" role="dialog" aria-modal="true" aria-label="Training gespeichert" hidden>
   <div class="top"><span class="spacer"></span><button id="sumDone" class="navbtn" style="font-weight:600">Fertig</button></div>
   <div id="sumDate" class="eyebrow" style="text-align:center"></div>
   <h1 class="large" style="text-align:center;margin-bottom:12px">Training gespeichert</h1>
@@ -1219,14 +1635,14 @@
   <div id="sumTiles" class="tiles"></div>
   <div id="sumCoach"></div>
   <h2>Sprunghöhen</h2>
-  <div class="chartbox"><canvas id="sumChart"></canvas></div>
+  <div class="chartbox"><canvas id="sumChart" role="img" data-title="Sprunghöhen in diesem Training"></canvas></div>
   <span class="spacer"></span>
   <div class="bottom">
     <button id="sumView" class="navbtn" style="align-self:center">Alle Werte ansehen</button>
   </div>
 </div>
 
-<div id="learn" class="full" hidden>
+<div id="learn" class="full" role="dialog" aria-modal="true" aria-label="Lernmodus" hidden>
   <div class="top">
     <h1 style="text-align:left">Lernmodus</h1>
     <div id="lDots" class="sdots"></div>
@@ -1260,7 +1676,7 @@
   </div>
 </div>
 
-<div id="profiles" class="full" hidden>
+<div id="profiles" class="full" role="dialog" aria-modal="true" aria-label="Profile" hidden>
   <div class="top"><span class="spacer"></span><button id="pClose" class="navbtn" style="font-weight:600">Fertig</button></div>
   <h1 class="large">Profile</h1>
   <p id="pIntro" class="foot" style="margin:-4px 0 16px"></p>
@@ -1275,18 +1691,18 @@
 </div>
 
 <div id="infoBg" class="sheetbg" hidden>
-  <div class="sheet" role="dialog" aria-modal="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="infoBody">
     <div id="infoBody"></div>
     <button id="infoClose" class="tinted wide" style="margin-top:6px">Schließen</button>
   </div>
 </div>
 
 <div id="exportBg" class="sheetbg" hidden>
-  <div class="sheet" role="dialog" aria-modal="true">
-    <div class="shead"><h3>Daten für deine KI</h3></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Daten für deine KI">
+    <div class="shead"><h3 aria-level="2">Daten für deine KI</h3></div>
     <p class="foot" style="margin:0 0 10px">Kopier den Text in einen Chat mit einer KI deiner Wahl. Den Prompt am Anfang kannst du anpassen.</p>
     <p class="foot" style="margin:0 0 10px">Der Text geht an den Anbieter der KI. Dein Name steht nicht drin, Gewicht, Größe, Position und Ziel schon (vorher löschbar).</p>
-    <textarea id="exportText" class="export" spellcheck="false"></textarea>
+    <textarea id="exportText" aria-label="Text für die KI" class="export" spellcheck="false"></textarea>
     <div class="row" style="margin-top:10px">
       <button id="exportShare" style="flex:1" hidden>Teilen</button>
       <button id="exportCopy" class="tinted" style="flex:1">Kopieren</button>
@@ -1297,7 +1713,7 @@
 
 <div id="codeBg" class="sheetbg" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="codeHead">
-    <div class="shead"><h3 id="codeHead">Dein Code</h3><button id="codeClose" class="navbtn" style="font-weight:600">Fertig</button></div>
+    <div class="shead"><h3 aria-level="2" id="codeHead">Dein Code</h3><button id="codeClose" class="navbtn" style="font-weight:600">Fertig</button></div>
     <div id="codeCard" class="mine"></div>
     <textarea id="codeText" class="export code" readonly spellcheck="false"></textarea>
     <div class="row" style="margin-top:10px">
@@ -1309,7 +1725,7 @@
 
 <div id="friendBg" class="sheetbg" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="friendHead">
-    <div class="shead"><h3 id="friendHead">Freund hinzufügen</h3><button id="friendClose" class="navbtn">Abbrechen</button></div>
+    <div class="shead"><h3 aria-level="2" id="friendHead">Freund hinzufügen</h3><button id="friendClose" class="navbtn">Abbrechen</button></div>
     <p id="friendIntro" class="foot" style="margin:0 0 10px"></p>
     <textarea id="friendText" class="export code" spellcheck="false" autocapitalize="characters" autocomplete="off"></textarea>
     <div id="friendErr" class="ferr" style="background:none;padding:6px 4px 0" hidden></div>
@@ -1321,7 +1737,7 @@
 </div>
 
 <!-- ================= Ein Sprung im Detail ================= -->
-<div id="jdet" class="full" hidden>
+<div id="jdet" class="full" role="dialog" aria-modal="true" aria-label="Sprung im Detail" hidden>
   <div class="top"><button id="jdBack" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Training</button><span class="spacer"></span><button id="jdShare" class="navbtn">Teilen</button></div>
   <div id="jdLabel" class="eyebrow"></div>
   <div class="heronum"><span id="jdNum" class="num xl"></span><span class="unit">cm</span></div>
@@ -1331,7 +1747,7 @@
 </div>
 
 <!-- ================= Teilen-Karte ================= -->
-<div id="shareBg" class="full" hidden>
+<div id="shareBg" class="full" role="dialog" aria-modal="true" aria-label="Teilen" hidden>
   <div class="top"><button id="shClose" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Zurück</button><span class="spacer"></span></div>
   <img id="shImg" class="shimg selectable" alt="Teilen-Karte mit der Sprunghöhe">
   <span class="spacer"></span>
@@ -1343,7 +1759,8 @@
 
 <script src="variant.js"></script>
 <script src="native.js"></script>
-<script src="coach.js"></script>
-<script src="app.js"></script>
+<script src="coach.js?v=0.34"></script>
+<script src="lab.js?v=0.34f"></script>
+<script src="app.js?v=0.34f"></script>
 </body>
 </html>

@@ -161,9 +161,16 @@
     constructor(dev) { this.device = dev; this.connected = false; this.services = []; }
     async connect() {
       const B = await ble(), dev = this.device;
-      await B.connect(dev.id, () => {
-        this.connected = false; dev.dispatchEvent(new Event('gattserverdisconnected'));
-      }, { timeout: 12000 });
+      const onLost = () => { this.connected = false; dev.dispatchEvent(new Event('gattserverdisconnected')); };
+      try { await B.connect(dev.id, onLost, { timeout: 12000 }); }
+      catch (e) {
+        // Bekanntes Android-Problem (Anleitung des Bluetooth-Plugins, „Troubleshooting“): connect() scheitert
+        // bei einem Gerät, das schon einmal verbunden war, obwohl es gerade nicht verbunden ist. Abhilfe laut
+        // Anleitung: erst disconnect(), dann noch einmal connect(). Nur ein zweiter Versuch, nur auf Android.
+        if (IOS || /time ?out/i.test(String(e && e.message || e))) throw e;   // Sensor nicht in Reichweite: nicht doppelt warten
+        try { await B.disconnect(dev.id); } catch {}
+        await B.connect(dev.id, onLost, { timeout: 12000 });
+      }
       this.connected = true;
       try { this.services = await B.getServices(dev.id); } catch { this.services = []; }
       remember(dev.id, dev.name);
@@ -201,6 +208,14 @@
     await finished;
     clearTimeout(timer);
     try { await B.stopLEScan(); } catch {}
+    // v0.32: Anleitung des Plugins („Troubleshooting“): Ist der Standortdienst aus, findet Android keine Geräte.
+    // Ab Android 12 braucht die App den Standort nicht (neverForLocation), deshalb nur bis Android 11 darauf hinweisen.
+    if (!found.size && !IOS) {
+      const v = +((navigator.userAgent.match(/Android (\d+)/) || [])[1] || 99);
+      let loc = true;
+      if (v < 12) { try { loc = await B.isLocationEnabled(); } catch {} }
+      if (!loc) throw btErr('Kein Sensor gefunden. Auf diesem Android findet die Suche nur mit eingeschaltetem Standort etwas. Standort in den Schnelleinstellungen einschalten und noch einmal suchen.');
+    }
     return [...found.values()];
   };
 
