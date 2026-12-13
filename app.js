@@ -1997,8 +1997,8 @@ function renderGauges(list, best) {
     const cols = t.d.map((v, i) => { const n = v > 0 ? Math.max(1, Math.round(v / mx * NR)) : 0; let r = '';
       for (let k = NR - 1; k >= 0; k--) r += `<i${k < n ? ' class="on"' : ''}></i>`;
       return `<div class="dcol${i === todayI ? ' now' : ''}${i > todayI ? ' fut' : ''}"><div class="drg">${r}</div><span>${WD[i]}</span></div>`; }).join('');
-    return `<section class="otile dtile ${cls}"><div class="ohead"><span class="lbl">${t.l}</span><button class="oarrow" data-arrow="trend" aria-label="${t.l}: Trends ansehen">${OARROW}</button></div>` +
-      `<div class="dsub">Diese Woche</div><div class="dval">${t.v}${t.u ? `<small>${t.u}</small>` : ''}</div>` +
+    return `<section class="otile dtile ${cls}"><div class="ohead"><span class="lbl">${t.l}</span></div>` +
+      `<div class="dval">${t.v}${t.u ? `<small>${t.u}</small>` : ''}</div>` +
       `<div class="dchart" aria-hidden="true">${cols}</div><div class="dprev">Vorwoche ${t.pv}</div></section>`;
   }).join(''));
 }
@@ -2069,26 +2069,24 @@ function renderMotiv(list) {
   const r1 = v => v == null ? null : Math.round(v * 10) / 10;
   const a = r1(top5(inR(now - 28 * DAY, now + 1))), b = r1(top5(inR(now - 56 * DAY, now - 28 * DAY)));
   if (a != null && b != null && a - b >= 0.5) c.push({ w: 3 + (a - b), t: `Du springst höher als vor einem Monat.`,
-    b: `Top 5 der letzten 4 Wochen ${nf(a, 1)} cm, davor ${nf(b, 1)} cm (+${nf(r1(a - b), 1)} cm)`, v: [b, a] });
+    b: `Top 5 der letzten 4 Wochen ${nf(a, 1)} cm, davor ${nf(b, 1)} cm (+${nf(r1(a - b), 1)} cm)` });
   // 2) Bestwert in den letzten 14 Tagen
   const all = hsOf(list), best = all.length ? Math.max(...all) : null, bRec = hsOf(inR(now - 14 * DAY, now + 1)), bOld = hsOf(inR(0, now - 14 * DAY));
   if (best != null && bRec.length && bOld.length && Math.max(...bRec) >= best && best > Math.max(...bOld)) c.push({ w: 4, t: `Neuer Bestwert in den letzten zwei Wochen.`,
-    b: `${nf(best, 1)} cm, vorher ${nf(Math.max(...bOld), 1)} cm`, v: [Math.max(...bOld), best] });
+    b: `${nf(best, 1)} cm, vorher ${nf(Math.max(...bOld), 1)} cm` });
   // 3) Sprünge diese Woche gegen letzte Woche
   const jn = inR(w0, now + 1).reduce((x, s) => x + jumpsOf(s).length, 0), jl = inR(w0 - W, w0).reduce((x, s) => x + jumpsOf(s).length, 0);
-  if (jn > jl && jl > 0) c.push({ w: 2 + Math.min(1, (jn - jl) / jl), t: `Diese Woche schon mehr Sprünge als letzte.`, b: `${nf(jn, 0)} Sprünge, letzte Woche ${nf(jl, 0)}`, v: [jl, jn] });
+  if (jn > jl && jl > 0) c.push({ w: 2 + Math.min(1, (jn - jl) / jl), t: `Diese Woche schon mehr Sprünge als letzte.`, b: `${nf(jn, 0)} Sprünge, letzte Woche ${nf(jl, 0)}` });
   // 4) Wochen in Folge mit Training
   let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws -= W;
   while (inR(ws, ws + W).length) { wk++; ws -= W; }
   if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`, v: Array(Math.min(wk, 6)).fill(1) });
   // 5) Rückfall: Gesamtzahl als ehrlicher Beleg
   const tj = all.length;
-  if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}`, v: [] });
+  if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}` });
   if (!c.length) { box.hidden = true; return; }
   const m = c.sort((x, y) => y.w - x.w)[0];
   $('hMotivT').textContent = m.t; $('hMotivB').textContent = m.b;
-  const mx = Math.max(...m.v, 1);
-  $('hMotivL').innerHTML = m.v.map((v, i) => `<i class="${i === m.v.length - 1 ? 'now' : ''}" style="height:${Math.max(18, v / mx * 100).toFixed(0)}%"></i>`).join('');
   box.hidden = false;
 }
 
@@ -2109,6 +2107,7 @@ function renderToday() {
   $('hHello').textContent = hello();
   renderMotiv(list);   // v0.34
   $('tdWhen').textContent = isToday && day.length ? 'Heute' : 'Letztes Training';
+  $('tdDate').hidden = isToday;   // 13.12.: oben steht das Datum schon
   $('tdDate').textContent = !day.length ? '' : new Date(day[0].start).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   $('tdNum').textContent = top != null ? Math.round(top) : '–';
   drawLadder($('tdLadder'), top, best, true);
@@ -2138,11 +2137,8 @@ function renderToday() {
   setHTML($('tdDelta'), dl);
   $('idle').dataset.mood = mood;
   renderTrends();
-  // Liste: von Home überallhin, jeweils mit einem kurzen Wert
   renderGauges(list, best);
-  if (window.labNext) { const n = labNext(); $('hLabT').textContent = n.title; $('hLabM').textContent = `${n.prog} · etwa ${n.min} min`; }   // v0.34
-  $('hRec').textContent = best != null ? `${Math.round(best)} cm` : '–';
-  $('hList').textContent = String(list.length);
+  if (window.labNext) { const n = labNext(); $('hLabT').textContent = n.title; $('hLabM').textContent = `Als Nächstes · ${n.prog} · ${n.min} min`; }   // v0.34
   // Ist eine Sicherung fällig: Punkt an den Initialen (Einstellungen) und ein Wort in der Zeile „Daten und Sicherung“
   const b = backupState(), due = !!(list.length && b.due);
   $('btnMe').dataset.due = due ? '1' : '';
@@ -2164,10 +2160,10 @@ function trendStats(list, now = Date.now()) {
   const jumps = L => L.reduce((a, s) => a + jumpsOf(s).length, 0);
   const okH = R.length >= 1 && B.length >= 2, okW = B.length >= 2 && bWeeks >= 2;
   const rows = [
-    { k: 'best', l: 'Bester Sprung', pre: 'Ø ', s: 'Höhe', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
-    { k: 'avg', l: 'Schnitt', s: 'Schnitt', u: 'cm', d: 1, now: R.length ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
-    { k: 'jw', l: 'Sprünge', s: 'Sprünge', u: 'pro Woche', d: 0, now: R.length ? jumps(R) / rWeeks : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
-    { k: 'tw', l: 'Trainings', s: 'Trainings', u: 'pro Woche', d: 1, now: R.length ? R.length / rWeeks : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
+    { k: 'best', l: 'Bester Sprung', pre: 'Ø ', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
+    { k: 'avg', l: 'Schnitt', u: 'cm', d: 1, now: R.length ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
+    { k: 'jw', l: 'Sprünge', u: 'pro Woche', d: 0, now: R.length ? jumps(R) / rWeeks : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
+    { k: 'tw', l: 'Trainings', u: 'pro Woche', d: 1, now: R.length ? R.length / rWeeks : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
   ];
   for (const r of rows) r.dir = r.now == null || r.before == null ? null : Math.abs(r.now - r.before) < r.tol(r.before) ? 0 : r.now > r.before ? 1 : -1;
   return rows;
@@ -2183,17 +2179,12 @@ function renderTrends() {
   const sum = !ok.length ? 'Vergleich ab 2 Trainings vor mehr als 4 Wochen'
     : '4 Wochen gegen die 12 davor: ' + [[1, 'höher'], [0, 'gleich'], [-1, 'niedriger']].filter(([d]) => cnt(d)).map(([d, w]) => `${cnt(d)} ${w}`).join(', ');
   setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + trGrid(T));
-  // Home: dieselben vier Kacheln. Ohne Vergleich zeigen sie schon, was gemessen wird.
-  const row = $('tdTrends');
-  setHTML(row, trGrid(T, true));   // v0.33: Überschrift steht darüber, jede Kachel hat oben rechts einen Pfeil
   // v0.32: kein aria-label mehr, das den sichtbaren Text ersetzt; die Richtung steht als unsichtbarer Text in jeder Kachel
 }
 // Bester Sprung (pre 'Ø') ist der Schnitt der besten Sprünge je Training: ein einzelner Ausreißer kippt den Trend nicht,
 // und 12 Wochen haben nicht automatisch den höheren Höchstwert als 4. Deshalb weicht er von „Bestwerte“ ab.
-const OARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg>';
-const trGrid = (T, arrow) => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}">` +
-  (arrow ? `<button class="oarrow" data-arrow="trend" aria-label="${esc(r.l)}: Trends ansehen">${OARROW}</button>` : '') +
-  `<div class="lbl">${trIcon(r.dir)}${esc(arrow ? r.s : r.l)}${r.dir == null ? '' : `<span class="vh">: ${trWord(r.dir)},</span>`}</div>` +
+const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}">` +
+  `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}${r.dir == null ? '' : `<span class="vh">: ${trWord(r.dir)},</span>`}</div>` +
   `<div class="tv">${r.now == null ? '–' : (r.pre || '') + nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
   `<div class="tb">${r.before != null ? trDelta(r) + 'vorher ' + (r.pre || '') + nf(r.before, r.d) : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
 // v0.33: Unterschied in Grün oder Rot vor dem alten Wert, z. B. „+3,9 · vorher Ø 46,2“
@@ -3198,8 +3189,8 @@ const API_URL = 'https://faltumtracker.de/api/index.php';
 let rankMetric = loadLS('ft_rankMetric', 'best');
 let rankBusy = false, rankLastSync = 0, rankErr = null;
 const METRIC = {
-  best: { unit: 'cm', d: 1, hint: 'Höchster Sprung, den der Sensor je gemessen hat.' },
-  top5: { unit: 'cm', d: 1, hint: 'Schnitt der fünf höchsten Sprünge der letzten 30 Tage. Ein einzelner Ausreißer zählt so weniger.' },
+  best: { unit: 'cm', d: 1, hint: 'Höchster Sprung, den der Sensor gemessen hat.' },
+  top5: { unit: 'cm', d: 1, hint: 'Schnitt der fünf höchsten Sprünge in 30 Tagen.' },
   j7:   { unit: '', d: 0, hint: 'Sprünge in den letzten 7 Tagen.' }
 };
 const API_ERR = {
@@ -3770,16 +3761,12 @@ async function init() {
     haptic('light'); viewed = null; histFrom = 'train';
     if (a === 'go') { switchTab('go'); return; }
     if (a === 'lab') { if (window.labOpenNext) labOpenNext(); switchTab('lab'); return; }
-    renderAll(); switchTab('hist'); setStatView(a === 'cal' ? 'sum' : 'chart');
+    renderAll(); switchTab('hist'); setStatView('chart');   // 13.12.: Woche und Trends liegen im Verlauf, nicht mehr auf Home
   });
   $('goStart').onclick = () => { haptic('medium'); goTrain(); };
   $('goSens').onclick = () => openConnect(false);
   $('goCal').onclick = () => openCalib(null);
   $('goAll').onclick = () => { viewed = null; histFrom = 'go'; renderAll(); switchTab('hist'); setStatView('list'); };
-  $('homeList').onclick = e => {
-    const g = (e.target.closest('[data-go]') || {}).dataset?.go;
-    if (g) { viewed = null; renderAll(); switchTab('hist'); setStatView(g); }
-  };
   $('lastH').parentElement.onclick = () => openJump(heroJump);
   $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;

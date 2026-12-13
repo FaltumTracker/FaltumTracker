@@ -584,6 +584,7 @@
   html, body { background: var(--pg); font: 400 15px/1.45 var(--font); font-optical-sizing: auto; }
   .page { padding: 0 24px calc(94px + env(safe-area-inset-bottom)); animation: none; }
   .nav { margin: 0 -24px; padding: calc(4px + env(safe-area-inset-top)) 24px 4px; background: var(--pg); min-height: 56px; }
+  .nav:empty { min-height: 20px; }   /* 13.12.: leere Kopfzeile (Training, Ladder) nimmt keinen Platz weg */
   :focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
   /* Schrift: Zahlen immer dünn, Beschriftungen als einzige in Versalien */
   .num, .tile .val, .runbar span, .slot .big, .chartbox .chead .val, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rl, .v2, .sk-n {
@@ -687,7 +688,6 @@
   .tg .tc .oarrow { position: absolute; top: 9px; right: 8px; margin: 0; width: 22px; height: 22px; min-height: 0 !important; border-radius: 11px !important; }
   .tg .tc .oarrow svg { width: 11px; height: 11px; }
   .tg .tc .lbl { padding-right: 20px; letter-spacing: .04em !important; font-size: 11px !important; }
-  #tdTrends { cursor: default; }
   .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
   .lad3 { min-width: 0; display: grid; grid-template-columns: 18px 1fr; grid-template-rows: auto auto 1fr; column-gap: 10px; align-items: end; }
   .l3r { grid-row: 1 / 4; display: flex; flex-direction: column; gap: 3px; height: 96px; }
@@ -734,13 +734,13 @@
   .tabbar button[data-tab][aria-current="page"] { background: var(--c0); color: var(--fg); }
   .tabbar.running .tstart { inset: 5px; }
   .tabbar.running .tstart .tsb { width: 100% !important; height: 56px !important; border-radius: 28px !important; }
-  .page { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
-  #tabTrain:has(> #idle:not([hidden])) { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
+  /* 13.12.: Seiten enden direkt über der Leiste (weniger Scrollen). Läuft ein Training im Hintergrund, bleibt Platz für die grüne Leiste */
+  .page { padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important; }
+  body:has(#runBar:not([hidden])) .page { padding-bottom: calc(166px + env(safe-area-inset-bottom)) !important; }
   .dgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .dtile { margin: 0; padding: 14px 14px 12px; }
   .dtile .ohead .lbl { font-size: 17px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dtile .oarrow { width: 26px; height: 26px; border-radius: 13px !important; margin: 0 -4px 0 6px; }
-  .dsub { font: 500 13px var(--font); color: var(--t2); }
   .dval { font: 200 34px/1.05 var(--font); color: var(--fg); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: 2px 0 10px; white-space: nowrap; }
   .dval small { font: 500 14px var(--font); color: var(--t2); margin-left: 3px; letter-spacing: 0; }
   .dtile.up .dval { color: var(--up); } .dtile.down .dval { color: var(--down); }
@@ -748,7 +748,7 @@
   .dcol { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .dcol span { font: 500 10px var(--font); color: var(--t3, rgba(255,255,255,.4)); }
   .dcol.now span { color: var(--fg); }
-  .drg { display: flex; flex-direction: column; gap: 2px; width: 100%; height: 50px; }
+  .drg { display: flex; flex-direction: column; gap: 2px; width: 100%; height: 40px; }
   .drg i { flex: 1; border-radius: 1px; background: var(--c2); }
   .drg i.on { background: var(--fg); }
   .dtile.up .drg i.on { background: var(--up); } .dtile.down .drg i.on { background: var(--down); }
@@ -804,13 +804,10 @@
   .page.withrun { padding-bottom: 170px; }
 
   /* v0.34: Fortschritt mit Beleg unter der Begrüßung */
-  .motiv { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 16px; border-radius: 18px; background: var(--c1); }
+  .motiv { display: flex; align-items: center; gap: 14px; margin-top: 6px; }   /* 13.12.: Zeile unter der Begrüßung statt Karte (weniger Scrollen) */
   .mvtx { flex: 1; min-width: 0; }
-  .mvt { font: 600 17px/1.3 var(--font); color: var(--fg); }
+  .mvt { font: 600 16px/1.3 var(--font); color: var(--fg); }
   .mvb { font: 500 13px/1.35 var(--font); color: var(--t2); margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .mvl { display: flex; align-items: flex-end; gap: 4px; height: 44px; flex: none; }
-  .mvl i { width: 12px; border-radius: 3px; background: var(--c3); }
-  .mvl i.now { background: var(--up); }
 
   /* v0.34: Rangliste als Höhenleiter: jede Person steht auf ihrer Höhe */
   #rankMain.demo .demohide { display: none; }
@@ -841,23 +838,18 @@
   .lhart.sm { width: 34px; gap: 4px; padding: 2px 0; } .lhart.sm i { height: 4px; margin: 0 3px; }
   .lhtitle { font: 700 22px/1.15 var(--font); color: var(--fg); margin: 2px 0 4px; }
   .lhtitle.sm { font-size: 18px; }
-  .lhgo { margin-top: 14px; min-height: 46px !important; font-size: 16px !important; }
-  .lstats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .lstats .otile { margin: 0 0 12px; padding: 14px 16px; }
-  .lsv { font: 200 40px/1 var(--font); color: var(--fg); font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+  /* 13.12.: Programme als Liste, Sprossen und Wochen als Zeile im Hero (weniger Scrollen) */
+  .plist .cell { text-align: left; gap: 10px; min-height: 52px; padding: 7px 0; }
+  #labBody .osec { margin: 18px 0 8px; } #labBody .labhero { padding: 14px 16px; }
+  .plist .grow { display: flex; flex-direction: column; gap: 3px; }
+  .plist .pt { font: 600 17px var(--font); color: var(--fg); }
+  .plist .locked .pt { color: var(--t2); }
+  .plist .val2 { font: 500 13px var(--font); font-variant-numeric: tabular-nums; }
+  .plist .oarrow { width: 26px; height: 26px; margin: 0; }
+  .lhst { margin-top: 6px; }
+  .lhgo { margin-top: 10px; min-height: 46px !important; font-size: 16px !important; }
   .hlabrow { display: flex; gap: 14px; align-items: center; }
-  .pcard { overflow: hidden; }
-  .part { display: flex; gap: 6px; height: 34px; margin: -14px -16px 12px; padding: 0 16px; align-items: flex-end; background: #232325; }
-  .part i { flex: 1; border-radius: 3px 3px 0 0; background: var(--c3); }
-  .part i:nth-child(1) { height: 30%; } .part i:nth-child(2) { height: 45%; } .part i:nth-child(3) { height: 60%; } .part i:nth-child(4) { height: 75%; }
-  .part i:nth-child(5) { height: 90%; } .part i:nth-child(6) { height: 70%; } .part i:nth-child(7) { height: 50%; }
-  .art1 .part i:nth-child(odd) { height: 85%; } .art1 .part i:nth-child(even) { height: 35%; }
-  .art2 .part { flex-direction: row-reverse; }
-  .art3 .part i { height: 55%; } .art3 .part i:nth-child(4) { height: 95%; }
-  .pcard:not(.locked) .part i:nth-child(-n+3) { background: var(--fg); }
-  .pcard.locked .part { opacity: .7; }
 
-  .labsub { color: var(--t2); font-size: 15px; line-height: 1.4; margin: -6px 0 16px; }
   .labt { margin: 4px 0 0; color: var(--t2); font-size: 15px; line-height: 1.45; }
   .labnote { font-size: 13px; color: var(--t2); line-height: 1.4; margin: 8px 0 14px; padding-left: 10px; border-left: 2px solid var(--c3); }
   .pmeta { font: 500 13px var(--font); color: var(--t2); }
@@ -867,11 +859,10 @@
   .lrung { display: flex; gap: 3px; margin-top: 12px; height: 18px; }
   .lrung i { flex: 1; max-width: 14px; border-radius: 2px; background: var(--c2); }
   .lrung i.on { background: var(--fg); }
-  .pcard.locked .lbl { color: #c7c7cc; }
   .oarrow .lk, .lk { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .ldemo { font: 600 11px var(--font); color: var(--ink); background: var(--fg); border-radius: 6px; padding: 2px 7px; }
   .wide2 { width: 100%; margin-top: 12px; }
-  .labdisc { display: block; margin: 18px auto 0; color: var(--t2); font-size: 14px; }
+  #labNav .navbtn[data-act="disc"] { margin-left: auto; color: var(--t2); font-size: 15px; }
   .goplaywide { width: 100%; min-height: 54px !important; border-radius: 16px !important; background: var(--fg); color: var(--ink); font: 600 17px var(--font) !important; margin-top: 14px; }
   .goplaywide:disabled { background: var(--c3); color: #8e8e93; }
   details.ex { padding: 12px 14px; margin-bottom: 8px; }
@@ -1021,24 +1012,16 @@
   #idle .ladder { height: 136px; }
   .hsub { display: block; width: 100%; min-height: 0; margin-top: 8px; padding: 0; background: none; color: var(--t2); font: 400 15px var(--font); text-align: left; }
   .hsub:disabled { opacity: 1; }
-  .htr { display: block; width: 100%; min-height: 0; margin-top: 24px; padding: 0; background: none; color: inherit; text-align: left; font: inherit; }
-  .htr .wh { display: flex; justify-content: space-between; }
-  .htr .tg { gap: 14px; }
-  .htr .tc .tv { font-size: 30px; margin-top: 5px; }
-  .hlist { margin-top: 22px; }
-  .hlist .cell { min-height: 44px; padding: 9px 0; }
-  #tabTrain:has(> #idle:not([hidden])) { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }   /* v0.33: Leiste 64 hoch. Home endet direkt über der Leiste unten */
   /* Home scrollt nie: auf niedrigen Bildschirmen (iPhone mini, SE) Leiter, Zahl und Abstände kleiner */
-  @media (max-height: 830px) {   /* iPhone mini 812; Höhen ohne Abzug der Ränder oben und unten */
-    #idle .heronum .num.xl { font-size: 92px; }
-    #idle .ladder { height: 108px; }
-    .hsub { margin-top: 6px; } .htr { margin-top: 16px; } .hlist { margin-top: 14px; }
+  @media (max-height: 900px) {   /* 13.12.: bis 900, damit Home auch auf 844 bis 874 hohen iPhones ohne Scrollen passt */
+    #idle .heronum .num.xl { font-size: 84px; }
+    #idle .ladder { height: 96px; }
+    .hsub { margin-top: 6px; }
+    .hgreet { padding: 2px 0 8px; } #idle .hdelta { margin-top: 6px; } #idle .otile { margin-bottom: 8px; } #idle .otile:last-child { margin-bottom: 0; } #idle .l3r { height: 66px; }
   }
   @media (max-height: 700px) {   /* iPhone SE 667 */
     #idle .heronum .num.xl { font-size: 72px; }
     #idle .ladder { height: 84px; }
-    .htr .tg { gap: 10px; } .htr .tc .tv { font-size: 26px; margin-top: 3px; }
-    .hlist .cell { min-height: 40px; padding: 7px 0; }
   }
   /* ---------- v0.33: Farbe und Leben (Grün/Rot für die Entwicklung, Lichtschein, Volleyball) ---------- */
   /* v0.33: Lichtschein hinter der Zahl wieder entfernt (Poldi). Grüner/roter Verlauf bleibt nur in den Trend-Kacheln. */
@@ -1059,9 +1042,6 @@
   .tc.up .tv { color: var(--up); } .tc.down .tv { color: var(--down); }
   .tc .dd { font-weight: 600; font-variant-numeric: tabular-nums; }
   .tc.up .dd { color: var(--up); } .tc.down .dd { color: var(--down); }
-  .htr .tg { gap: 10px; }
-  .htr .tc .lbl { gap: 6px; }
-  .htr .tar { width: 20px; height: 20px; }
   /* Wochenziel als kleiner Ring wie in Apple Fitness */
   .wring { width: 20px; height: 20px; flex: none; transform: rotate(-90deg); margin-right: 8px; vertical-align: -5px; }
   .wring circle { fill: none; stroke-width: 3.2; }
@@ -1115,17 +1095,16 @@
   .mcal button.d::before { top: 5px; bottom: 5px; }
   .hsub { position: relative; }
   .hsub::after { content: ''; position: absolute; left: 0; right: 0; top: -13px; bottom: -13px; }
-  .lookseg { margin: 0 0 4px; }
-  .lookfoot { margin: 6px 0 12px; }
+  .lookseg { margin: 8px 0; }
+  #setMain .cell { min-height: 48px; padding: 10px 0; }   /* 13.12.: Einstellungen ohne Scrollen */
   /* Heller Modus: Stellen mit eigenen Verläufen oder Transparenz */
   :root.light .oarrow { color: #3a3a3c; }
   :root.light .tabbar .in { background: rgba(255,255,255,.9) !important; box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.12) !important; }
   :root.light .tabbar button[data-tab] { color: #1c1c1e; }
-  :root.light .pcard.locked .lbl, :root.light .paylinks .link { color: #6e6e73; }
+  :root.light .paylinks .link { color: #6e6e73; }
   :root.light .cell:active { background: #e5e5ea; }
   :root.light .l3r i { background: #e5e5ea; }
   :root.light .dcol.fut .drg i { background: #f5f5f7; }
-  :root.light .part { background: #f2f2f7; }
   :root.light .rk.p1 .pos, :root.light .badge { color: var(--ink); }
   :root.light .badge.pb, :root.light .dp.pb { color: #fff; }
   :root.light .labhero { background: linear-gradient(160deg, #fff, #f4f4f7 60%); }
@@ -1158,9 +1137,9 @@
     <!-- v0.33: Übersicht wie Apple Fitness. Große Begrüßung, dann Kacheln. Kacheln selbst sind nicht antippbar,
          nur der Pfeil oben rechts führt zur Analyse bzw. zum Tab. -->
     <div class="hgreet"><div id="hDate" class="eyebrow"></div><h1 id="hHello" class="large hello">Hallo</h1>
-      <div id="hMotiv" class="motiv" hidden><div class="mvtx"><div id="hMotivT" class="mvt"></div><div id="hMotivB" class="mvb"></div></div><div id="hMotivL" class="mvl" aria-hidden="true"></div></div></div>
+      <div id="hMotiv" class="motiv" hidden><div class="mvtx"><div id="hMotivT" class="mvt"></div><div id="hMotivB" class="mvb"></div></div></div></div>
     <section class="otile">
-      <div class="ohead"><span class="lbl">Diese Woche</span><button class="oarrow" data-arrow="cal" aria-label="Kalender öffnen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <div class="ohead"><span class="lbl">Diese Woche</span><button class="oarrow" data-arrow="week" aria-label="Woche und Trends ansehen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
       <div id="hGauges" class="gauges" role="img"></div>
     </section>
     <section class="otile">
@@ -1176,17 +1155,8 @@
     <section id="hLab" class="otile hlab">
       <div class="ohead"><span class="lbl">JumpersLab</span><button class="oarrow" data-arrow="lab" aria-label="Zum JumpersLab"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
       <div class="hlabrow"><div class="lhart sm" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
-      <div><div class="pmeta">Als Nächstes</div><div id="hLabT" class="lhtitle sm"></div><div id="hLabM" class="pmeta"></div></div></div>
+      <div><div id="hLabT" class="lhtitle sm"></div><div id="hLabM" class="pmeta"></div></div></div>
     </section>
-    <div class="osec"><span class="lbl">Deine Woche</span></div>
-    <div id="hDetail" class="dgrid"></div>
-    <div class="osec"><span class="lbl">Trends · 4 Wochen</span></div>
-    <div id="tdTrends" class="htr"></div>
-    <div id="homeList" class="group hlist">
-      <button class="cell" data-go="rec"><span class="grow">Bestwerte</span><span id="hRec" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="cell" data-go="list"><span class="grow">Alle Trainings</span><span id="hList" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <span id="hCal" hidden></span>
-    </div>
   </div>
 
   <!-- Live: letzter Sprung, Leiter links, darunter Bestwert und Sprünge. Beim Ansehen eines Trainings: bester Sprung und alle Werte -->
@@ -1251,7 +1221,7 @@
     <div id="statCalWrap"><div id="statCal" class="group mcal"></div></div>
     <div id="statTiles" class="tiles strip"></div>
   </div>
-  <div data-view="chart"><div id="statTrends" class="trends"></div><div id="statCharts">
+  <div data-view="chart"><h2>Diese Woche</h2><div id="hDetail" class="dgrid"></div><h2>4 Wochen</h2><div id="statTrends" class="trends"></div><div id="statCharts">
     <h2>Sprunghöhe pro Training</h2>
     <div class="chartbox">
       <canvas id="chartTrend" role="img" data-title="Sprunghöhe pro Training"></canvas>
@@ -1306,7 +1276,7 @@
   <div class="nav"></div>
   <h1 class="large">Ladder</h1>
 
-  <p id="rankWeb" class="labnote" hidden>Vorschau mit Beispieldaten. Die echte Rangliste kommt später. Dann meldest du dich mit deinem Sensorpaar an und vergleichst dich mit Freunden und deinem Team.</p>
+  <p id="rankWeb" class="labnote" hidden>Vorschau mit Beispieldaten. Die echte Rangliste mit Freunden und Team kommt später.</p>
   <div id="rankJoin" hidden>
     <div class="group hero">
       <p class="info">Vergleich deine Sprünge mit Freunden und deinem Team. Die Rangliste gleicht sich von selbst ab.</p>
@@ -1365,11 +1335,9 @@
   </div>
 
   <div class="group">
-    <div class="cell"><span class="grow">Erscheinungsbild</span></div>
     <div id="lookSeg" class="seg lookseg" role="tablist" aria-label="Erscheinungsbild">
       <button data-look="auto" role="tab">Automatisch</button><button data-look="light" role="tab">Hell</button><button data-look="dark" role="tab">Dunkel</button>
     </div>
-    <p class="foot lookfoot">Automatisch folgt der Einstellung des Handys.</p>
   </div>
 
   <div class="group">
@@ -1760,7 +1728,7 @@
 <script src="variant.js"></script>
 <script src="native.js"></script>
 <script src="coach.js?v=0.34"></script>
-<script src="lab.js?v=0.34f"></script>
-<script src="app.js?v=0.34f"></script>
+<script src="lab.js?v=0.34g"></script>
+<script src="app.js?v=0.34g"></script>
 </body>
 </html>

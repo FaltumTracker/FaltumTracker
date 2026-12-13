@@ -88,7 +88,7 @@
     const nav = $('labNav');
     if (!st.ok) { view = { v: 'home' }; nav.innerHTML = ''; $('labTitle').hidden = true; el.innerHTML = disclaimer(); return bindDisc(); }
     const back = to => `<button class="navback" data-back="${to}">${BACK}${to === 'home' ? 'JumpersLab' : 'Programm'}</button>`;
-    if (view.v === 'home') { nav.innerHTML = ''; el.innerHTML = home(); }
+    if (view.v === 'home') { nav.innerHTML = '<button class="navbtn" data-act="disc">Hinweise zum Training</button>'; el.innerHTML = home(); }   // 13.12.: oben statt ganz unten
     if (view.v === 'prog') { nav.innerHTML = back('home'); el.innerHTML = prog(PROG.find(p => p.id === view.id)); }
     if (view.v === 'ses') { nav.innerHTML = back('prog'); el.innerHTML = ses(PROG.find(p => p.id === view.id), view.i); }
     if (view.v === 'pay') { nav.innerHTML = back(view.from || 'home'); el.innerHTML = pay(); }
@@ -101,22 +101,22 @@
       ? `<section class="otile plusact"><div class="ohead"><span class="lbl">Plus aktiv</span><span class="ldemo">Demo</span></div>
            <p class="labt">Alle Programme sind frei. In der Demo wird nichts abgerechnet.</p>
            <button class="gobtn wide2" data-act="unplus">Demo-Abo beenden</button></section>`
-      : `<section class="otile pluscard"><div class="ohead"><span class="lbl">JumpersLab Plus</span><button class="oarrow" data-act="pay" aria-label="JumpersLab Plus ansehen">${CHEV}</button></div>
-           <p class="labt">Alle Programme, neue Programme mit Physiotherapeuten und dein Fortschritt je Programm. Die Messung deiner Sprünge bleibt kostenlos.</p></section>`;
+      : '';
+    // 13.12.: Plus als letzte Zeile der Programmliste statt eigener Karte (weniger Scrollen)
+    const plusRow = plus() ? '' : `<button class="cell" data-act="pay"><span class="grow"><span class="pt">JumpersLab Plus</span>` +
+      `<span class="pmeta">Alle Programme. Messen bleibt kostenlos.</span></span><span class="oarrow" aria-hidden="true">${CHEV}</span></button>`;
     const nx = nextUp(), sp = sprossen(), wk = weekStreak();
     const hero = `<section class="otile labhero"><div class="lhart" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i${i < Math.min(12, sp) ? ' class="on"' : ''}></i>`).join('')}</div>` +
-      `<div class="lhtx"><div class="pmeta">Als Nächstes</div><div class="lhtitle">${esc(nx.s.t)}</div><div class="pmeta">${esc(nx.p.t)} · etwa ${nx.s.min} min · ${nx.s.ex.length} Übungen</div>` +
-      `<button class="goplaywide lhgo" data-next="1">Einheit ansehen</button></div></section>` +
-      `<div class="lstats"><div class="otile"><div class="lsv">${sp}</div><div class="pmeta">${sp === 1 ? 'Sprosse' : 'Sprossen'} gesammelt</div></div>` +
-      `<div class="otile"><div class="lsv">${wk}</div><div class="pmeta">${wk === 1 ? 'Woche' : 'Wochen'} in Folge</div></div></div>`;
-    return `<p class="labsub">Dein Trainingsraum für Sprünge. Jede erledigte Einheit ist eine Sprosse auf deiner Leiter.</p>` + hero + pc +
-      `<div class="osec"><span class="lbl">Programme</span></div>` +
-      PROG.map((p, k) => `<section class="otile pcard art${k % 4}${locked(p) ? ' locked' : ''}"><div class="part" aria-hidden="true">${'<i></i>'.repeat(7)}</div><div class="ohead"><span class="lbl">${esc(p.t)}</span>` +
-        `<button class="oarrow" data-prog="${p.id}" aria-label="${esc(p.t)} öffnen">${locked(p) ? LOCK : CHEV}</button></div>` +
-        `<div class="pmeta">${meta(p)}${p.free ? ' · <b>frei</b>' : ''}</div>` +
-        `<p class="labt">${esc(p.d)}</p>${rungs(p)}` +
-        (total(p) ? `<div class="pprog">${Math.min(doneN(p), total(p))} von ${total(p)} Einheiten</div>` : '') + `</section>`).join('') +
-      `<button class="link labdisc" data-act="disc">Hinweise zum Training</button>`;
+      `<div class="lhtx"><div class="pmeta">Als Nächstes</div><div class="lhtitle">${esc(nx.s.t)}</div><div class="pmeta">${esc(nx.p.t)} · ${nx.s.min} min · ${nx.s.ex.length} Übungen</div>` +
+      `<div class="pmeta lhst"><b>${sp}</b> ${sp === 1 ? 'Sprosse' : 'Sprossen'} · <b>${wk}</b> ${wk === 1 ? 'Woche' : 'Wochen'} in Folge</div>` +
+      `<button class="goplaywide lhgo" data-next="1">Einheit ansehen</button></div></section>`;
+    // 13.12.: weniger Scrollen. Programme als Liste, die Beschreibung steht auf der Seite des Programms
+    return hero + pc +
+      `<div class="osec"><span class="lbl">Programme</span></div><div class="group plist">` +
+      PROG.map(p => `<button class="cell${locked(p) ? ' locked' : ''}" data-prog="${p.id}"><span class="grow"><span class="pt">${esc(p.t)}</span>` +
+        `<span class="pmeta">${p.w ? `${p.w} Wochen` : `${p.s[0].min} min`} · ${p.lv}${p.free ? ' · <b>frei</b>' : ''}</span></span>` +
+        (total(p) ? `<span class="val2">${Math.min(doneN(p), total(p))}/${total(p)}<span class="vh"> Einheiten</span></span>` : '') +
+        `<span class="oarrow" aria-hidden="true">${locked(p) ? LOCK : CHEV}</span></button>`).join('') + plusRow + `</div>`;
   }
 
   function prog(p) {
