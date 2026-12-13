@@ -922,7 +922,7 @@
   .heronum .num.xl { display: block; width: 100%; white-space: nowrap; overflow: hidden; font-size: 176px; line-height: .9; color: var(--fg); }
   .heronum .unit { margin-top: 4px; }
   .ladder { position: relative; flex: none; width: 44px; height: 260px; display: flex; flex-direction: column-reverse; justify-content: space-between; }
-  .ladder.tall { height: 320px; }
+  .ladder.tall { height: 276px; }   /* 13.12.: 276 statt 320, damit das laufende Training auf dem iPhone 13 nicht scrollt */
   .ladder i { display: block; height: 2px; width: 60%; margin-left: auto; background: var(--s2); transition: background-color 90ms linear; }
   .ladder i.maj { width: 100%; }
   .ladder i.on { background: var(--fg); }
@@ -1008,17 +1008,14 @@
   #chartWeek { height: 56px; }
   /* Home: eine Zahl mit Leiter, eine Zeile zum Training, Trends, darunter die Liste. Scrollt nie, auch nicht mit Akku-Hinweis */
   #idle .hero { margin-top: 8px; padding-top: 0; padding-bottom: 0; }
-  #idle .heronum .num.xl { font-size: 116px; }
-  #idle .ladder { height: 136px; }
+  #idle .heronum .num.xl { font-size: 84px; }
+  #idle .ladder { height: 96px; }
   .hsub { display: block; width: 100%; min-height: 0; margin-top: 8px; padding: 0; background: none; color: var(--t2); font: 400 15px var(--font); text-align: left; }
   .hsub:disabled { opacity: 1; }
-  /* Home scrollt nie: auf niedrigen Bildschirmen (iPhone mini, SE) Leiter, Zahl und Abstände kleiner */
-  @media (max-height: 900px) {   /* 13.12.: bis 900, damit Home auch auf 844 bis 874 hohen iPhones ohne Scrollen passt */
-    #idle .heronum .num.xl { font-size: 84px; }
-    #idle .ladder { height: 96px; }
-    .hsub { margin-top: 6px; }
-    .hgreet { padding: 2px 0 8px; } #idle .hdelta { margin-top: 6px; } #idle .otile { margin-bottom: 8px; } #idle .otile:last-child { margin-bottom: 0; } #idle .l3r { height: 66px; }
-  }
+  /* Home scrollt nie (Regel seit 13.12.). Die kompakten Größen gelten immer: eine Grenze nach Bildschirmhöhe zählt
+     Statusleiste und Home-Balken mit, so scrollten die großen iPhones (430 x 932) als einzige */
+  .hsub { margin-top: 6px; }
+  .hgreet { padding: 2px 0 8px; } #idle .hdelta { margin-top: 6px; } #idle .otile { margin-bottom: 8px; } #idle .otile:last-child { margin-bottom: 0; } #idle .l3r { height: 66px; }
   @media (max-height: 700px) {   /* iPhone SE 667 */
     #idle .heronum .num.xl { font-size: 72px; }
     #idle .ladder { height: 84px; }
@@ -1086,7 +1083,7 @@
   .sk-week i { width: 26px; height: 26px; }
   .sk-week i.on svg { width: 14px; height: 14px; }
   .sk-foot { grid-column: 1 / -1; margin-top: 14px; }
-  @media (max-width: 359px) { .heronum .num.xl, #live .heronum .num.xl { font-size: 120px; } .v2 { font-size: 40px; } .ladder { height: 220px; } .ladder.tall { height: 280px; } }
+  @media (max-width: 359px) { .heronum .num.xl, #live .heronum .num.xl { font-size: 120px; } .v2 { font-size: 40px; } .ladder { height: 220px; } .ladder.tall { height: 240px; } }
   @media (prefers-reduced-motion: reduce) { .ladder i { transition: none; } .ldot, .sd i.wait { animation: none; } }
   /* Tippflächen mindestens 44 hoch (Apple 44 pt, Android 48 dp). Wo das Aussehen gleich bleiben soll, wächst nur die unsichtbare Fläche. */
   button.small, .prof button.small, .seg button, .seg.sm button, button.link, .mcal .mh button { min-height: 44px; }
@@ -1728,7 +1725,7 @@
 <script src="variant.js"></script>
 <script src="native.js"></script>
 <script src="coach.js?v=0.34"></script>
-<script src="lab.js?v=0.34g"></script>
-<script src="app.js?v=0.34g"></script>
+<script src="lab.js?v=0.34h"></script>
+<script src="app.js?v=0.34h"></script>
 </body>
 </html>

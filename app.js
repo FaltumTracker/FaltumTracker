@@ -1246,7 +1246,7 @@ function buildExport() {
     for (const j of J) { const t = typeOf(j); (types[t] ||= []).push(j.h); }
     const tt = Object.entries(types).map(([t, hs]) => `${t === '?' ? 'unbekannt' : t} ${hs.length} (Ø ${nf(mean(hs))} cm)`).join(', ');
     L.push(`${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${fmtDur(durOf(ses))}: ` +
-      `${r.n} Sprünge` + (r.jpm ? `, ${nf(r.jpm)}/min` : '') + `, bester ${nf(r.best)} cm, Ø ${nf(r.avg)} cm` +
+      `${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'}` + (r.jpm ? `, ${nf(r.jpm)}/min` : '') + `, bester ${nf(r.best)} cm, Ø ${nf(r.avg)} cm` +
       (r.fatigue != null ? `, Ermüdung ${nf(r.fatigue, 0)} %` : '') +
       (r.rsi ? `, RSI Ø ${nf(r.rsi, 2)}` : '') + (r.contact ? `, Kontakt Ø ${nf(r.contact, 0)} ms` : '') +
       `, Landung Ø ${nf(r.peakAvg)} g, Belastung ${nf(r.load, 0)}` +
@@ -1663,7 +1663,7 @@ const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="
 function histLine(ses) {
   const r = analyze(ses), d = new Date(ses.start);
   return { title: d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
-           sub: `${fmtDur(durOf(ses))} · ${r.n} Sprünge · Schnitt ${nf(r.avg)} cm`, best: r.best };
+           sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Schnitt ${nf(r.avg)} cm`, best: r.best };
 }
 function openSaved(ses) { viewed = ses; switchTab('train'); renderAll(); window.scrollTo(0, 0); }
 
@@ -2080,7 +2080,7 @@ function renderMotiv(list) {
   // 4) Wochen in Folge mit Training
   let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws -= W;
   while (inR(ws, ws + W).length) { wk++; ws -= W; }
-  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`, v: Array(Math.min(wk, 6)).fill(1) });
+  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}` });
   // 5) Rückfall: Gesamtzahl als ehrlicher Beleg
   const tj = all.length;
   if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}` });
