@@ -1110,6 +1110,47 @@
   :root.light .rtx span { color: var(--t2); }
   :root.light .dp.eq { background: rgba(0,0,0,.06); }
   :root.light .seg button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  /* ---------- 13.12.: Glas nach Apples Liquid Glass (Wunsch Max: „wie eine moderne iPhone-App“) ----------
+     Nur die Bedienebene, die über dem Inhalt schwebt, ist aus Glas: Leiste unten, grüne Trainingsleiste, runde Knöpfe oben,
+     Auswahlblätter, Hinweise. Karten mit Inhalt bleiben massiv (Apple: kein Glas in der Inhaltsebene).
+     Echtes Liquid Glass mit Lichtbrechung gibt es nur nativ; das hier ist der Teil, den eine Web-Ansicht kann. */
+  :root {
+    --glass: rgba(58,58,62,.52); --glass-strong: rgba(44,44,48,.8); --glass-lens: rgba(255,255,255,.11); --glass-press: rgba(255,255,255,.2);
+    --glass-blur: blur(22px) saturate(1.9); --glass-shadow: 0 8px 28px rgba(0,0,0,.45);
+    --glass-rim: inset 0 .5px 0 rgba(255,255,255,.32), 0 0 0 .5px rgba(255,255,255,.1);
+    --glass-edge: linear-gradient(140deg, rgba(255,255,255,.5), rgba(255,255,255,.06) 35%, rgba(255,255,255,0) 60%, rgba(255,255,255,.22));
+    --glass-green: rgba(32,96,54,.58);
+  }
+  :root.light {
+    --glass: rgba(255,255,255,.62); --glass-strong: rgba(255,255,255,.84); --glass-lens: rgba(0,0,0,.06); --glass-press: rgba(0,0,0,.1);
+    --glass-shadow: 0 8px 28px rgba(0,0,0,.13);
+    --glass-rim: inset 0 .5px 0 rgba(255,255,255,.95), 0 0 0 .5px rgba(0,0,0,.09);
+    --glass-edge: linear-gradient(140deg, rgba(255,255,255,1), rgba(255,255,255,.5) 35%, rgba(255,255,255,.2) 60%, rgba(255,255,255,.8));
+    --glass-green: rgba(52,199,89,.24);
+  }
+  .tabbar .in, .runbar, .livemin, .pbadge, #toast, .asheet .agroup, .asheet button.cancel {
+    background: var(--glass) !important; -webkit-backdrop-filter: var(--glass-blur) !important; backdrop-filter: var(--glass-blur) !important;
+    box-shadow: var(--glass-rim), var(--glass-shadow) !important; }
+  .asheet .agroup, .asheet button.cancel { background: var(--glass-strong) !important; }
+  .runbar { background: var(--glass-green) !important; }
+  .runbar.paused { background: var(--glass) !important; }
+  #toast { color: var(--fg); transform: none; translate: -50% 0; width: max-content; }   /* translate: „pop“ überschrieb sonst die Mitte; max-content: bei left 50 % bricht der Text sonst schon bei halber Breite um */
+  /* Lichtkante: heller Rand oben links und unten rechts, wie bei Liquid Glass */
+  .tabbar .in::before, .runbar::before, .livemin::before, .pbadge::before, #toast::before, .asheet .agroup::before, .asheet button.cancel::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--glass-edge); pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .livemin, .asheet .agroup, .asheet button.cancel { position: relative; }
+  /* Gewählter Tab als Linse im Glas, Drücken hellt kurz auf */
+  .tabbar button[data-tab][aria-current="page"] { background: var(--glass-lens); }
+  .tabbar button[data-tab]:active, .asheet button:active { background: var(--glass-press); }
+  .pbadge { width: 44px; height: 44px; min-height: 44px; border-radius: 50% !important; }   /* Initialen als runder Glasknopf wie in iOS-Leisten */
+  .livemin:active, .pbadge:active { transform: scale(1.08); background: var(--glass-press) !important; transition: transform .35s var(--spring); }
+  /* „Transparenz reduzieren“ oder „Kontrast erhöhen“ in den Systemeinstellungen: festes Material wie vorher */
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root { --glass: #242426; --glass-strong: #1c1c1e; --glass-green: #1c3a26; --glass-edge: none; }
+    :root.light { --glass: #fff; --glass-strong: #fff; --glass-green: #d6f3de; }
+    .tabbar .in, .runbar, .livemin, .pbadge, #toast, .asheet .agroup, .asheet button.cancel { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  }
 </style>
 </head>
 <body>
