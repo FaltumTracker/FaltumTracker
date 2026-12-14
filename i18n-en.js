@@ -216,7 +216,7 @@ self.I18N_EN = { exact: {
 'Diese Woche schon mehr Sprünge als letzte.': 'More jumps this week than last week already.', 'Heute': 'Today',
 'Noch kein Training. Starten kannst du im Tab Training.': 'No session yet. You can start one in the Training tab.',
 'fällig': 'due', 'noch nie gesichert': 'never backed up', 'höher': 'higher', 'niedriger': 'lower',
-'Vergleich ab 2 Trainings vor mehr als 4 Wochen': 'Comparison from 2 sessions more than 4 weeks ago',
+'Vergleich ab 2 Trainings vor mehr als 4 Wochen': 'Comparison once you have 2 sessions older than 4 weeks',
 '4 Wochen gegen die 12 davor:': '4 weeks against the 12 before:', 'ein Fuß': 'one foot', 'Flugzeit': 'Flight time',
 'Zuerst gelandet': 'Landed first', 'Landung je Fuß aus der Sensorhöhe berechnet.': 'Landing per foot calculated from sensor height.',
 'Testwert · Prototyp': 'Test value · Prototype', 'TESTWERT · PROTOTYP': 'TEST VALUE · PROTOTYPE',
