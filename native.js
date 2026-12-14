@@ -41,6 +41,11 @@
       return window.capacitorCommunityBluetoothLe.BleClient;
     });
   N.ready.catch(e => console.error(e));
+  // v0.35 Android: Abstände der System-Leisten als CSS-Variablen (Rand zu Rand, siehe FaltumScreenPlugin)
+  if (!IOS) N.ready.then(() => N.plugins.Screen.insets()).then(r => {
+    const st = document.documentElement.style;
+    if (r && r.top > 0) { st.setProperty('--sat', r.top + 'px'); st.setProperty('--sab', r.bottom + 'px'); st.setProperty('--sal', r.left + 'px'); st.setProperty('--sar', r.right + 'px'); }
+  }).catch(() => {});
 
   // Plugin-Methode aufrufen, sobald die Plugins geladen sind.
   // Wichtig: Ein Plugin-Objekt nie aus einem Promise zurückgeben (also kein "async () => plugin").

@@ -44,8 +44,8 @@ const S_T = 0, S_SIDE = 1, S_IMP = 2, S_SWING = 3, S_G = 4, S_A = 7, S_CLIP = 10
 // Kleine Helfer
 // ======================================================================
 const $ = id => document.getElementById(id);
-const nf = (x, d = 1) => x == null || !isFinite(x) ? '–' : x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const fmtTime = ms => new Date(ms).toLocaleTimeString('de-DE');
+const nf = (x, d = 1) => x == null || !isFinite(x) ? '–' : x.toLocaleString(LOC, { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtTime = ms => new Date(ms).toLocaleTimeString(LOC);
 const fmtDur = ms => { const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
   return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(ss).padStart(2, '0'); };
@@ -1245,7 +1245,7 @@ function buildExport() {
     const types = {};
     for (const j of J) { const t = typeOf(j); (types[t] ||= []).push(j.h); }
     const tt = Object.entries(types).map(([t, hs]) => `${t === '?' ? 'unbekannt' : t} ${hs.length} (Ø ${nf(mean(hs))} cm)`).join(', ');
-    L.push(`${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${fmtDur(durOf(ses))}: ` +
+    L.push(`${d.toLocaleDateString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${fmtDur(durOf(ses))}: ` +
       `${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'}` + (r.jpm ? `, ${nf(r.jpm)}/min` : '') + `, bester ${nf(r.best)} cm, Ø ${nf(r.avg)} cm` +
       (r.fatigue != null ? `, Ermüdung ${nf(r.fatigue, 0)} %` : '') +
       (r.rsi ? `, RSI Ø ${nf(r.rsi, 2)}` : '') + (r.contact ? `, Kontakt Ø ${nf(r.contact, 0)} ms` : '') +
@@ -1265,7 +1265,7 @@ function buildExport() {
 }
 
 function openExport() {
-  $('exportText').value = buildExport();
+  $('exportText').value = T.lines(buildExport());
   $('exportShare').hidden = !(NATIVE || navigator.share);
   $('exportBg').hidden = false; document.body.style.overflow = 'hidden';
 }
@@ -1586,7 +1586,7 @@ function renderJumpRows(ses) {
       + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>${j.autoFake ? 'kein Sprung (Bein angehoben)' : 'kein Sprung'}</option>`;
     const more = [];
     if (j.app) more.push(j.app.n ? `${esc(j.app.n)} Schr. Anlauf` : 'ohne Anlauf');
-    if (j.app && j.app.gaps.length) more.push('Rhythmus ' + esc(j.app.gaps.join('/')) + ' ms');
+    if (j.app && j.app.gaps && j.app.gaps.length) more.push('Rhythmus ' + esc(j.app.gaps.join('/')) + ' ms');
     if (j.contact) more.push(esc(j.contact) + ' ms Kontakt');
     if (rsiOf(j) != null) more.push('RSI ' + nf(rsiOf(j), 2));
     if (j.peak != null) more.push('Landung ' + nf(j.peak) + ' g' + (j.clipped ? '+' : ''));
@@ -1662,7 +1662,7 @@ function renderInsight(ses) {
 const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function histLine(ses) {
   const r = analyze(ses), d = new Date(ses.start);
-  return { title: d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
+  return { title: d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
            sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Schnitt ${nf(r.avg)} cm`, best: r.best };
 }
 function openSaved(ses) { viewed = ses; switchTab('train'); renderAll(); window.scrollTo(0, 0); }
@@ -1793,7 +1793,7 @@ async function confirmEnd() {
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"/></svg>';
 function showSummary(ses) {
   const r = analyze(ses), tips = coachSession(ses), pb = tips.some(x => x.c === 'pb');
-  $('sumDate').textContent = new Date(ses.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  $('sumDate').textContent = new Date(ses.start).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   // v0.33: Abzeichen grün mit Abstand zum alten Bestwert
   const old = bestBefore(ses.start, ses), up = pb && old != null && r.best > old;
   $('sumHero').innerHTML = (pb ? `<span class="badge pb">neuer Bestwert${up ? ' +' + nf(r.best - old) + ' cm' : ''}</span>` : '') +
@@ -1922,8 +1922,8 @@ function renderAll(flash = false) {
   $('pillL').hidden = !!viewed; $('btnMe').hidden = !!(session && !viewed) || !!viewed;
   setHTML($('btnMe'), esc(initials()));
   ['typeBtns', 'clfInfo', 'btnLearn2'].forEach(id => $(id).hidden = !!viewed);
-  const dShort = t => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-  if (live) $('trainEyebrow').textContent = viewed ? new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const dShort = t => new Date(t).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' });
+  if (live) $('trainEyebrow').textContent = viewed ? new Date(viewed.start).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
   $('trainTitle').textContent = viewed ? dShort(viewed.start) : session ? 'Training läuft' : greeting();
   // Mitte-Knopf: ohne Training ein runder Start-Knopf. Im Training wird er so breit wie die Leiste (Home und Team sind dann weg):
   // tippen = Pause bzw. weiter, halten = beenden
@@ -1933,7 +1933,7 @@ function renderAll(flash = false) {
   ts.setAttribute('aria-label', !rec ? 'Training starten' : (paused ? 'Weiter' : 'Pause') + ' Halten zum Beenden. Antippen ' + (paused ? 'setzt das Training fort' : 'pausiert das Training') + ', gedrückt halten beendet es');
   setHTML($('tsT'), (rec && !paused ? ICON_PAUSE : ICON_PLAY) + (rec ? `<b>${paused ? 'Weiter' : 'Pause'}</b> <span class="tsh">Halten zum Beenden</span>` : ''));
   $('liveClock').classList.toggle('paused', paused); $('sessPause').hidden = !paused;
-  if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   $('sessCount').textContent = session ? jumpsOf(session).length : 0;
   renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses); renderBattWarn();
   renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
@@ -1990,17 +1990,36 @@ function renderGauges(list, best) {
     { l: 'Höhe', v: top(wJ) == null ? '–' : nf(top(wJ)), u: 'cm', a: top(wJ), b: top(pJ), pv: top(pJ) == null ? '–' : nf(top(pJ)) + ' cm', tol: .5, d: per((L, J) => top(J) || 0) },
     { l: 'Zeit', v: String(Math.round(dur(wk) / 60000)), u: 'min', a: dur(wk), b: dur(pw), pv: mins(dur(pw)), tol: 60000, d: per(L => dur(L) / 60000) }
   ];
-  const NR = 9, WD = ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
-  setHTML($('hDetail'), T.map(t => {
-    const cls = t.a != null && t.b != null && Math.abs(t.a - t.b) > t.tol ? (t.a > t.b ? 'up' : 'down') : '';
+  const NR = 9, WD = LANG === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
+  const colCls = i => `dcol${i === todayI ? ' now' : ''}${i > todayI ? ' fut' : ''}`;
+  const dirOf = t => t.a != null && t.b != null && Math.abs(t.a - t.b) > t.tol ? (t.a > t.b ? 'up' : 'down') : '';
+  // v0.35 (Poldi, 13.12.): jede Größe bekommt ihre eigene Form, damit man sie auf einen Blick unterscheidet.
+  // Sprünge = volle Balken, Zeit = Ringe, Höhe = Leiter (nur dort).
+  const tile = (t, kind) => {
     const mx = Math.max(...t.d, 0) || 1;
-    const cols = t.d.map((v, i) => { const n = v > 0 ? Math.max(1, Math.round(v / mx * NR)) : 0; let r = '';
-      for (let k = NR - 1; k >= 0; k--) r += `<i${k < n ? ' class="on"' : ''}></i>`;
-      return `<div class="dcol${i === todayI ? ' now' : ''}${i > todayI ? ' fut' : ''}"><div class="drg">${r}</div><span>${WD[i]}</span></div>`; }).join('');
-    return `<section class="otile dtile ${cls}"><div class="ohead"><span class="lbl">${t.l}</span></div>` +
+    const cols = t.d.map((v, i) => {
+      let g;
+      if (kind === 'ring') {
+        const C = 2 * Math.PI * 9, f = v > 0 ? Math.max(.06, v / mx) : 0;
+        g = `<svg class="dring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="rb"/>${f ? `<circle cx="12" cy="12" r="9" class="rf" stroke-dasharray="${(f * C).toFixed(1)} ${C.toFixed(1)}"/>` : ''}</svg>`;
+      } else g = `<div class="dbar"><i style="height:${v > 0 ? Math.max(8, Math.round(v / mx * 100)) : 0}%"></i></div>`;
+      return `<div class="${colCls(i)}">${g}<span>${WD[i]}</span></div>`; }).join('');
+    return `<section class="otile dtile ${dirOf(t)}${catCls(t.l)}"><div class="ohead"><span class="lbl">${t.l}</span></div>` +
       `<div class="dval">${t.v}${t.u ? `<small>${t.u}</small>` : ''}</div>` +
       `<div class="dchart" aria-hidden="true">${cols}</div><div class="dprev">Vorwoche ${t.pv}</div></section>`;
-  }).join(''));
+  };
+  // v0.35 (Poldi, 13.12.): Sprünge und Zeit in einer Zeile, Schnitt und Höhe auf einer Leiter je Tag.
+  // Leiter: gefüllt bis zum Schnitt, der Strich auf dem besten Sprung hell abgesetzt.
+  const [tJ, tA, tH, tZ] = T, NH = 12, hMax = Math.max(...tH.d, 0) || 1;
+  const hCols = tH.d.map((top, i) => { const av = tA.d[i];
+    const nA = av > 0 ? Math.max(1, Math.round(av / hMax * NH)) : 0, nT = top > 0 ? Math.max(1, Math.round(top / hMax * NH)) : 0; let r = '';
+    for (let k = NH - 1; k >= 0; k--) r += `<i class="${k < nA ? 'on' : ''}${k === nT - 1 ? ' top' : ''}"></i>`;
+    return `<div class="${colCls(i)}"><div class="drg tall">${r}</div><span>${WD[i]}</span></div>`; }).join('');
+  const hTile = `<section class="otile dtile dwide"><div class="ohead"><span class="lbl">Höhe</span></div>` +
+    `<div class="dpair"><div><div class="dval">${tH.v}${tH.u ? `<small>${tH.u}</small>` : ''}</div><div class="dkey"><i class="kt"></i>Bester Sprung</div></div>` +
+    `<div><div class="dval">${tA.v}${tA.u ? `<small>${tA.u}</small>` : ''}</div><div class="dkey"><i class="ka"></i>Schnitt</div></div></div>` +
+    `<div class="dchart" aria-hidden="true">${hCols}</div><div class="dprev">Vorwoche ${tH.pv} · Schnitt ${tA.pv}</div></section>`;
+  setHTML($('hDetail'), tile(tJ, 'bar') + tile(tZ, 'ring') + hTile);
 }
 function greeting() {
   const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
@@ -2080,7 +2099,7 @@ function renderMotiv(list) {
   // 4) Wochen in Folge mit Training
   let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws -= W;
   while (inR(ws, ws + W).length) { wk++; ws -= W; }
-  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}` });
+  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString(LOC, { day: 'numeric', month: 'long' })}` });
   // 5) Rückfall: Gesamtzahl als ehrlicher Beleg
   const tj = all.length;
   if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}` });
@@ -2103,12 +2122,12 @@ function renderToday() {
   const isToday = !day.length || startOfDay(day[0].start) === d0;
   $('trainEyebrow').textContent = '';
   // v0.33: Übersicht beginnt mit einer Begrüßung (Tageszeit + Vorname) und dem heutigen Datum
-  $('hDate').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('hDate').textContent = new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
   $('hHello').textContent = hello();
   renderMotiv(list);   // v0.34
   $('tdWhen').textContent = isToday && day.length ? 'Heute' : 'Letztes Training';
   $('tdDate').hidden = isToday;   // 13.12.: oben steht das Datum schon
-  $('tdDate').textContent = !day.length ? '' : new Date(day[0].start).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('tdDate').textContent = !day.length ? '' : new Date(day[0].start).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
   $('tdNum').textContent = top != null ? Math.round(top) : '–';
   drawLadder($('tdLadder'), top, best, true);
   // Eine Zeile zum letzten Trainingstag: Sprünge, Schnitt, Zeit
@@ -2183,7 +2202,10 @@ function renderTrends() {
 }
 // Bester Sprung (pre 'Ø') ist der Schnitt der besten Sprünge je Training: ein einzelner Ausreißer kippt den Trend nicht,
 // und 12 Wochen haben nicht automatisch den höheren Höchstwert als 4. Deshalb weicht er von „Bestwerte“ ab.
-const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}">` +
+// v0.35: jede Messgröße hat ihre Farbkarte (DESIGN.md, Erweiterung 13.12.). Farbe = Kategorie, nie gut oder schlecht.
+const CAT = { 'Bester Sprung': 'hoehe', 'Höhe': 'hoehe', 'Schnitt': 'schnitt', 'Sprünge': 'spruenge', 'Trainings': 'trainings', 'Zeit': 'zeit' };
+const catCls = () => '';   // 13.12. abends: Farbkarten auf Poldis Wunsch wieder raus, Karten wie v0.34
+const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}${catCls(r.l)}">` +
   `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}${r.dir == null ? '' : `<span class="vh">: ${trWord(r.dir)},</span>`}</div>` +
   `<div class="tv">${r.now == null ? '–' : (r.pre || '') + nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
   `<div class="tb">${r.before != null ? trDelta(r) + 'vorher ' + (r.pre || '') + nf(r.before, r.d) : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
@@ -2224,7 +2246,7 @@ function jumpFacts(j) {
 function openJump(j) {
   if (!j) return;
   jdJump = j;
-  $('jdLabel').textContent = new Date(j.at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (j.label ? ' · ' + j.label : '');
+  $('jdLabel').textContent = new Date(j.at).toLocaleString(LOC, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (j.label ? ' · ' + j.label : '');
   $('jdNum').textContent = nf(j.h);
   const f = jumpFacts(j), drop = settings.landDrop || 0, free = G * (j.flight / 1000) ** 2 / 8 * 100;
   setHTML($('jdTrio'), [['Flugzeit', j.flight, 'ms'], ['Absprung', ...f.off], ['Zuerst gelandet', ...f.land]]
@@ -2282,7 +2304,7 @@ async function openShare(j) {
   g.font = `200 520px ${F}`; g.fillText(String(Math.round(j.h)), 1000, 1360);
   sp(0); g.font = `500 52px ${F}`; g.fillStyle = 'rgba(255,255,255,.62)'; g.fillText('cm', 1000, 1450);
   g.font = `600 30px ${F}`; sp(4); g.fillStyle = 'rgba(255,255,255,.5)';
-  g.fillText(new Date(j.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(), 1000, 860);
+  g.fillText(new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(), 1000, 860);
   g.textAlign = 'left';
   if (PROTOTYP) g.fillText('TESTWERT · PROTOTYP', 96, 1660);
   sp(0); g.fillStyle = '#fff'; g.font = `500 48px ${F}`; g.fillText('Faltum', 96, 1810);
@@ -2406,7 +2428,7 @@ function renderLearn() {
     const a = j.app, parts = [FEET_TXT[j.feet]];
     if (a) {
       parts.push(a.n ? `${a.n} ${a.n === 1 ? 'Anlaufschritt' : 'Anlaufschritte'}` : 'ohne Anlauf');
-      if (a.gaps.length) parts.push(`Rhythmus ${a.gaps.join(' / ')} ms`);
+      if (a.gaps && a.gaps.length) parts.push(`Rhythmus ${a.gaps.join(' / ')} ms`);
       if (a.rest != null) parts.push(a.rest >= 30000 ? 'vorher lange Ruhe' : `${nf(a.rest / 1000)} s Ruhe davor`);
       if (a.lat != null) parts.push(a.lat >= 0.5 ? 'eher seitlich' : 'eher vorwärts');
     }
@@ -2609,6 +2631,14 @@ function initSettings() {
     const b = e.target.closest('[data-look]'); if (!b) return;
     try { localStorage.setItem('ft_look', b.dataset.look); } catch {}
     haptic('light'); applyTheme(); renderAll();
+  };
+  // v0.35: Sprache (i18n.js). Neu laden, damit alle Texte und Datumsformate in der neuen Sprache stehen.
+  document.querySelectorAll('#langSeg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.lang === LANG_PREF)));
+  $('langSeg').onclick = e => {
+    const b = e.target.closest('[data-lang]'); if (!b || b.dataset.lang === LANG_PREF) return;
+    if (session) { toast('Beende erst das laufende Training.'); return; }
+    try { localStorage.setItem('ft_lang', b.dataset.lang); } catch {}
+    haptic('light'); location.reload();
   };
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
   $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); renderAll(); } else fillSettings(); };
@@ -2996,7 +3026,7 @@ function lineChart(c, series, step) {
 // Bestwerte, immer über alle Trainings (auch wenn im gewählten Zeitraum keins liegt)
 function renderRecords(all) {
   const recs = [];
-  const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtD = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
   let bestJ = null, bestJS = null;
   for (const s of all) for (const j of jumpsOf(s)) if (!bestJ || j.h > bestJ.h) { bestJ = j; bestJS = s; }
   if (bestJ) {   // v0.33: um wie viel der Rekord über dem davor liegt
@@ -3048,7 +3078,7 @@ function renderStatsTab() {
     const SL = [...L].reverse().slice(-40), T = SL.map(s => analyze(s));
     const cs = getComputedStyle(document.documentElement);
     trendChart($('chartTrend'), T.map(r => r.best ?? null), T.map(r => r.avg ?? null), T.map(r => r.n || 0),
-      SL.map(s => new Date(s.start).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })));
+      SL.map(s => new Date(s.start).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' })));
     // Sprünge pro Woche (bis 12 Wochen, aktuelle Woche rechts)
     const w0 = startOfWeek(), weeks = statRange === 7 ? 2 : statRange === 30 ? 5 : 12, bins = [];
     for (let i = weeks - 1; i >= 0; i--) bins.push(sumRange(all, w0 - i * 7 * DAY, w0 - (i - 1) * 7 * DAY).jumps);
@@ -3073,7 +3103,7 @@ function renderStreak(list) {
   const el = $('statStreak'); if (!el) return;
   const n = weekStreak(list), goal = weekGoal(), w0 = startOfWeek(), today = startOfDay();
   const trained = new Set(list.map(s => startOfDay(s.start))), cur = sumRange(list, w0).trainings;
-  const dots = [...'MDMDFSS'].map((l, i) => { const t = dayOf(w0, i);
+  const dots = [...(LANG === 'en' ? 'MTWTFSS' : 'MDMDFSS')].map((l, i) => { const t = dayOf(w0, i);
     return `<div><span>${l}</span><i class="${trained.has(t) ? 'on' : t > today ? 'fut' : ''}${t === today ? ' today' : ''}">${trained.has(t) ? ICON_CHECK : ''}</i></div>`; }).join('');
   const foot = cur >= goal ? `Wochenziel geschafft: ${cur} von ${goal} Trainings`
     : cur ? `Diese Woche ${cur} von ${goal} Trainings`
@@ -3103,7 +3133,8 @@ function renderCal(list) {
     `<button data-m="1" aria-label="Nächster Monat"${isNow ? ' disabled' : ''}>›</button></div><div class="mg">${cells}</div>` +
     `<div class="mf">${days ? `${days} ${days === 1 ? 'Trainingstag' : 'Trainingstage'} · antippen zum Ansehen` : 'In diesem Monat kein Training'}</div>`);
 }
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const MONTHS = LANG === 'en' ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  : ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 function onCalTap(e) {
   const mb = e.target.closest('[data-m]');
   if (mb) { const now = new Date(), m = calMonth ? new Date(calMonth) : new Date(now.getFullYear(), now.getMonth(), 1);
@@ -3114,7 +3145,7 @@ function onCalTap(e) {
 }
 // mehrere Trainings an einem Tag: kurze Auswahl
 function openDay(L) {
-  $('infoBody').innerHTML = `<h3>${esc(new Date(L[0].start).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><div class="group">` +
+  $('infoBody').innerHTML = `<h3>${esc(new Date(L[0].start).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><div class="group">` +
     L.map((ses, i) => { const h = histLine(ses);
       return `<button class="cell hist" data-i="${i}"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join('') + '</div>';
   $('infoBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { closeInfo(); openSaved(L[+b.dataset.i]); });
