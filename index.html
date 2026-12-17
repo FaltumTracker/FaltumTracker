@@ -71,7 +71,7 @@
   :focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
   ::placeholder { color: var(--dim); opacity: 1; }
   /* große Zahlen: kursiv, kräftig, gleich breite Ziffern */
-  .num, .tile .val, .runbar span, .sensorcard .big, .slot .big, .chartbox .chead .val, .rk .v, .rec .v, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rlbl, .sum-hero .v {
+  .num, .tile .val, .runbar span, .sensorcard .big, .slot .big, .chartbox .chead .val, .rk .v, .rec .v, .sheet .mine b, .ring .rv, .wk .v, #learn .card .num, .ringbox .rlbl {
     font-family: var(--font); font-style: var(--num-st); font-weight: var(--num-w); font-stretch: var(--num-s); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
   .eyebrow, h2, .tile .lbl, .chartbox .chead .lbl, .runbar .cap, .sensorcard .lbl, .coach .ch, .wk .l, .badge {
     font: 600 11px/1.3 var(--font); letter-spacing: .09em; text-transform: uppercase; }
@@ -544,16 +544,8 @@
   #clfInfo { font: 13px/1.45 var(--font); margin-top: 4px; }
 
   /* Zusammenfassung */
-  .sum-hero { text-align: center; padding: 4px 0 14px; }
-  .sum-hero .v { font-size: 88px; line-height: .95; }
-  .sum-hero .v small { font: 700 24px var(--font); color: var(--dim); margin-left: 4px; letter-spacing: 0; }
-  .sum-hero .l { color: var(--dim); font-size: 14px; margin-top: 6px; }
   .badge { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--acc2); color: #1a1408; margin-bottom: 14px; animation: pop .6s var(--spring) .2s both; }
   .badge svg { width: 14px; height: 14px; fill: currentColor; }
-  #sum .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #sum .tiles .val { font-size: 24px; }
-  #sumCoach { margin-top: 16px; }
-  #sum h1.large { font-size: 28px; }
 
 
   /* Kalibrieren */
@@ -873,6 +865,108 @@
   .exname { font: 600 16px var(--font); color: var(--fg); }
   details.ex .labt { margin: 10px 0 2px 40px; }
   .sens { flex: none; font: 600 11px var(--font); color: var(--t2); border: 1px solid var(--c3); border-radius: 8px; padding: 3px 7px; }
+
+  /* v0.37: Trainingsbericht. Story immer dunkel (Entwurf B), Seite hell oder dunkel wie die App (Entwurf A) */
+  .rp-story { position: fixed; inset: 0; z-index: 5; background: #000; color: #fff; overflow: hidden; user-select: none; -webkit-user-select: none; animation: fadeIn .3s var(--ease); }
+  .rp-story .glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 55% at 50% -5%, rgba(255,106,43,.16), rgba(255,60,120,.06) 45%, transparent 70%); }
+  .rp-in { position: relative; height: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column;
+    padding: calc(10px + var(--sat, env(safe-area-inset-top))) 24px calc(20px + var(--sab, env(safe-area-inset-bottom))); }
+  .rp-top { display: flex; align-items: center; gap: 10px; }
+  .rp-story .bars { flex: 1; display: flex; gap: 4px; }
+  .rp-story .bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); transition: background .3s; }
+  .rp-story .bars i.on { background: #fff; }
+  .rp-x { width: 44px; height: 44px; min-height: 44px; padding: 0; margin-right: -12px; background: transparent; display: flex; align-items: center; justify-content: center; }
+  .rp-x svg { width: 14px; height: 14px; stroke: rgba(255,255,255,.7); stroke-width: 2; stroke-linecap: round; fill: none; }
+  .rp-body { flex: 1; display: flex; flex-direction: column; padding-top: 4vh; animation: rpIn .35s var(--ease); }
+  @keyframes rpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .rp-body { animation: none; } }
+  .rp-story .eb, .rp-page .eb { font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; }
+  .rp-story .eb { color: rgba(255,255,255,.5); }
+  .rp-story .eb.acc { color: #ff6a2b; }
+  .rp-story h2 { font: 600 30px/1.15 var(--font); letter-spacing: -.01em; text-transform: none; margin: 12px 0 0; color: #fff; padding: 0; }
+  .rp-story .t2 { color: rgba(255,255,255,.62); }
+  .rp-story .p { font-size: 17px; line-height: 1.4; margin: 20px 0 0; } .rp-story .sm { font-size: 13px; line-height: 1.4; margin-top: 6px; }
+  .rp-story .p.sm { font-size: 15px; margin-top: 10px; }
+  .rp-story .big, .rp-page .big { font-weight: 200; letter-spacing: -.03em; line-height: .95; font-variant-numeric: tabular-nums; margin-top: 8px; }
+  .rp-story .big.mid { font-size: 30px; }
+  .rp-story .row3 { gap: 20px; }
+  .rp-story .u, .rp-page .u { font: 500 15px var(--font); letter-spacing: 0; margin-left: 3px; color: var(--text2); }
+  .rp-story .u { color: rgba(255,255,255,.62); } .rp-story .u.lg { font-size: 17px; margin: 6px 0 0; }
+  .rp-story .v2 { font: 500 22px var(--font); margin-top: 6px; }
+  .rp-story .hair { height: 1px; background: rgba(255,255,255,.1); margin: 22px 0; }
+  .rp-story .row3, .rp-page .row3 { display: flex; gap: 14px; } .rp-story .row3 > div, .rp-page .row3 > div { flex: 1; min-width: 0; }
+  .rp-hero { flex: 1; display: flex; gap: 24px; max-height: 600px; }
+  .rp-lad { width: 56px; display: flex; align-items: flex-end; }
+  .rp-hc { display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; min-width: 0; }
+  .rp-vt { display: flex; flex-direction: column-reverse; gap: 10px; width: 100%; }
+  .rp-vt b { display: block; height: 3px; border-radius: 1px; background: #1a1a1a; }
+  .rp-vt b.on { background: #fff; } .rp-vt b.top { background: #ff6a2b; height: 4px; }
+  .rp-two { display: flex; gap: 20px; }
+  .rp-house { width: 84px; flex: none; display: flex; flex-direction: column-reverse; margin-top: 36px; align-self: flex-start; }
+  .rp-house .fl { height: 38px; border: 1px solid rgba(255,255,255,.5); border-bottom: 0; display: flex; gap: 7px; align-items: center; justify-content: center; }
+  .rp-house .fl:first-child { border-bottom: 1px solid rgba(255,255,255,.5); }
+  .rp-house .fl i { width: 12px; height: 14px; border-radius: 2px; background: rgba(255,255,255,.14); }
+  .rp-chart { margin-top: 36px; } .rp-chart.sm { margin-top: 14px; }
+  .rp-chart rect { fill: currentColor; } .rp-chart rect.hi { fill: #ff6a2b; } .rp-chart rect.z { opacity: .35; }
+  .rp-chart .avg { stroke: currentColor; stroke-opacity: .4; stroke-dasharray: 3 3; }
+  .rp-story .axis, .rp-page .axis { display: flex; justify-content: space-between; font-size: 12px; margin-top: 8px; color: rgba(255,255,255,.45); }
+  .rp-page .axis { color: var(--dim); margin-top: 6px; }
+  .rp-list > div { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .rp-list .v { font: 500 20px var(--font); font-variant-numeric: tabular-nums; }
+  .rp-d { font-size: 13px; margin-left: 10px; color: rgba(255,255,255,.45); }
+  .rp-d.up { color: #30d158; } .rp-d.dn { color: #ff453a; }
+  .rp-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .rp-chips span { padding: 8px 14px; border-radius: 18px; background: rgba(255,255,255,.1); font: 500 14px var(--font); }
+  .rp-btns { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 16px; }
+  .rp-btns button { min-height: 52px; width: 100%; }
+  .rp-b1 { background: #fff; color: #000; }
+  .rp-b2 { display: flex; gap: 10px; } .rp-b2 button { flex: 1; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.28); }
+  .rp-foot { text-align: center; font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.4); padding-top: 12px; }
+  .rp-page { display: block; }
+  .rp-page .eb { color: var(--dim); display: flex; justify-content: space-between; gap: 10px; }
+  .rp-h1 { font: 700 34px/1.1 var(--font); letter-spacing: -.02em; margin: 6px 0 2px; }
+  .rp-sub { color: var(--text2); }
+  .rp-card { background: var(--s1); border-radius: 22px; padding: 18px; margin-top: 14px; box-shadow: var(--hi), 0 0 0 1px var(--edge); }
+  .rp-card > .eb { margin-bottom: 12px; }
+  .rp-page .big { font-size: 34px; margin-top: 0; } .rp-page .big.xl { font-size: 72px; }
+  .rp-page .lb { font-size: 13px; color: var(--text2); margin-top: 4px; }
+  .rp-page .hair { height: 1px; background: var(--line); margin: 14px 0; }
+  .rp-page .ms { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+  .rp-page .ms .ic { width: 34px; height: 34px; border-radius: 50%; background: var(--t); display: flex; align-items: center; justify-content: center; flex: none; }
+  .rp-page .ms .ic svg { width: 16px; height: 16px; fill: var(--bg); }
+  .rp-page .ms b { display: block; font-weight: 600; } .rp-page .ms small { color: var(--text2); font-size: 13px; }
+  .rp-page .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; }
+  .rp-page .kv .k { color: var(--text2); } .rp-page .kv .v { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rp-page .rp-d { font-size: inherit; margin: 0; color: inherit; } .rp-page .rp-d.up { color: #248a3d; } .rp-page .rp-d.dn { color: #d70015; }
+  :root:not(.light) .rp-page .rp-d.up { color: #30d158; } :root:not(.light) .rp-page .rp-d.dn { color: #ff453a; }
+  .rp-page .note { font-size: 12px; color: var(--dim); margin: 10px 0 0; line-height: 1.4; }
+  .rp-seg { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 4px 0 12px; }
+  .rp-leg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+  .rp-leg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .rp-pbtns { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 8px; } .rp-pbtns button { min-height: 52px; }
+  /* v0.36: Workout im JumpersLab */
+  .lhbtns { display: flex; gap: 8px; margin-top: 10px; } .lhbtns .lhgo { flex: 1; min-width: 0; margin: 0; white-space: nowrap; padding: 0 10px; font-size: 15px !important; }
+  .lhgo2 { flex: none; margin: 0; min-height: 46px; padding: 0 14px; border-radius: 16px; font: 600 16px var(--font); }
+  details.ex .wostart { margin: 12px 0 2px 40px; min-height: 40px; padding: 0 18px; }
+  .wolive { text-align: center; padding: 16px 16px 18px; }
+  .wolive .ohead { text-align: left; }
+  .wonum { font: 700 88px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); margin: 18px 0 6px; letter-spacing: -2px; }
+  .wogoal { font-size: 15px; }
+  .wolast { min-height: 18px; margin-top: 8px; }
+  .wopm { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
+  .wopm .gobtn { width: 64px; min-height: 48px; font: 600 24px var(--font); }
+  .wosens { margin-top: 10px; }
+  .wores { display: grid; gap: 10px; margin-top: 6px; }
+  .wor { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--t2); }
+  .wor b { color: var(--fg); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .wosets { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font: 500 13px var(--font); color: var(--t2); }
+  .wosets b { color: var(--fg); }
+  .woexp { display: block; margin: 4px 0 0; font-size: 14px; color: var(--t2); padding: 0; min-height: 36px; }
+  .wobars { display: flex; gap: 8px; height: 92px; margin-top: 12px; align-items: stretch; }
+  .wob { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .wob i { flex: none; width: 100%; max-width: 22px; margin-top: auto; min-height: 3px; border-radius: 4px; background: var(--c3); }
+  .wob.td i { background: var(--fg); }
+  .wob span { font: 500 11px var(--font); color: var(--t2); }
   .paytop { text-align: left; margin-bottom: 14px; }
   .paylad { display: flex; flex-direction: column-reverse; gap: 4px; width: 44px; margin-bottom: 14px; }
   .paylad i { height: 4px; border-radius: 2px; background: var(--fg); }
@@ -902,7 +996,7 @@
   [tabindex="-1"]:focus { outline: none; }
   /* v0.32: große Systemschrift (Android-Textzoom): Text wächst mit, die großen Zahlen behalten ihre Größe (app.js measureTextZoom) */
   .tzprobe { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; font-family: var(--font); font-size: 100px; line-height: 1; }
-  :root[data-tz] .num.xl, :root[data-tz] .sum-hero .v, :root[data-tz] .v2, :root[data-tz] .tc .tv, :root[data-tz] #learn .card .num { zoom: var(--tzi); }
+  :root[data-tz] .num.xl, :root[data-tz] .v2, :root[data-tz] .tc .tv, :root[data-tz] #learn .card .num { zoom: var(--tzi); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* Sensoren oben: Kreis voll = verbunden, leer = getrennt oder kein Sensor */
   .spill { background: none; padding: 0 4px; min-height: 48px; gap: 14px; font: 600 11px var(--font); letter-spacing: .14em; color: var(--t3); }
@@ -978,8 +1072,6 @@
   #liveCtrl .v2 { font: 500 22px var(--font); margin-top: 4px; }
   #live .heronum { cursor: pointer; }
   .hero.rev .ladder .bestline { left: 0; right: -8px; }
-  .sum-hero .v { font-weight: 200; }
-  .sum-hero .v small { font: 500 15px var(--font); }
   #jdCurve { display: block; width: 100%; height: 200px; margin-top: 34px; }
   /* v0.32: Die Zahl wuchs per flex:1 auf über 300 px, darunter stand eine leere Fläche. Jetzt nimmt die Flugkurve den freien Platz (200 bis 320 px). */
   #jdet .heronum { flex: none; }
@@ -1046,7 +1138,6 @@
   #hCal { display: inline-flex; align-items: center; }
   /* Live und Zusammenfassung: neuer Bestwert grün */
   .badge.pb { background: var(--up); color: #04210f; border-radius: 999px !important; }
-  .sum-hero .was { font-size: 13px; color: var(--t2); margin: -6px 0 12px; }
   .cell.rec .dd { color: var(--up); font-weight: 600; }
   /* v0.33: Alle Ecken rund (Apple HIG: Formen folgen den runden Ecken des Geräts).
      Listen als Inset-Gruppen wie in den iOS-Einstellungen: Fläche var(--c0), Radius 16, Innenabstand 16. Knöpfe als Kapsel. */
@@ -1183,6 +1274,91 @@
   body:has(#tabTrain:not([hidden]) #live:not([hidden]))::before { display: none; }
   .nav { background: transparent; -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .nav { background: var(--pg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  /* v0.39: Tab Fortschritt. Fünf Tabs unten */
+  .tabbar .in { grid-template-columns: repeat(5, 1fr) !important; }
+  .tabbar button[data-tab] { font-size: 10px !important; }
+  #tabProg .otile { margin-bottom: 10px; }
+  .pg-card { padding: 12px 16px 12px; }
+  .pg-card .ohead { margin-bottom: 2px; }
+  .pg-big { display: flex; align-items: baseline; gap: 6px; }
+  .pg-big .num { font: 200 44px/1.05 var(--font); letter-spacing: -.02em; }
+  .pg-big small { color: var(--t2); font-size: 15px; margin-right: 6px; }
+  .pg-d { font: 600 13px var(--font); padding: 2px 8px; border-radius: 10px; background: var(--c2); color: var(--t2); align-self: center; white-space: nowrap; }
+  .pg-d.up { color: #30d158; background: rgba(48,209,88,.14); } .pg-d.down { color: #ff453a; background: rgba(255,69,58,.14); }
+  :root.light .pg-d.up { color: #1f8f3c; background: rgba(48,209,88,.16); } :root.light .pg-d.down { color: #d70015; background: rgba(255,69,58,.12); }
+  .pg-mon { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+  .pg-mon > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .pg-mon b { font: 500 12px var(--font); color: var(--t2); } .pg-mon small { font-size: 11px; color: var(--t3); }
+  .pg-mon .bar { width: 100%; border-radius: 6px; background: var(--c3, #3a3a3c); }
+  .pg-mon .cur .bar { background: var(--fg); } .pg-mon .cur b, .pg-mon .cur small { color: var(--fg); }
+  .pg-wk { display: flex; align-items: baseline; gap: 8px; }
+  .pg-wk .num { font: 200 40px/1.05 var(--font); letter-spacing: -.02em; }
+  .pg-wk .osub { margin: 0; }
+  .pg-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 4px; }
+  .pg-days > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .pg-days b { font: 500 11.5px var(--font); color: var(--t2); min-height: 14px; }
+  .pg-days .col { height: 58px; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--hair); }
+  .pg-days small { font-size: 11px; color: var(--t3); } .pg-days .now small, .pg-days .now b { color: var(--fg); font-weight: 700; }
+  .pgs { display: flex; flex-direction: column-reverse; width: 70%; max-width: 26px; border-radius: 5px; overflow: hidden; }
+  .pgs i { display: block; min-height: 0; }
+  .l2 { background: var(--fg); } .l1 { background: rgba(255,255,255,.5); } .l0 { background: rgba(255,255,255,.2); }
+  .pgs, .pg-hb { gap: 2px; }   /* Abstand zwischen den Stufen, damit man sie unterscheidet */
+  :root.light .l1 { background: rgba(0,0,0,.42); } :root.light .l0 { background: rgba(0,0,0,.14); }
+  .pg-rec { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; margin-top: 4px; }
+  .pg-rec .v { font: 300 24px/1.1 var(--font); letter-spacing: -.01em; white-space: nowrap; }
+  .pg-rec .v small { font: 400 11px var(--font); color: var(--t2); margin-left: 3px; }
+  .pg-rec .l { font-size: 11.5px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pg-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--t2); margin: 8px 2px 0; }
+  .pg-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .pg-say { font-size: 15px; color: var(--t2); margin: 4px 2px 0; }
+  .pg-note { margin: 12px 2px 0; }
+  .pg-tab .pg-tr { display: grid; grid-template-columns: 1.35fr 1.05fr .8fr 1.15fr; gap: 6px; padding: 11px 14px; align-items: start; font-variant-numeric: tabular-nums; }
+  .pg-tab .pg-tr + .pg-tr { border-top: 1px solid var(--hair); }
+  .pg-tab .pg-tr.hd { font-size: 12px; color: var(--t3); padding-bottom: 6px; }
+  .pg-tab .pg-tr span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .pg-tab .pg-tr small { font-size: 11.5px; color: var(--t3); white-space: nowrap; }
+  .pg-tab .pg-tr .pg-d { font-size: 11px; padding: 1px 6px; }
+  .pg-wnav { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 10px; }
+  .pg-wnav button { background: none; color: var(--tint); font-size: 26px; min-width: 44px; min-height: 44px; border: 0; }
+  .pg-wnav button:disabled { color: var(--t3); opacity: .4; }
+  .pg-dl .pg-dr { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; padding: 10px 16px; min-height: 48px; }
+  .pg-dl .pg-dr + .pg-dr { border-top: 1px solid var(--hair); }
+  .pg-dr .d { display: flex; flex-direction: column; } .pg-dr .d small { font-size: 12px; color: var(--t3); }
+  .pg-dr .r { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 15px; white-space: nowrap; }
+  .pg-dr .r b { font-weight: 600; } .pg-dr .dim { color: var(--t3); }
+  .pg-dr.fut { opacity: .45; }
+  .pg-hb { display: flex; justify-content: flex-end; width: 100%; height: 6px; border-radius: 3px; overflow: hidden; }
+  .pg-hb i { display: block; height: 100%; }
+  .pg-sum { display: flex; justify-content: space-between; margin: 12px 2px 0; font-size: 13px; color: var(--t2); }
+  .pg-sum b { color: var(--fg); font-size: 17px; font-weight: 600; margin-right: 2px; }
+  .pg-12 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+  .pg-12 > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .pg-12 .col { height: 90px; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--hair); }
+  .pg-12.sm .col { height: 60px; }
+  .pg-12 .pgs { width: 80%; }
+  .pg-12 small { font-size: 10px; color: var(--t3); white-space: nowrap; min-height: 12px; }
+  
+  .pg-fr { gap: 12px; } .pg-fr .v { font-weight: 600; } .pg-fr .v small { font-weight: 400; color: var(--t2); }
+  .pgf { width: 30px; height: 30px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+  .pgf .e { fill: currentColor; stroke: none; }
+  .pgf.m1, .pgf.m2 { color: var(--t2); } .pgf.m4, .pgf.m5 { color: var(--fg); }
+  /* Fragen im Bericht */
+  .fq-q { font: 600 19px var(--font); margin: 22px 0 10px; }
+  .fq-q:first-child { margin-top: 6px; }
+  .fq-faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .fq-face { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 0 7px; border-radius: 14px; background: rgba(255,255,255,.07); color: rgba(255,255,255,.75); border: 1.5px solid transparent; min-height: 74px; }
+  .fq-face .pgf { width: 34px; height: 34px; }
+  .fq-face span { font-size: 11.5px; }
+  .fq-face.on { background: #fff; color: #000; }
+  .fq-rpe { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+  .fq-n { min-height: 44px; padding: 0; border-radius: 10px; background: rgba(255,255,255,.07); color: #fff; font: 600 15px var(--font); }
+  .fq-n.on { background: #fff; color: #000; }
+  .fq-l { display: flex; justify-content: space-between; font-size: 12px; color: rgba(255,255,255,.55); margin-top: 6px; }
+  .fq-l span:nth-child(2) { color: #fff; font-weight: 600; }
+  .rp-page .fq-face, .rp-page .fq-n { background: var(--c2); color: var(--fg); }
+  .rp-page .fq-face.on, .rp-page .fq-n.on { background: var(--fg); color: var(--bg); }
+  .rp-page .fq-l { color: var(--t2); } .rp-page .fq-l span:nth-child(2) { color: var(--fg); }
+  .rp-page .fq-q { font-size: 17px; }
 </style>
 </head>
 <body>
@@ -1342,6 +1518,13 @@
   <div id="labBody"></div>
 </div>
 
+<!-- v0.39: Fortschritt (Entwicklung, Belastung, Rekorde), progress.js -->
+<div id="tabProg" class="page" role="main" hidden>
+  <div id="progNav" class="nav"></div>
+  <h1 id="progTitle" class="large">Fortschritt</h1>
+  <div id="progBody"></div>
+</div>
+
 <div id="tabRank" class="page" role="main" hidden>
   <div class="nav"></div>
   <h1 class="large">Ladder</h1>
@@ -1404,24 +1587,35 @@
     <button class="cell" data-sub="subAI"><span class="grow">Angaben für die KI</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
 
-  <div class="group">
-    <p class="seglbl" aria-hidden="true">Erscheinungsbild</p>
-    <div id="lookSeg" class="seg lookseg" role="tablist" aria-label="Erscheinungsbild">
-      <button data-look="auto" role="tab">Automatisch</button><button data-look="light" role="tab">Hell</button><button data-look="dark" role="tab">Dunkel</button>
-    </div>
-    <p class="seglbl" aria-hidden="true">Sprache</p>
-    <div id="langSeg" class="seg lookseg" role="tablist" aria-label="Sprache">
-      <button data-lang="auto" role="tab">Automatisch</button><button data-lang="de" role="tab" lang="de">Deutsch</button><button data-lang="en" role="tab" lang="en">English</button>
-    </div>
-  </div>
 
   <div class="group">
+    <button class="cell" data-sub="subLook"><span class="grow">Darstellung und Sprache</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cell" data-sub="subData"><span class="grow">Daten und Sicherung</span><span id="setDataDue" class="val2"></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cell" data-sub="subLegal"><span class="grow">Datenschutz und Rechtliches</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
   <div id="themes" class="themes" hidden></div>
-  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.35</span></p>
+  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.39</span></p>
+  </div>
+
+  <!-- 17.12.: eine Ebene tiefer, damit die Einstellungen ohne Scrollen auf einen Bildschirm passen -->
+  <div id="subLook" class="sub" hidden>
+    <div class="nav"><button class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Einstellungen</button></div>
+    <h1 class="large">Darstellung</h1>
+    <div class="group">
+      <p class="seglbl" aria-hidden="true">Erscheinungsbild</p>
+      <div id="lookSeg" class="seg lookseg" role="tablist" aria-label="Erscheinungsbild">
+        <button data-look="auto" role="tab">Automatisch</button><button data-look="light" role="tab">Hell</button><button data-look="dark" role="tab">Dunkel</button>
+      </div>
+      <p class="seglbl" aria-hidden="true">Sprache</p>
+      <div id="langSeg" class="seg lookseg" role="tablist" aria-label="Sprache">
+        <button data-lang="auto" role="tab">Automatisch</button><button data-lang="de" role="tab" lang="de">Deutsch</button><button data-lang="en" role="tab" lang="en">English</button>
+      </div>
+      <p class="seglbl" aria-hidden="true">Bericht nach dem Training</p>
+      <div id="reportSeg" class="seg lookseg" role="tablist" aria-label="Bericht nach dem Training">
+        <button data-rep="story" role="tab">Story</button><button data-rep="page" role="tab">Seite</button>
+      </div>
+    </div>
   </div>
 
   <div id="subBody" class="sub" hidden>
@@ -1522,6 +1716,7 @@
 <nav class="tabbar" aria-label="Hauptbereiche"><div class="in">
   <button data-tab="train" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Übersicht</span></button>
   <button data-tab="go"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M10 2.5h4M12 2.5V6"/></svg><span>Training</span></button>
+  <button data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19.5h17"/><path d="M4.5 15.5l5-5 3.5 3.5 6.5-7"/><path d="M15 7h4.5v4.5"/></svg><span>Fortschritt</span></button>
   <button data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.3 15h9.4"/></svg><span>JumpersLab</span></button>
   <button data-tab="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="6" width="6" height="15" rx="1.5"/><rect x="2.5" y="11" width="6.5" height="10" rx="1.5"/><rect x="15" y="14" width="6.5" height="7" rx="1.5"/></svg><span>Ladder</span></button>
   <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
@@ -1669,21 +1864,9 @@
   </div>
 </div>
 
-<!-- ================= Zusammenfassung nach dem Training ================= -->
-<div id="sum" class="full" role="dialog" aria-modal="true" aria-label="Training gespeichert" hidden>
-  <div class="top"><span class="spacer"></span><button id="sumDone" class="navbtn" style="font-weight:600">Fertig</button></div>
-  <div id="sumDate" class="eyebrow" style="text-align:center"></div>
-  <h1 class="large" style="text-align:center;margin-bottom:12px">Training gespeichert</h1>
-  <div id="sumHero" class="sum-hero"></div>
-  <div id="sumTiles" class="tiles"></div>
-  <div id="sumCoach"></div>
-  <h2>Sprunghöhen</h2>
-  <div class="chartbox"><canvas id="sumChart" role="img" data-title="Sprunghöhen in diesem Training"></canvas></div>
-  <span class="spacer"></span>
-  <div class="bottom">
-    <button id="sumView" class="navbtn" style="align-self:center">Alle Werte ansehen</button>
-  </div>
-</div>
+<!-- v0.37: Trainingsbericht (report.js). Story = Standard, Seite = Wahl in den Einstellungen -->
+<div id="rstory" class="rp-story" role="dialog" aria-modal="true" aria-label="Trainingsbericht" hidden></div>
+<div id="rpage" class="full rp-page" role="dialog" aria-modal="true" aria-label="Trainingsbericht" hidden></div>
 
 <div id="learn" class="full" role="dialog" aria-modal="true" aria-label="Lernmodus" hidden>
   <div class="top">
@@ -1800,12 +1983,15 @@
 <div id="toast"></div>
 
 
-<script src="i18n-en.js?v=0.35b"></script>
-<script src="i18n.js?v=0.35"></script>
+<script src="i18n-en.js?v=0.39"></script>
+<script src="i18n.js?v=0.39"></script>
 <script src="variant.js"></script>
 <script src="native.js"></script>
-<script src="coach.js?v=0.35"></script>
-<script src="lab.js?v=0.35"></script>
-<script src="app.js?v=0.35"></script>
+<script src="coach.js?v=0.39"></script>
+<script src="lab.js?v=0.39"></script>
+<script src="app.js?v=0.39"></script>
+<script src="workout.js?v=0.39"></script>
+<script src="progress.js?v=0.39"></script>
+<script src="report.js?v=0.39"></script>
 </body>
 </html>

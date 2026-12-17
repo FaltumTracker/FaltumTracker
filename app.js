@@ -13,7 +13,8 @@ const STATS_UUID = 'a1b20002-5c1d-4e8b-9f00-766f6c6c6579';
 const EVENT_UUID = 'a1b20003-5c1d-4e8b-9f00-766f6c6c6579';   // v2
 const CTRL_UUID  = 'a1b20004-5c1d-4e8b-9f00-766f6c6c6579';   // v2
 const V1_DELAY_MS = 80;    // v1: so lange nach der Landung sendet die Firmware
-const PAIR_MS     = 250;   // Landungen links/rechts innerhalb dieser Zeit = ein beidbeiniger Sprung
+const PAIR_MS     = 400;   // Landungen links/rechts höchstens so weit auseinander = ein beidbeiniger Sprung
+const PAIR_OVERLAP_MS = 100;   // ... und beide Füße mindestens so lange gleichzeitig in der Luft (v0.38)
 const G = 9.81;
 
 const TYPES = ['Angriff', 'Block', 'Aufschlag', 'Andere'];   // Zuspiel kommt mit dem Armsensor
@@ -340,6 +341,7 @@ function onEvent(s, dv) {
     }
     return onSync(s, dv.getUint32(1, true), dv.byteLength >= 7 ? dv.getUint16(5, true) : null);
   }
+  if (type === 10) { if (window.FaltumWorkout) FaltumWorkout.frame(s, dv); return; }   // v0.36: Workout-Strom (Firmware v3.6), nur live
   if (!s.offs.length) { (s.early ||= []).push(dv); return; }   // erst Zeitsignal abwarten
   const evT = dv.getUint32(1, true);
   if (type === 8) return onReplayEnd(s, evT);
@@ -585,11 +587,22 @@ function addStep(st) {
   }
   if (session && st[S_T] >= session.start - 5000 && !inPause(session, st[S_T])) { insertSorted(session.steps, st, x => x[S_T]); session.v2 = true; markDirty(); }
   syncTestStep(st);
+  if (window.FaltumWorkout) FaltumWorkout.takeStep(st);      // v0.36: Belastung im Workout
   if (calib) { calib.count++; calib.sides.add(st[S_SIDE]); $('btnCalib').textContent = `Fertig (${calib.count} Schritte)`; }
 }
 
+// v0.38: Zwei Meldungen gehören zu einem Sprung, wenn sie von verschiedenen Schuhen kommen, die Landungen
+// höchstens PAIR_MS auseinander liegen und beide Flugphasen sich um mindestens PAIR_OVERLAP_MS überschneiden.
+// Bis v0.37 zählte nur der Landeabstand (250 ms). Am 08.12. landete ein Angriff mit 339 ms Versatz,
+// daraus wurden zwei Einzelfuß-Sprünge, einer davon mit fast 1 m Höhe.
+function pairable(a, b) {
+  if (a.sensor === b.sensor || Math.abs(a.at - b.at) > PAIR_MS) return false;
+  const overlap = Math.min(a.at, b.at) - Math.max(a.at - a.flight, b.at - b.flight);
+  return overlap >= PAIR_OVERLAP_MS;
+}
+
 function footEvent(ev) {
-  if (pending && pending.ev.sensor !== ev.sensor && Math.abs(ev.at - pending.ev.at) <= PAIR_MS) {
+  if (pending && pairable(pending.ev, ev)) {
     clearTimeout(pending.timer);
     const a = pending.ev; pending = null;
     commitJump(buildPair(a, ev));
@@ -620,7 +633,7 @@ function commitSingle(ev) {
       const j = session.jumps[i];
       if (j.at < ev.at - PAIR_MS - 2000) break;
       if (j.sensors && j.sensors.length === 1 && j.sensors[0] !== ev.sensor && (j.feet === 'L' || j.feet === 'R')
-          && j.feet !== ev.side && Math.abs(j.at - ev.at) <= PAIR_MS) { mergeInto(j, ev); return; }
+          && j.feet !== ev.side && pairable({ sensor: j.sensors[0], at: j.at, flight: j.flight }, ev)) { mergeInto(j, ev); return; }
     }
   }
   const j = commitJump({ at: ev.at, feet: ev.side, h: ev.h, flight: ev.flight, peak: ev.peak,
@@ -649,7 +662,7 @@ function checkSingle(j) {
   if (active) {
     const to = j.at - j.flight;
     const during = S.some(s => s[S_SIDE] === oc && s[S_T] > to + 50 && s[S_T] < j.at - 50);
-    const landed = S.some(s => s[S_SIDE] === oc && s[S_T] >= j.at - 200 && s[S_T] <= j.at + 250);
+    const landed = S.some(s => s[S_SIDE] === oc && s[S_T] >= j.at - 200 && s[S_T] <= j.at + PAIR_MS);
     bad = during || !landed;
   }
   const before = !!j.autoFake;
@@ -717,6 +730,8 @@ async function recorrectAll() {
 
 function commitJump(j) {
   correctHeight(j);
+  // v0.36: Während eines Workouts im JumpersLab zählt der Sprung dort und startet kein Volleyball-Training
+  if (!session && window.FaltumWorkout && FaltumWorkout.takeJump(j)) return null;
   if (!session) {
     if (askRestart) { offerRestart(j); return j; }   // nach "Training beenden" nicht sofort neu starten
     startSession(true);
@@ -999,6 +1014,7 @@ function offerRestart(j) {
   restartBuf = restartBuf.filter(x => x.at > now - 60000);
   restartBuf.push(j);
   if (now < restartMute || !$('againBg').hidden) return;
+  if (typeof reportOpen === 'function' && reportOpen()) return;   // v0.37: nicht über den Trainingsbericht legen, closeReport fragt danach
   const n = restartBuf.length;
   $('againTitle').textContent = n === 1 ? 'Gerade wurde ein Sprung erkannt. Neues Training starten?' : `Gerade wurden ${n} Sprünge erkannt. Neues Training starten?`;
   $('againBg').hidden = false;
@@ -1751,9 +1767,9 @@ function setStatView(v) {
 
 function switchTab(t) {
   tab = t;
-  for (const [k, id] of [['train', 'tabTrain'], ['go', 'tabGo'], ['lab', 'tabLab'], ['hist', 'tabHist'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
+  for (const [k, id] of [['train', 'tabTrain'], ['go', 'tabGo'], ['lab', 'tabLab'], ['hist', 'tabHist'], ['prog', 'tabProg'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
   // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf in der Mitte ist kein Tab
-  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === (['rank', 'go', 'lab'].includes(t) ? t : t === 'hist' && histFrom === 'go' ? 'go' : 'train') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === (['rank', 'go', 'lab', 'prog'].includes(t) ? t : t === 'hist' && histFrom === 'go' ? 'go' : 'train') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (t === 'set') { fillSettings(); closeSub(); }
   if (t === 'hist') $('tabHist').dataset.v = statView;
   if (t === 'hist') { renderStatsTab(); countUp($('statTiles')); }
@@ -1761,6 +1777,8 @@ function switchTab(t) {
   if (t === 'train') requestAnimationFrame(() => renderCharts(view()));
   if (t === 'go') renderGo();
   if (t === 'lab' && window.renderLab) renderLab();
+  if (t === 'prog' && window.renderProgress) { if (switchTab.last === 'prog') pgView = 'home'; renderProgress(); }   // v0.39
+  switchTab.last = t;
   if (session) { document.querySelector('.tabbar').classList.toggle('running', liveOpen && t === 'train' && !viewed); renderRunBar(); }
   window.scrollTo(0, 0);
 }
@@ -1788,28 +1806,9 @@ async function dropEnd() {
 async function confirmEnd() {
   $('endBg').hidden = true;
   const s = await stopSession();
-  if (s) showSummary(s);
+  // v0.37: Trainingsbericht (report.js) statt des kleinen Fensters. Story oder Seite, je nach Einstellung.
+  if (s) openReport(s);
 }
-const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"/></svg>';
-function showSummary(ses) {
-  const r = analyze(ses), tips = coachSession(ses), pb = tips.some(x => x.c === 'pb');
-  $('sumDate').textContent = new Date(ses.start).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  // v0.33: Abzeichen grün mit Abstand zum alten Bestwert
-  const old = bestBefore(ses.start, ses), up = pb && old != null && r.best > old;
-  $('sumHero').innerHTML = (pb ? `<span class="badge pb">neuer Bestwert${up ? ' +' + nf(r.best - old) + ' cm' : ''}</span>` : '') +
-    (up ? `<div class="was">vorher ${nf(old)} cm</div>` : '') +
-    `<div class="v"><span data-n="${r.best}" data-d="1">${nf(r.best)}</span><small>cm</small></div><div class="l">Bester Sprung</div>`;
-  $('sumTiles').innerHTML = [['Sprünge', `<span data-n="${r.n}">${r.n}</span>`], ['Schnitt', `<span data-n="${r.avg}" data-d="1">${nf(r.avg)}</span><small> cm</small>`], ['Dauer', fmtDur(durOf(ses))]]
-    .map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
-  // eine Aussage reicht; den Bestwert zeigt schon das Abzeichen oben
-  $('sumCoach').innerHTML = coachCard(tips.filter(x => !(pb && x.c === 'pb')).slice(0, 1));
-  $('sum').hidden = false; document.body.style.overflow = 'hidden';
-  countUp($('sum')); haptic(pb ? 'success' : 'medium');
-  sumSes = ses;
-  requestAnimationFrame(() => { const J = jumpsOf(ses).slice(-80); barChart($('sumChart'), J.map(j => j.h), J.map(j => TYPE_COL[typeOf(j)]), 20); });
-}
-let sumSes = null;
-function closeSummary() { $('sum').hidden = true; document.body.style.overflow = ''; }
 
 // ---------- Einstieg ----------
 // 1 Marke, 2 Höhe (Beispiel), 3 Trends (Beispiel), 4 Profil (nur App), 5 Bluetooth. Aus den Einstellungen nur 1 bis 3.
@@ -2088,7 +2087,7 @@ function renderMotiv(list) {
   const r1 = v => v == null ? null : Math.round(v * 10) / 10;
   const a = r1(top5(inR(now - 28 * DAY, now + 1))), b = r1(top5(inR(now - 56 * DAY, now - 28 * DAY)));
   if (a != null && b != null && a - b >= 0.5) c.push({ w: 3 + (a - b), t: `Du springst höher als vor einem Monat.`,
-    b: `Top 5 der letzten 4 Wochen ${nf(a, 1)} cm, davor ${nf(b, 1)} cm (+${nf(r1(a - b), 1)} cm)` });
+    b: `Top 5: ${nf(a, 1)} cm, in den 4 Wochen davor ${nf(b, 1)} cm` });   // 17.12. kürzer: passt auf eine Zeile, Übersicht ohne Scrollen
   // 2) Bestwert in den letzten 14 Tagen
   const all = hsOf(list), best = all.length ? Math.max(...all) : null, bRec = hsOf(inR(now - 14 * DAY, now + 1)), bOld = hsOf(inR(0, now - 14 * DAY));
   if (best != null && bRec.length && bOld.length && Math.max(...bRec) >= best && best > Math.max(...bOld)) c.push({ w: 4, t: `Neuer Bestwert in den letzten zwei Wochen.`,
@@ -2571,6 +2570,8 @@ function startDemo() {
   };
   const tick = () => {
     if (!sensors.has('demo-L')) return;
+    // v0.36: Während eines Workouts erzeugt workout.js passende Bewegungen, hier keine Volleyball-Sprünge
+    if (window.FaltumWorkout && FaltumWorkout.active() && tab === 'lab') { L.demoTimer = setTimeout(tick, 2000); return; }
     const kind = Math.random();
     const now = Date.now();
     let steps = [], h, sideways = false;
@@ -3196,7 +3197,11 @@ async function importBackup(file) {
     const jumps = s.jumps.slice(0, IMPORT_MAX.jumps).filter(j => j && typeof j === 'object' && num(j.h) && num(j.at))
       .map(j => ({ ...plainFields(j), label: TYPES.includes(j.label) ? j.label : null, pred: null, app: null }));
     if (!jumps.length) continue;
-    fresh.push({ ...plainFields(s), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: num(s.end) ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0,
+    // v0.39: Antworten aus dem Bericht (Gesicht 1–5, Anstrengung 1–10)
+    const fl = s.feel && typeof s.feel === 'object' ? s.feel : null;
+    const feel = fl && ((Number.isInteger(fl.mood) && fl.mood >= 1 && fl.mood <= 5) || (Number.isInteger(fl.rpe) && fl.rpe >= 1 && fl.rpe <= 10))
+      ? { mood: Number.isInteger(fl.mood) && fl.mood >= 1 && fl.mood <= 5 ? fl.mood : null, rpe: Number.isInteger(fl.rpe) && fl.rpe >= 1 && fl.rpe <= 10 ? fl.rpe : null, at: num(fl.at) ? fl.at : s.start } : undefined;
+    fresh.push({ ...plainFields(s), ...(feel ? { feel } : {}), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: num(s.end) ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0,
                  pauses: Array.isArray(s.pauses) ? s.pauses.slice(0, 500).filter(q => Array.isArray(q) && num(q[0]) && num(q[1]) && q[1] >= q[0]).map(q => [q[0], q[1]]) : [] });
     have.add(s.start);
   }
@@ -3676,6 +3681,7 @@ function goTrain() {
 function handleBack() {
   const open = id => $(id) && !$(id).hidden;
   if (tab === 'lab' && !OVERLAYS.some(open) && window.labBack && labBack()) return;   // v0.34: JumpersLab eine Ebene zurück
+  if (tab === 'prog' && !OVERLAYS.some(open) && pgView !== 'home') return pgOpen('home');   // v0.39: Detailseite zurück zu Fortschritt
   if (session && liveOpen && tab === 'train' && !viewed && !OVERLAYS.some(open)) return minimizeLive();   // v0.34: Training läuft weiter, App bleibt benutzbar
   if (open('infoBg')) return closeInfo();
   if (open('exportBg')) return closeExport();
@@ -3686,7 +3692,7 @@ function handleBack() {
   if (open('detBg')) { $('detBg').hidden = true; return; }
   if (open('shareBg')) return closeShare();
   if (open('jdet')) return closeJump();
-  if (open('sum')) return closeSummary();
+  if (open('rstory') || open('rpage')) return closeReport();
   if (open('learn')) return closeLearn();
   if (open('profiles') && profile) return closeProfiles();
   if (open('calib')) return closeCalib(false);
@@ -3720,7 +3726,7 @@ function measureTextZoom() {
 // Öffnet sich ein Blatt oder eine Vollbild-Seite, springt der Fokus hinein (sonst liest VoiceOver/TalkBack
 // weiter die Seite darunter vor). Beim Schließen kommt er dorthin zurück, wo er vorher war.
 // Escape schließt wie die Android-Zurück-Taste (handleBack), aber nur Blätter und Unterseiten, nie die App.
-const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'jdet', 'sum', 'learn', 'profiles', 'calib', 'connect', 'onb'];
+const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'jdet', 'learn', 'profiles', 'calib', 'connect', 'onb'];
 function initOverlayFocus() {
   const prev = new Map();
   const focusable = el => [...el.querySelectorAll('button, [href]')]   // keine Eingabefelder: sonst springt die Tastatur auf
@@ -3809,8 +3815,6 @@ async function init() {
   $('endYes').onclick = confirmEnd; $('endDrop').onclick = dropEnd;
   $('endNo').onclick = () => { $('endBg').hidden = true; };
   $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
-  $('sumDone').onclick = closeSummary;
-  $('sumView').onclick = () => { closeSummary(); if (sumSes) openSaved(sumSes); };
   $('btnCsv').onclick = () => viewed && exportCsv(viewed);
   document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light');
     if (session && b.dataset.tab === 'go') { openLive(); return; }   // v0.34: Training-Tab führt zum laufenden Training

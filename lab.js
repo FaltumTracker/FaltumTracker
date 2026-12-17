@@ -3,7 +3,9 @@
 // Regeln: keine Ergebnis- oder Gesundheitsversprechen, Funktion statt Ergebnis. Die Messung bleibt ohne Abo,
 // nur JumpersLab Plus ist ein Abo. Die Paywall ist eine Demo: Es fließt kein Geld, „Freischalten“ setzt nur einen Merker.
 // Nachgebessert 13.12.: In der veröffentlichten App (Variante 'release') gibt es kein Demo-Abo, dort steht nur „kommt später“.
-// Später optional: Übungen mit Sprüngen (z. B. Fußgelenk-Hops) zählen die Sensoren am Schuh mit (Merker sensor: true).
+// v0.36 (14.12.2026): Workout. Jede Übung mit Sätzen hat einen Start-Knopf, die Sensoren zählen mit (workout.js).
+// Merker m je Übung: jump = Sprünge zählen, tilt = Fuß kippt (Firmware v3.6), hand = von Hand eintragen.
+// Dazu „Freies Workout“ ohne Programm und die Belastung der Woche. JumpersLab bleibt auf Sprunghöhe ausgerichtet (Poldi, 14.12.).
 (function () {
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -19,26 +21,38 @@
   const EX = {
     mob:   { n: 'Hüfte und Sprunggelenk mobilisieren', d: 'Ausfallschritt mit Drehung, dann Fußgelenkkreisen. Ruhig und ohne Schwung.', r: '1 × 60 s je Seite' },
     jog:   { n: 'Lockeres Einlaufen', d: 'Auf der Stelle oder durch die Halle, mit Hopserlauf und Seitgalopp.', r: '3 min' },
-    sq:    { n: 'Kniebeuge', d: 'Füße hüftbreit, Knie zeigen in Richtung Zehen, Rücken gerade. Langsam runter, zügig hoch.', r: '3 × 10', p: '60 s' },
-    lun:   { n: 'Ausfallschritt', d: 'Großer Schritt nach vorn, hinteres Knie Richtung Boden, vorderes Knie über dem Fuß.', r: '3 × 8 je Bein', p: '60 s' },
-    calf:  { n: 'Wadenheben', d: 'Auf einer Stufe, langsam hoch auf die Zehen und kontrolliert ab.', r: '3 × 12', p: '45 s' },
+    sq:    { n: 'Kniebeuge', d: 'Füße hüftbreit, Knie zeigen in Richtung Zehen, Rücken gerade. Langsam runter, zügig hoch.', r: '3 × 10', p: '60 s', m: 'hand' },
+    lun:   { n: 'Ausfallschritt', d: 'Großer Schritt nach vorn, hinteres Knie Richtung Boden, vorderes Knie über dem Fuß.', r: '3 × 8 je Bein', p: '60 s', m: 'tilt' },
+    calf:  { n: 'Wadenheben', d: 'Auf einer Stufe, langsam hoch auf die Zehen und kontrolliert ab.', r: '3 × 12', p: '45 s', m: 'tilt' },
     brid:  { n: 'Hüftheben', d: 'Rückenlage, Füße aufgestellt, Hüfte anheben bis Knie, Hüfte und Schulter eine Linie bilden.', r: '3 × 12', p: '45 s' },
     plank: { n: 'Unterarmstütz', d: 'Körper gerade halten, Bauch und Po fest. Nicht ins Hohlkreuz fallen.', r: '3 × 30 s', p: '30 s' },
     bal:   { n: 'Einbeinstand', d: 'Auf einem Bein stehen, Knie leicht gebeugt. Schwerer: Augen zu oder weicher Untergrund.', r: '3 × 30 s je Bein', p: '30 s' },
     snap:  { n: 'Landen lernen', d: 'Aus dem Zehenstand schnell in eine leise, stabile Landung fallen lassen. Knie über den Füßen, Hüfte nach hinten.', r: '3 × 6', p: '60 s' },
-    pogo:  { n: 'Fußgelenk-Hops', d: 'Kleine, schnelle Sprünge fast nur aus den Fußgelenken. Knie fast gestreckt, kurzer Bodenkontakt.', r: '3 × 15', p: '60 s', s: true },
-    sqj:   { n: 'Strecksprung', d: 'Aus der halben Kniebeuge kraftvoll nach oben springen, Arme mitnehmen, leise landen.', r: '3 × 6', p: '90 s', s: true },
-    cmj:   { n: 'Sprung mit Ausholbewegung', d: 'Schnell in die Hocke, Arme nach hinten, sofort hochspringen. Wie beim Block, nur ohne Netz.', r: '4 × 5', p: '90 s', s: true },
-    lat:   { n: 'Seitliche Sprünge', d: 'Über eine Linie seitlich hin und her springen, kurzer Bodenkontakt, Blick nach vorn.', r: '3 × 20 s', p: '60 s', s: true },
-    broad: { n: 'Weitsprung aus dem Stand', d: 'Beidbeinig nach vorn springen und stabil landen. Erst stehen bleiben, dann der nächste.', r: '3 × 5', p: '90 s' },
-    tuck:  { n: 'Hocksprung', d: 'Hoch springen und die Knie Richtung Brust ziehen. Nur, wenn die Landung sicher klappt.', r: '3 × 5', p: '90 s', s: true },
-    appr:  { n: 'Anlaufsprung', d: 'Angriffsanlauf mit zwei oder drei Schritten, Absprung beidbeinig, Arme schwungvoll.', r: '4 × 4', p: '90 s', s: true },
-    blk:   { n: 'Blocksprung mit Seitschritt', d: 'Zwei Seitschritte am Netz entlang, dann Blocksprung mit Händen nach oben.', r: '3 × 6', p: '90 s', s: true },
+    pogo:  { n: 'Fußgelenk-Hops', d: 'Kleine, schnelle Sprünge fast nur aus den Fußgelenken. Knie fast gestreckt, kurzer Bodenkontakt.', r: '3 × 15', p: '60 s', m: 'jump' },
+    sqj:   { n: 'Strecksprung', d: 'Aus der halben Kniebeuge kraftvoll nach oben springen, Arme mitnehmen, leise landen.', r: '3 × 6', p: '90 s', m: 'jump' },
+    cmj:   { n: 'Sprung mit Ausholbewegung', d: 'Schnell in die Hocke, Arme nach hinten, sofort hochspringen. Wie beim Block, nur ohne Netz.', r: '4 × 5', p: '90 s', m: 'jump' },
+    lat:   { n: 'Seitliche Sprünge', d: 'Über eine Linie seitlich hin und her springen, kurzer Bodenkontakt, Blick nach vorn.', r: '3 × 20 s', p: '60 s', m: 'jump' },
+    broad: { n: 'Weitsprung aus dem Stand', d: 'Beidbeinig nach vorn springen und stabil landen. Erst stehen bleiben, dann der nächste.', r: '3 × 5', p: '90 s', m: 'jump' },
+    tuck:  { n: 'Hocksprung', d: 'Hoch springen und die Knie Richtung Brust ziehen. Nur, wenn die Landung sicher klappt.', r: '3 × 5', p: '90 s', m: 'jump' },
+    appr:  { n: 'Anlaufsprung', d: 'Angriffsanlauf mit zwei oder drei Schritten, Absprung beidbeinig, Arme schwungvoll.', r: '4 × 4', p: '90 s', m: 'jump' },
+    blk:   { n: 'Blocksprung mit Seitschritt', d: 'Zwei Seitschritte am Netz entlang, dann Blocksprung mit Händen nach oben.', r: '3 × 6', p: '90 s', m: 'jump' },
     drop:  { n: 'Niedersprung', d: 'Von einer niedrigen Kiste heruntersteigen und leise landen, ohne direkt weiterzuspringen.', r: '3 × 5', p: '90 s' },
-    sls:   { n: 'Einbeinige Kniebeuge zur Bank', d: 'Auf einem Bein langsam auf eine Bank setzen und wieder aufstehen. Knie bleibt über dem Fuß.', r: '3 × 6 je Bein', p: '60 s' },
+    sls:   { n: 'Einbeinige Kniebeuge zur Bank', d: 'Auf einem Bein langsam auf eine Bank setzen und wieder aufstehen. Knie bleibt über dem Fuß.', r: '3 × 6 je Bein', p: '60 s', m: 'hand' },
+    // v0.36: Übungen aus Poldis Liste (14.12.)
+    box:   { n: 'Box Jump', d: 'Beidbeinig auf eine stabile Kiste springen, oben ganz aufrichten, dann heruntersteigen, nicht springen.', r: '4 × 5', p: '90 s', m: 'jump' },
+    rope:  { n: 'Seilspringen', d: 'Locker auf den Fußballen springen, Knie leicht gebeugt, Seil aus den Handgelenken drehen.', r: '3 × 40', p: '60 s', m: 'jump' },
+    depth: { n: 'Depth Jump', d: 'Von einer niedrigen Kiste fallen lassen, beidbeinig landen und sofort so hoch wie möglich abspringen. Nur mit sicherer Landung.', r: '3 × 5', p: '120 s', m: 'jump' },
+    bss:   { n: 'Bulgarian Split Squat', d: 'Hinterer Fuß auf einer Bank, vorderes Bein beugen, bis der Oberschenkel waagrecht ist. Knie über dem Fuß.', r: '3 × 8 je Bein', p: '60 s', m: 'hand' },
     cool:  { n: 'Lockern und Dehnen', d: 'Waden, Oberschenkel vorn und hinten, Hüfte. Jeweils ruhig halten.', r: '5 min' }
   };
   const WARM = ['jog', 'mob'];
+  // Freies Workout: Sprungübungen und Beinkraft (Poldi, 14.12.)
+  const FREE = ['box', 'sqj', 'cmj', 'tuck', 'depth', 'rope', 'pogo', 'broad', 'calf', 'lun', 'sq', 'bss'];
+  const W = () => window.FaltumWorkout;
+  const SENS_TAG = e => e.m === 'jump' || e.m === 'tilt' ? '<span class="sens">Sensor</span>' : '';
+  // Belastung je Tag dieser Woche (Montag bis Sonntag)
+  const weekLoad = () => { const d = new Date(); d.setHours(0, 0, 0, 0); const mon = d.getTime() - ((d.getDay() + 6) % 7) * 864e5;
+    const days = Array(7).fill(0); (st.wo || []).forEach(w => { const i = Math.floor((w.at - mon) / 864e5); if (i >= 0 && i < 7) days[i] += w.load || 0; }); return days; };
 
   // ---------- Programme (Beispiele) ----------
   const PROG = [
@@ -92,6 +106,12 @@
     if (view.v === 'prog') { nav.innerHTML = back('home'); el.innerHTML = prog(PROG.find(p => p.id === view.id)); }
     if (view.v === 'ses') { nav.innerHTML = back('prog'); el.innerHTML = ses(PROG.find(p => p.id === view.id), view.i); }
     if (view.v === 'pay') { nav.innerHTML = back(view.from || 'home'); el.innerHTML = pay(); }
+    if (view.v === 'free') { nav.innerHTML = back('home'); el.innerHTML = free(); }
+    if (view.v === 'run') {
+      if (!W() || !W().active()) { view = view.ret || { v: 'home' }; return render(); }
+      nav.innerHTML = W().phase() === 'set' ? '' : `<button class="navback" data-back="run">${BACK}${view.ret && view.ret.v === 'ses' ? 'Einheit' : 'Zurück'}</button>`;
+      el.innerHTML = W().html(); W().upd();
+    }
     $('labTitle').hidden = view.v !== 'home';
     window.scrollTo(0, 0);
   }
@@ -109,7 +129,8 @@
     const hero = `<section class="otile labhero"><div class="lhart" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i${i < Math.min(12, sp) ? ' class="on"' : ''}></i>`).join('')}</div>` +
       `<div class="lhtx"><div class="pmeta">Als Nächstes</div><div class="lhtitle">${esc(nx.s.t)}</div><div class="pmeta">${esc(nx.p.t)} · ${nx.s.min} min · ${nx.s.ex.length} Übungen</div>` +
       `<div class="pmeta lhst"><b>${sp}</b> ${sp === 1 ? 'Sprosse' : 'Sprossen'} · <b>${wk}</b> ${wk === 1 ? 'Woche' : 'Wochen'} in Folge</div>` +
-      `<button class="goplaywide lhgo" data-next="1">Einheit ansehen</button></div></section>`;
+      // v0.36: zweiter Knopf fürs freie Workout (in der Programmliste hätte die Seite gescrollt)
+      `<div class="lhbtns"><button class="goplaywide lhgo" data-next="1">Einheit ansehen</button><button class="gobtn lhgo2" data-act="free">Workout</button></div></div></section>`;
     // 13.12.: weniger Scrollen. Programme als Liste, die Beschreibung steht auf der Seite des Programms
     return hero + pc +
       `<div class="osec"><span class="lbl">Programme</span></div><div class="group plist">` +
@@ -135,10 +156,24 @@
     return `<h1 class="large">${esc(s.t)}</h1><div class="pmeta big">${esc(p.t)} · etwa ${s.min} min</div>${NOTE}` +
       `<div class="exlist">` + s.ex.map((k, n) => { const e = EX[k];
         return `<details class="otile ex"><summary><span class="exn">${n + 1}</span><span class="grow"><span class="exname">${esc(e.n)}</span>` +
-          `<span class="pmeta">${esc(e.r)}${e.p ? ' · Pause ' + e.p : ''}</span></span>${e.s ? '<span class="sens" title="Später mit Sensor">Sensor bald</span>' : ''}</summary>` +
-          `<p class="labt">${esc(e.d)}</p></details>`; }).join('') + `</div>` +
-      `<p class="labnote">Hör bei Schmerzen sofort auf. Sensor bald: Diese Übungen sollen später optional die Sensoren am Schuh mitzählen.</p>` +
+          `<span class="pmeta">${esc(e.r)}${e.p ? ' · Pause ' + e.p : ''}</span></span>${SENS_TAG(e)}</summary>` +
+          `<p class="labt">${esc(e.d)}</p>${W() && W().plan(e) ? `<button class="gobtn wostart" data-run="${k}">Starten</button>` : ''}</details>`; }).join('') + `</div>` +
+      `<p class="labnote">Hör bei Schmerzen sofort auf. Sensor: Bei diesen Übungen zählen die Sensoren am Schuh mit, wenn sie verbunden sind.</p>` +
       `<button class="goplaywide" data-act="done">Einheit erledigt</button>`;
+  }
+
+  // v0.36: Freies Workout, oben die Belastung der Woche
+  function free() {
+    const days = weekLoad(), max = Math.max(1, ...days), sum = Math.round(days.reduce((a, b) => a + b, 0));
+    const today = (new Date().getDay() + 6) % 7, loc = typeof LOC !== 'undefined' ? LOC : 'de-DE';
+    const DN = Array.from({ length: 7 }, (_, i) => new Date(2026, 0, 5 + i).toLocaleDateString(loc, { weekday: 'narrow' }));   // 5.1.2026 ist ein Montag
+    return `<h1 class="large">Freies Workout</h1><div class="pmeta big">Übung wählen, die Sensoren zählen mit</div>` +
+      `<section class="otile"><div class="ohead"><span class="lbl">Belastung diese Woche</span><span class="pmeta"><b>${sum}</b></span></div>` +
+      `<div class="wobars" aria-label="Belastung je Tag">${days.map((v, i) => `<div class="wob${i === today ? ' td' : ''}"><i style="height:${Math.round(v / max * 100)}%"></i><span>${DN[i]}</span></div>`).join('')}</div></section>` +
+      `<div class="group plist">` + FREE.map(k => { const e = EX[k];
+        return `<button class="cell" data-run="${k}"><span class="grow"><span class="pt">${esc(e.n)}</span><span class="pmeta">${esc(e.r)}${e.p ? ' · Pause ' + e.p : ''}</span></span>` +
+          `${SENS_TAG(e)}<span class="oarrow" aria-hidden="true">${CHEV}</span></button>`; }).join('') + `</div>` +
+      `<p class="labnote">Belastung ist die Summe aller Aufpralle in g, die die Sensoren in den Sätzen gemessen haben. Hör bei Schmerzen sofort auf.</p>`;
   }
 
   // Pflichtangaben für ein Abo (Stand 12.12.2026, vor Veröffentlichung anwaltlich prüfen lassen):
@@ -182,8 +217,15 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest('[data-prog],[data-ses],[data-act],[data-back],[data-plan],[data-sub],[data-next]'); if (!t) return;
+    const t = e.target.closest('[data-prog],[data-ses],[data-act],[data-back],[data-plan],[data-sub],[data-next],[data-run],[data-wo]'); if (!t) return;
     const d = t.dataset;
+    if (d.wo) { W() && W().onAct(d.wo); return; }
+    if (d.run) {
+      const ret = view.v === 'ses' ? { v: 'ses', id: view.id, i: view.i } : { v: 'free' };
+      if (!W() || !W().open(d.run, EX[d.run], { prog: view.v === 'ses' ? view.id : null, back: ret })) return;
+      view = { v: 'run', ret }; hap('light'); render(); return;
+    }
+    if (d.back === 'run') { W() && W().close(); view = view.ret || { v: 'home' }; hap('light'); render(); return; }
     if (d.sub) { window.switchTab('set'); window.openSub(d.sub); return; }
     if (d.next) { const nx = nextUp(); view = { v: 'ses', id: nx.p.id, i: nx.i }; }
     else if (d.prog) { const p = PROG.find(x => x.id === d.prog); view = locked(p) && p.s.length === 1 ? { v: 'pay', from: 'home' } : { v: 'prog', id: p.id }; }
@@ -195,6 +237,7 @@
     else if (d.act === 'unplus') { st.plus = false; save(); }
     else if (d.act === 'restore') { alert(plus() ? 'Plus ist schon aktiv (Demo).' : 'In der Demo gibt es keine Käufe zum Wiederherstellen.'); return; }
     else if (d.act === 'disc') { st.ok = false; save(); }
+    else if (d.act === 'free') view = { v: 'free' };
     else if (d.act === 'done') { (st.done[view.id] = st.done[view.id] || []).push(Date.now()); st.last = view.id; save(); hap('success'); view = { v: 'prog', id: view.id }; }
     else return;
     hap('light'); render();
@@ -202,13 +245,20 @@
 
   // Zurück-Taste: im JumpersLab eine Ebene zurück. true = erledigt
   window.labBack = () => {
-    if (view.v === 'ses') view = { v: 'prog', id: view.id };
+    if (view.v === 'run') { if (W() && W().phase() === 'set') return true; W() && W().close(); view = view.ret || { v: 'home' }; }
+    else if (view.v === 'free') view = { v: 'home' };
+    else if (view.v === 'ses') view = { v: 'prog', id: view.id };
     else if (view.v === 'pay') view = view.from === 'prog' ? { v: 'prog', id: view.id } : { v: 'home' };
     else if (view.v === 'prog') view = { v: 'home' };
     else return false;
     render(); return true;
   };
   window.renderLab = render;
+  // Workout (workout.js): Anzeige neu bauen, Ergebnis speichern, nach „Fertig“ zurück
+  window.renderLabWorkout = () => { if (view.v === 'run') render(); };
+  window.labSaveWorkout = w => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); save(); };
+  window.labWorkoutClosed = ctx => { view = ctx && ctx.back || { v: 'home' }; render(); };
+  window.labWorkouts = () => (st.wo || []).slice();
   window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, prog: nx.p.t, min: nx.s.min, n: nx.s.ex.length, sp: sprossen() }; };
   window.labOpenNext = () => { const nx = nextUp(); view = st.ok ? { v: 'ses', id: nx.p.id, i: nx.i } : { v: 'home' }; };
   document.addEventListener('DOMContentLoaded', () => { const b = $('labBody'); if (b) b.addEventListener('click', onClick); $('labNav') && $('labNav').addEventListener('click', onClick); render(); });
