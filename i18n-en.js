@@ -341,7 +341,7 @@ self.I18N_EN = { exact: {
 'JumpersLab Plus kommt später. Bis dahin sind die Programme mit dem Zusatz „frei“ offen.': 'JumpersLab Plus comes later. Until then the programmes marked "free" are open.',
 'Jährlich': 'Yearly', '12 Monate · 2,50 € pro Monat': '12 months · €2.50 per month', 'Monatlich': 'Monthly', '1 Monat': '1 month',
 'Demo: Es wird nichts gekauft und nichts abgerechnet. Preise sind Beispielpreise.': 'Demo: nothing is bought and nothing is charged. Prices are sample prices.',
-'Plus in der Demo freischalten': 'Unlock Plus in the demo',
+'Plus in der Demo freischalten': 'Unlock Plus in the demo', 'Mit Plus freischalten': 'Unlock with Plus', 'Mehr zu JumpersLab Plus': 'More about JumpersLab Plus', 'Programm': 'Programme',
 'Preise inklusive Mehrwertsteuer. Das Abo verlängert sich automatisch um die gewählte Laufzeit, wenn du es nicht vor Ablauf kündigst.': 'Prices include VAT. The subscription renews automatically for the chosen term unless you cancel before it ends.',
 'Abgerechnet und gekündigt wird über dein App-Store- oder Google-Play-Konto, jederzeit in dessen Abo-Einstellungen.': 'Billing and cancelling go through your App Store or Google Play account, any time in its subscription settings.',
 'Du hast ein Widerrufsrecht von 14 Tagen. Unter 18 brauchst du die Zustimmung deiner Eltern. Plus ist ein Trainingsplan und ersetzt keine ärztliche oder physiotherapeutische Beratung.': 'You have a 14-day right of withdrawal. Under 18 you need your parents\' consent. Plus is a training plan and does not replace advice from a doctor or physiotherapist.',
