@@ -1236,9 +1236,9 @@ function buildExport() {
   L.push('Du bist Athletiktrainer für Volleyball. Unten stehen meine Trainingsdaten der letzten 4 Wochen. Gemessen wurden sie mit Sensoren an beiden Schuhen (FaltumTracker).');
   L.push('Erstelle mir daraus einen Trainingsplan für die nächsten 2 Wochen, zusätzlich zum Volleyballtraining.');
   L.push('Achte dabei auf Folgendes:');
-  L.push('- Die Sprungbelastung pro Woche nicht sprunghaft erhöhen und Ruhetage einplanen, besonders vor Spielen.');
+  L.push('- Die Sprungbelastung pro Woche nicht sprunghaft erhöhen, besonders vor Spielen.');
   L.push('- Begründe jede Empfehlung kurz mit den Werten unten.');
-  L.push('- Wenn dir Angaben fehlen (Alter, Verletzungen, Ausstattung), frag erst nach.');
+  L.push('- Wenn dir Angaben fehlen (Alter, Ausstattung), frag erst nach.');
   L.push('- Weise darauf hin, den Plan mit meinem Trainer abzusprechen.');
   L.push('');
   L.push('ÜBER MICH');
@@ -1774,7 +1774,7 @@ function switchTab(t) {
   if (t === 'hist') $('tabHist').dataset.v = statView;
   if (t === 'hist') { renderStatsTab(); countUp($('statTiles')); }
   if (t === 'rank') { renderRank(); rankSync(); }
-  if (t === 'train') requestAnimationFrame(() => renderCharts(view()));
+  if (t === 'train') { renderHello(); requestAnimationFrame(() => renderCharts(view())); }
   if (t === 'go') renderGo();
   if (t === 'lab' && window.renderLab) renderLab();
   if (t === 'prog' && window.renderProgress) { if (switchTab.last === 'prog') pgView = 'home'; renderProgress(); }   // v0.39
@@ -2098,7 +2098,7 @@ function renderMotiv(list) {
   // 4) Wochen in Folge mit Training
   let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws -= W;
   while (inR(ws, ws + W).length) { wk++; ws -= W; }
-  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche mindestens ein Training seit ${new Date(ws + W).toLocaleDateString(LOC, { day: 'numeric', month: 'long' })}` });
+  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche trainiert seit ${new Date(ws + W).toLocaleDateString(LOC, { day: 'numeric', month: 'long' })}` });
   // 5) Rückfall: Gesamtzahl als ehrlicher Beleg
   const tj = all.length;
   if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}` });
@@ -2108,6 +2108,11 @@ function renderMotiv(list) {
   box.hidden = false;
 }
 
+// Ein langer Name bräche „Guten Abend, …“ auf zwei Zeilen um, dann scrollt die Übersicht: dafür das kürzere „Hallo, …“
+function renderHello() {
+  const el = $('hHello'); el.textContent = T(hello());
+  if (el.offsetHeight > 1.5 * parseFloat(getComputedStyle(el).lineHeight)) el.textContent = T(greeting());
+}
 function renderToday() {
   const list = realSessions(), d0 = startOfDay();
   let day = list.filter(s => s.start >= d0);
@@ -2122,7 +2127,7 @@ function renderToday() {
   $('trainEyebrow').textContent = '';
   // v0.33: Übersicht beginnt mit einer Begrüßung (Tageszeit + Vorname) und dem heutigen Datum
   $('hDate').textContent = new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('hHello').textContent = hello();
+  renderHello();
   renderMotiv(list);   // v0.34
   $('tdWhen').textContent = isToday && day.length ? 'Heute' : 'Letztes Training';
   $('tdDate').hidden = isToday;   // 13.12.: oben steht das Datum schon
@@ -3905,6 +3910,7 @@ async function init() {
   ['pNewName', 'pNewMass', 'pNewHeight'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') createProfile(); });
   $('lBtnConnect').disabled = $('btnConnect').disabled;
   $('btnSensors').onclick = () => openConnect(false);
+  document.fonts.load('700 34px Inter').then(renderHello, () => {});   // mit der echten Schriftbreite nachmessen
   window.addEventListener('resize', () => { renderCharts(view()); if (tab === 'hist') renderStatsTab(); });
   setInterval(() => {
     $('sessTime').textContent = session ? fmtDur(durOf(session)) : '00:00';

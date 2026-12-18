@@ -246,7 +246,7 @@
     rows.push(['Belastung', num(r.load)]);
     return head + `<section class="otile"><div class="ohead"><span class="lbl">Geschafft</span></div><div class="wores">` +
       rows.map(([k, v]) => `<div class="wor"><span>${k}</span><b>${v}</b></div>`).join('') + `</div>` +
-      `<div class="wosets">${wo.sets.map((s, i) => `<span>Satz ${i + 1}: <b>${s.n}</b></span>`).join('')}</div></section>` +
+      `<div class="wosets">${wo.sets.map((s, i) => `<span>Satz ${i + 1}: <b>${s.n}${wo.mode === 'time' ? ' s' : ''}</b></span>`).join('')}</div></section>` +
       `<p class="labnote">Belastung ist die Summe aller Aufpralle in g, die die Sensoren in den Sätzen gemessen haben. Sie hilft, Wochen zu vergleichen.</p>` +
       (frames.length ? `<button class="link woexp" data-wo="csv">Bewegungsdaten als CSV sichern</button>` : '') +
       `<button class="goplaywide" data-wo="close">Fertig</button>`;
