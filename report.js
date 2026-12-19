@@ -12,7 +12,7 @@ const RP_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 
 const RP_FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3h11l-1.5 4L16 11H7v10z"/></svg>';
 const RP_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 4 14h5v6h6v-6h5z"/></svg>';
 const RP_MILESTONES = [100, 250, 500, 1000, 2500, 5000, 7500, 10000, 15000, 20000, 30000, 50000];
-const hm = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
+const hm = hhmm;   // app.js
 const sumOf = a => a.reduce((x, y) => x + y, 0);
 
 // ---------- Zahlen für den Bericht ----------
@@ -117,7 +117,8 @@ function openReport(ses) {
   if (!rpData.n) return;   // nur als Fehlerkennung markierte Sprünge: nichts zu berichten
   if (reportMode() === 'page') renderReportPage(); else { rpPage = 0; renderStory(); $('rstory').hidden = false; }
   document.body.style.overflow = 'hidden';
-  haptic(rpData.pb ? 'success' : 'medium');
+  Nav.grow($('rpage').hidden ? null : $('rpage'));
+  haptic(rpData.pb && reportMode() === 'page' ? 'success' : 'medium');   // in der Story kommt der Impuls auf Seite 2 mit der Leiter
 }
 const reportOpen = () => !$('rstory').hidden || !$('rpage').hidden;
 function closeReport() {
@@ -130,16 +131,29 @@ function reportShare() { if (rpData && rpData.bestJ) openShare(rpData.bestJ); }
 
 // ---------- Story (Entwurf B) ----------
 const RP_PAGES = 6;   // v0.39: Seite 6 = Fragen nach dem Training
-function storyGo(p) {
+// v0.40: alte und neue Seite schieben sich nebeneinander weiter. dx = wie weit der Finger die alte schon gezogen hat
+function storyGo(p, dx = 0) {
   const np = Math.max(0, Math.min(RP_PAGES - 1, p));
   if (np === rpPage) return;
+  const dir = Math.sign(np - rpPage), w = innerWidth, old = $('rstory').querySelector('.rp-body');
+  const box = old && { position: 'absolute', left: old.offsetLeft + 'px', top: old.offsetTop + 'px', width: old.offsetWidth + 'px', height: old.offsetHeight + 'px', pointerEvents: 'none' };
   rpPage = np; haptic('light'); renderStory();
+  if (!old || RM.matches) return;
+  const now = $('rstory').querySelector('.rp-body'), o = { duration: 320, easing: EASE };
+  Object.assign(old.style, box); old.setAttribute('aria-hidden', 'true'); now.parentNode.append(old);
+  old.animate([{ transform: `translateX(${dx}px)` }, { transform: `translateX(${-dir * w}px)` }], o).onfinish = () => old.remove();
+  now.animate([{ transform: `translateX(${dir * w + dx}px)` }, { transform: 'none' }], o); Nav.grow(now);
 }
-function rpLadder(h) {
-  const lo = 30, hi = Math.max(60, Math.ceil(h / 10) * 10), at = Math.round(h);
-  let s = '<div class="rp-vt" aria-hidden="true">';
-  for (let c = lo; c <= hi; c++) s += `<b class="${c < at ? 'on' : c === at ? 'top' : ''}"></b>`;
-  return s + '</div>';
+// v0.40: Seite 2 mit derselben Leiter wie im Training. Neuer Bestwert: bis zur alten Marke, kurz halten, darüber; die Zahl geht mit.
+const rpNum = v => { const [i, f] = nf(v).split(/[,.]/); return `${i}<span style="font-size:.53em">${LOC.startsWith('de') ? ',' : '.'}${f}</span>`; };
+function rpMoment(d) {
+  const el = $('rpLad'), num = $('rpTop'), to = d.bestJ.h; if (!el) return;
+  if (!d.pb || d.old == null) return drawLadder(el, to, null, true);
+  if (!RM.matches) num.innerHTML = rpNum(d.old);
+  drawLadder(el, to, null, true, { old: d.old, mark: () => haptic('light'), done() {
+    haptic('success'); if (RM.matches) return;
+    const t0 = performance.now(), run = now => { const p = Math.min(1, (now - t0) / 400); num.innerHTML = rpNum(d.old + (to - d.old) * easeOut(p)); if (p < 1 && num.isConnected) requestAnimationFrame(run); };
+    requestAnimationFrame(run); } });
 }
 function renderStory() {
   const d = rpData, r = d.r, p = rpPage, el = $('rstory');
@@ -158,12 +172,11 @@ function renderStory() {
       <div class="row3">${cells.map(([l, v, u]) => `<div><div class="eb">${l}</div><div class="big mid">${v}${u ? `<span class="u">${u}</span>` : ''}</div></div>`).join('')}</div>`;
   } else if (p === 1) {
     const b = d.bestJ, t = d.bestType, typ = TYPES.includes(t) && t !== 'Andere' ? ` · ${t}` : '';
-    const [i, f] = nf(b.h).split(/[,.]/);
     body = `<div class="rp-hero">
-      <div class="rp-lad">${rpLadder(b.h)}</div>
+      <div class="rp-lad"><div id="rpLad" class="ladder" aria-hidden="true"></div></div>
       <div class="rp-hc">
         <div class="eb${d.pb ? ' acc' : ''}">${d.pb ? 'Neuer Bestwert' : 'Höchster Sprung'}${typ}</div>
-        <div class="big" style="font-size:clamp(120px,40vw,170px)">${i}<span style="font-size:.53em">${LOC.startsWith('de') ? ',' : '.'}${f}</span></div>
+        <div id="rpTop" class="big" style="font-size:clamp(120px,40vw,170px)">${rpNum(b.h)}</div>
         <div class="u lg">Zentimeter · ${hm(b.at)}</div>
         ${d.old != null ? `<div class="eb" style="margin-top:30px">${d.pb ? 'Vorher' : 'Dein Bestwert'}</div><div class="v2">${nf(d.old)} cm</div>` : ''}
         <div class="eb" style="margin-top:16px">Schnitt heute</div><div class="v2">${nf(r.avg)} cm</div>
@@ -219,7 +232,7 @@ function renderStory() {
     <div class="rp-body" aria-live="polite">${body}</div>
     ${p < RP_PAGES - 1 ? '<div class="rp-foot">Tippen für weiter</div>' : ''}</div>`;
   el.setAttribute('aria-label', `Trainingsbericht, Seite ${p + 1} von ${RP_PAGES}`);
-  countUp(el);
+  countUp(el); if (p === 1) rpMoment(d);
 }
 function storyClick(e) {
   const b = e.target.closest('[data-rp]');
@@ -308,6 +321,18 @@ function rpM30(d) {
 // ---------- Einstellungen ----------
 function initReport() {
   $('rstory').onclick = storyClick;
+  // v0.40: seitlich wischen blättert, nach unten ziehen schließt. Der Inhalt folgt dem Finger.
+  const st = $('rstory'), body = () => st.querySelector('.rp-in > .rp-body');
+  Nav.drag(st, () => ({ axis: 'x',
+    move(d) { const b = body(), stuck = d < 0 ? rpPage === RP_PAGES - 1 : rpPage === 0; if (b) b.style.transform = `translateX(${stuck ? d * .25 : d}px)`; },
+    end(d, v) { const b = body(), to = rpPage + (d < 0 ? 1 : -1); if (!b) return;
+      if (to >= 0 && to < RP_PAGES && (Math.abs(d) > innerWidth * .25 || (v * Math.sign(d) > .4 && Math.abs(d) > 24))) return storyGo(to, d);
+      Nav.settle(b, b.style.transform, 'none', v, () => { b.style.transform = ''; }); } }));
+  Nav.drag(st, () => ({ axis: 'y', sign: 1,
+    start: () => st.classList.add('nomv', 'pull'),
+    move: d => { st.style.transform = `translateY(${d}px) scale(${1 - Math.min(.06, d / 5000)})`; },
+    end(d, v) { const ok = d > 130 || (v > .6 && d > 24);
+      Nav.settle(st, st.style.transform, ok ? 'translateY(105%) scale(.94)' : 'none', v, () => { if (ok) closeReport(); st.style.transform = ''; void st.offsetWidth; st.classList.remove('nomv', 'pull'); }); } }));
   $('rpage').onclick = pageClick;
   document.addEventListener('keydown', storyKey);
   const seg = $('reportSeg'), mark = () => seg.querySelectorAll('[data-rep]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.rep === reportMode())));

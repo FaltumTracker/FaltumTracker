@@ -104,7 +104,7 @@
     const back = to => `<button class="navback" data-back="${to}">${BACK}${to === 'home' ? 'JumpersLab' : 'Programm'}</button>`;
     if (view.v === 'home') { nav.innerHTML = '<button class="navbtn" data-act="disc">Hinweise zum Training</button>'; el.innerHTML = home(); }   // 13.12.: oben statt ganz unten
     if (view.v === 'prog') { nav.innerHTML = back('home'); el.innerHTML = prog(PROG.find(p => p.id === view.id)); }
-    if (view.v === 'ses') { nav.innerHTML = back('prog'); el.innerHTML = ses(PROG.find(p => p.id === view.id), view.i); }
+    if (view.v === 'ses') { nav.innerHTML = back(view.from || 'prog'); el.innerHTML = ses(PROG.find(p => p.id === view.id), view.i); }
     if (view.v === 'pay') { nav.innerHTML = back(view.from || 'home'); el.innerHTML = pay(); }
     if (view.v === 'free') { nav.innerHTML = back('home'); el.innerHTML = free(); }
     if (view.v === 'run') {
@@ -115,6 +115,11 @@
     $('labTitle').hidden = view.v !== 'home';
     window.scrollTo(0, 0);
   }
+
+  // v0.40: Seitenwechsel mit Richtung. Tiefer = nach links hinein, zurück = nach rechts hinaus
+  const DEPTH = { home: 0, prog: 1, free: 1, pay: 2, ses: 2, run: 3 };
+  let shown = 'home';
+  const show = () => { const a = DEPTH[shown], b = DEPTH[view.v]; a === b && shown === view.v ? render() : Nav.go(Math.sign(b - a) || 1, render); shown = view.v; };
 
   function home() {
     const pc = plus()
@@ -222,13 +227,13 @@
     const d = t.dataset;
     if (d.wo) { W() && W().onAct(d.wo); return; }
     if (d.run) {
-      const ret = view.v === 'ses' ? { v: 'ses', id: view.id, i: view.i } : { v: 'free' };
+      const ret = view.v === 'ses' ? { v: 'ses', id: view.id, i: view.i, from: view.from } : { v: 'free' };
       if (!W() || !W().open(d.run, EX[d.run], { prog: view.v === 'ses' ? view.id : null, back: ret })) return;
-      view = { v: 'run', ret }; hap('light'); render(); return;
+      view = { v: 'run', ret }; hap('light'); show(); return;
     }
-    if (d.back === 'run') { W() && W().close(); view = view.ret || { v: 'home' }; hap('light'); render(); return; }
-    if (d.sub) { window.switchTab('set'); window.openSub(d.sub); return; }
-    if (d.next) { const nx = nextUp(); view = { v: 'ses', id: nx.p.id, i: nx.i }; }
+    if (d.back === 'run') { W() && W().close(); view = view.ret || { v: 'home' }; hap('light'); show(); return; }
+    if (d.sub) { goSub(d.sub); return; }
+    if (d.next) { const nx = nextUp(); view = { v: 'ses', id: nx.p.id, i: nx.i, from: 'home' }; }
     else if (d.prog) { const p = PROG.find(x => x.id === d.prog); view = locked(p) && p.s.length === 1 ? { v: 'pay', from: 'home' } : { v: 'prog', id: p.id }; }
     else if (d.ses != null) { const p = PROG.find(x => x.id === view.id); view = locked(p) ? { v: 'pay', from: 'prog', id: p.id } : { v: 'ses', id: p.id, i: +d.ses }; }
     else if (d.back) view = d.back === 'prog' ? { v: 'prog', id: view.id } : { v: 'home' };
@@ -241,26 +246,27 @@
     else if (d.act === 'free') view = { v: 'free' };
     else if (d.act === 'done') { (st.done[view.id] = st.done[view.id] || []).push(Date.now()); st.last = view.id; save(); hap('success'); view = { v: 'prog', id: view.id }; }
     else return;
-    hap('light'); render();
+    hap('light'); show();
   }
 
   // Zurück-Taste: im JumpersLab eine Ebene zurück. true = erledigt
   window.labBack = () => {
     if (view.v === 'run') { if (W() && W().phase() === 'set') return true; W() && W().close(); view = view.ret || { v: 'home' }; }
     else if (view.v === 'free') view = { v: 'home' };
-    else if (view.v === 'ses') view = { v: 'prog', id: view.id };
+    else if (view.v === 'ses') view = view.from ? { v: 'home' } : { v: 'prog', id: view.id };
     else if (view.v === 'pay') view = view.from === 'prog' ? { v: 'prog', id: view.id } : { v: 'home' };
     else if (view.v === 'prog') view = { v: 'home' };
     else return false;
-    render(); return true;
+    show(); return true;
   };
-  window.renderLab = render;
+  window.labDeep = () => st.ok && view.v !== 'home' && !(view.v === 'run' && W() && W().phase() === 'set');   // gibt es hier ein Zurück?
+  window.renderLab = () => { shown = view.v; render(); };
   // Workout (workout.js): Anzeige neu bauen, Ergebnis speichern, nach „Fertig“ zurück
   window.renderLabWorkout = () => { if (view.v === 'run') render(); };
   window.labSaveWorkout = w => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); save(); };
-  window.labWorkoutClosed = ctx => { view = ctx && ctx.back || { v: 'home' }; render(); };
+  window.labWorkoutClosed = ctx => { view = ctx && ctx.back || { v: 'home' }; show(); };
   window.labWorkouts = () => (st.wo || []).slice();
   window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, prog: nx.p.t, min: nx.s.min, n: nx.s.ex.length, sp: sprossen() }; };
-  window.labOpenNext = () => { const nx = nextUp(); view = st.ok ? { v: 'ses', id: nx.p.id, i: nx.i } : { v: 'home' }; };
+  window.labOpenNext = () => { const nx = nextUp(); view = st.ok ? { v: 'ses', id: nx.p.id, i: nx.i, from: 'home' } : { v: 'home' }; };
   document.addEventListener('DOMContentLoaded', () => { const b = $('labBody'); if (b) b.addEventListener('click', onClick); $('labNav') && $('labNav').addEventListener('click', onClick); render(); });
 })();

@@ -1057,8 +1057,7 @@ function startSession(auto = false) {
   haptic('medium');
   requestWakeLock();
   markDirty(true);
-  if (tab !== 'train') switchTab('train');   // im Training gibt es unten nur den breiten Knopf, also zur Live-Ansicht
-  renderAll();
+  Nav.go(0, () => { if (tab !== 'train') switchTab('train'); renderAll(); });   // im Training gibt es unten nur den breiten Knopf, also zur Live-Ansicht
 }
 
 async function stopSession() {
@@ -1458,7 +1457,7 @@ const INFO = {
     ref: ['Bei Profi-Männern nehmen Angriffs-, Block- und Aufschlagsprünge von Satz zu Satz ab, bei Frauen fand dieselbe Studie das Gegenteil.'],
     src: 'Pawlik & Mroczek 2023, Scientific Reports' },
   feet: { t: 'Links / Rechts / Beide', get: null,
-    what: 'Auf welchem Fuß du gelandet bist. „Beide“ heißt, beide Schuhe haben innerhalb von 0,25 Sekunden aufgesetzt.',
+    what: 'Auf welchem Fuß du gelandet bist. „Beide“ heißt, beide Schuhe haben innerhalb von 0,4 Sekunden aufgesetzt.',
     ref: ['Vergleichswerte dazu kennen wir nicht.'] },
   v0: { t: 'Absprunggeschwindigkeit', get: r => r.v0, fmt: v => nf(v, 2) + ' m/s',
     what: 'Wie schnell du beim Abheben nach oben unterwegs bist, berechnet aus der Sprunghöhe.',
@@ -1538,7 +1537,11 @@ function renderLast(ses, flash) {
   el.textContent = top ? Math.round(top.h) : '–';
   const best = J.length ? Math.max(...J.map(j => j.h)) : null;
   $('sessBest').textContent = best != null ? Math.round(best) : '–';
-  drawLadder($('lvLadder'), top ? top.h : null, best, !!viewed, flash);
+  // v0.40: neuer Bestwert über alle Trainings. Orange steht dann an der Leiter statt an der Uhr (höchstens einmal pro Bildschirm)
+  const old = viewed || !last ? null : bestBefore(Infinity, session), prev = old == null ? null : Math.max(old, ...J.slice(0, -1).map(j => j.h)), pb = prev != null && last.h > prev;
+  $('tabTrain').classList.toggle('pb', pb);
+  drawLadder($('lvLadder'), top ? top.h : null, best, !!viewed || pb, pb && flash ? { old: prev, mark: () => haptic('light'),
+    done: () => { haptic('success'); if (!RM.matches) el.animate([{ transform: 'none' }, { transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 520, easing: EASE }); } } : null);
   if (last) {
     const a = last.app, parts = [FEET_TXT[last.feet]];
     if (a) parts.push(a.n ? `${a.n} ${a.n === 1 ? 'Schritt' : 'Schritte'} Anlauf` : 'ohne Anlauf');
@@ -1546,12 +1549,11 @@ function renderLast(ses, flash) {
     const best = J.length > 1 && last.h >= Math.max(...J.map(j => j.h));
     // v0.33: Einzelne Sprünge werden nicht grün oder rot bewertet (Poldi: nur die Rückblicke). Ohne Farbe:
     // über allen früheren Trainings = „neuer Bestwert“, sonst der beste Sprung dieses Trainings = „bester Sprung heute“.
-    const old = viewed ? null : bestBefore(Infinity, session), pb = old != null && last.h > old && last.h >= Math.max(...J.map(j => j.h));
     el.classList.toggle('best', best || pb);
-    $('lastSub').innerHTML = viewed ? `Bester Sprung · ${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}` : parts.map(esc).join(' · ') +
-      (pb ? ' · <b>neuer Bestwert</b>' : best ? ' · <b>bester Sprung heute</b>' : '');
+    $('lastSub').innerHTML = viewed ? `Bester Sprung · ${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}` : pb ? `<b>neuer Bestwert</b> · vorher ${nf(prev)} cm` :
+      parts.map(esc).join(' · ') + (best ? ' · <b>bester Sprung heute</b>' : '');
   } else { el.classList.remove('best'); $('lastSub').textContent = viewed ? 'Keine Sprünge' : 'Warte auf den ersten Sprung'; }
-  if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); haptic(el.classList.contains('best') ? 'success' : 'light'); }
+  if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); if (!pb || !RM.matches) haptic(!pb && el.classList.contains('best') ? 'success' : 'light'); }
 
   const tb = $('typeBtns'); tb.innerHTML = '';
   if (last) {
@@ -1594,6 +1596,7 @@ function renderTypeTable(ses) {
 function renderJumpRows(ses) {
   const J = ses ? ses.jumps : [];
   const rows = $('jumpRows'); rows.innerHTML = '';
+  if (!rows.parentNode.open || !viewed) return;   // v0.40: erst beim Aufklappen bauen. Vorher entstanden nach jedem Sprung bis zu 300 unsichtbare Zeilen
   if (!J.length) { rows.innerHTML = '<div class="empty">Noch keine Sprünge.</div>'; return; }
   for (let i = J.length - 1; i >= 0 && i >= J.length - 300; i--) {
     const j = J[i], row = document.createElement('div');
@@ -1623,7 +1626,8 @@ function setupCanvas(c) {
 
 // v0.32: Diagramme sind Bilder (canvas). Für die Vorlesefunktion steht das Wichtigste als Text daneben.
 function chartLabel(c, text) { if (c) c.setAttribute('aria-label', (c.dataset.title ? c.dataset.title + ': ' : '') + text); }
-function barChart(c, values, colors, step, avg = null) {
+// v0.40: tips = Text je Balken („Wert|Beschriftung“) für den Finger auf dem Diagramm (motion.js)
+function barChart(c, values, colors, step, avg = null, tips = []) {
   chartLabel(c, !values.length ? 'noch keine Daten' : `${values.length} Werte, höchster ${nf(Math.max(...values), Number.isInteger(Math.max(...values)) ? 0 : 1)}` + (avg != null ? `, Schnitt ${nf(avg)}` : ''));
   const { g, w, h } = setupCanvas(c);
   const padL = 30, padT = 10, padB = 8, plotW = w - padL - 6, plotH = h - padT - padB;
@@ -1637,6 +1641,7 @@ function barChart(c, values, colors, step, avg = null) {
   }
   if (!values.length) return;
   const slot = plotW / values.length, bw = Math.max(2, Math.min(18, slot - 2));
+  c._tips = tips.map((t, i) => ({ x: padL + i * slot + 1 + bw / 2, t }));
   values.forEach((v, i) => {
     const bh = v / maxV * plotH, x = padL + i * slot + 1, y = padT + plotH - bh;
     g.fillStyle = colors[i];
@@ -1651,10 +1656,14 @@ function barChart(c, values, colors, step, avg = null) {
   }
 }
 
+const hhmm = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), dmy = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
+const nJ = n => `${n} ${n === 1 ? 'Sprung' : 'Sprünge'}`;
+const pgWDL = i => new Date(2026, 11, 14 + i).toLocaleDateString(LOC, { weekday: 'long' });   // 14.12.2026 ist ein Montag
 function renderCharts(ses) {
   const J = jumpsOf(ses);
   const shown = J.slice(-80);
-  barChart($('chartH'), shown.map(j => j.h), shown.map(j => TYPE_COL[typeOf(j)]), 20, shown.length ? mean(shown.map(j => j.h)) : null);
+  barChart($('chartH'), shown.map(j => j.h), shown.map(j => TYPE_COL[typeOf(j)]), 20, shown.length ? mean(shown.map(j => j.h)) : null,
+    shown.map(j => `${nf(j.h)} cm|${typeOf(j) === '?' ? '' : typeOf(j) + ' · '}${hhmm(j.at)}`));
   const bins = [];
   if (ses) {
     const end = ses.end || Date.now(), nb = Math.max(1, Math.ceil((end - ses.start) / 300000));
@@ -1663,7 +1672,8 @@ function renderCharts(ses) {
   }
   // Sprünge pro 5 Minuten: neutral, im laufenden Training ist der aktuelle Abschnitt Amber
   const a2 = cssVar('--acc2'), neutral = cssVar('--chart'), fb = bins.slice(-60), live = !!session && ses === session;
-  barChart($('chartF'), fb, fb.map((_, i) => live && i === fb.length - 1 ? a2 : neutral), 5);
+  const f0 = ses ? ses.start + (bins.length - fb.length) * 300000 : 0;
+  barChart($('chartF'), fb, fb.map((_, i) => live && i === fb.length - 1 ? a2 : neutral), 5, null, fb.map((n, i) => `${nJ(n)}|${hhmm(f0 + i * 300000)} – ${hhmm(f0 + (i + 1) * 300000)}`));
   $('legend').innerHTML = [...TYPES, '?'].filter(t => t !== '?' || shown.some(j => typeOf(j) === '?'))
     .map(t => `<span><i style="background:${TYPE_COL[t]}"></i>${t === '?' ? 'unbekannt' : t}</span>`).join('') +
     (shown.length > 1 ? `<span><i class="lg-dash"></i>Schnitt ${nf(mean(shown.map(j => j.h)))}</span>` : '');
@@ -1679,9 +1689,20 @@ const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="
 function histLine(ses) {
   const r = analyze(ses), d = new Date(ses.start);
   return { title: d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
-           sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Schnitt ${nf(r.avg)} cm`, best: r.best };
+           sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Ø\u00a0${nf(r.avg)}\u00a0cm`, best: r.best };
 }
-function openSaved(ses) { viewed = ses; switchTab('train'); renderAll(); window.scrollTo(0, 0); }
+// v0.40: Zurück führt dorthin, wo man herkam (bisher immer in den Verlauf)
+const TAB_NAME = { train: 'Übersicht', go: 'Training', hist: 'Verlauf', prog: 'Fortschritt' };
+let openedFrom = 'hist';
+function openSaved(ses) {
+  Nav.go(1, () => { if (!viewed) openedFrom = TAB_NAME[tab] ? tab : 'hist'; viewed = ses; $('btnBack').lastChild.data = TAB_NAME[openedFrom]; switchTab('train'); renderAll(); window.scrollTo(0, 0); });
+}
+const leaveSaved = () => Nav.go(-1, () => { viewed = null; renderAll(); switchTab(openedFrom); });
+const openHist = (from, v) => Nav.go(1, () => {
+  histFrom = from; if (viewed) { viewed = null; renderAll(); }
+  if (v) { statView = v; saveLS('ft_statView2', v); } switchTab('hist');   // die Ansicht vorher setzen, sonst wird zweimal gezeichnet
+});
+const leaveHist = () => Nav.go(-1, () => switchTab(histFrom));
 
 async function deleteSaved(ses) {
   await dbDelSession(ses.id); saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
@@ -1754,6 +1775,9 @@ function renderGo() {
 }
 // ---------- Einstellungen: Unterseiten (Profil, Messung, KI, Daten, Datenschutz) ----------
 function openSub(id) { $('setMain').hidden = true; document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = x.id !== id); window.scrollTo(0, 0); }
+let subFrom = null;   // von einem anderen Tab direkt auf eine Unterseite: zurück dorthin
+const goSub = id => Nav.go(1, () => { subFrom = tab !== 'set' ? tab : null; if (subFrom) switchTab('set'); $(id).querySelector('.navback').lastChild.data = subFrom ? 'Zurück' : 'Einstellungen'; openSub(id); });
+const leaveSub = () => Nav.go(-1, () => { if (subFrom) { const t = subFrom; subFrom = null; switchTab(t); } else { closeSub(); window.scrollTo(0, 0); } });
 function closeSub() { document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = true); $('setMain').hidden = false; }
 
 // ---------- Verlauf: Trends, Kalender, Bestwerte, Trainings ----------
@@ -1768,13 +1792,14 @@ function setStatView(v) {
 function switchTab(t) {
   tab = t;
   for (const [k, id] of [['train', 'tabTrain'], ['go', 'tabGo'], ['lab', 'tabLab'], ['hist', 'tabHist'], ['prog', 'tabProg'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
+  const from = t === 'train' && viewed ? openedFrom : t, cur = from === 'hist' ? histFrom : from === 'set' ? 'train' : from;   // v0.40: auf Unterseiten bleibt der Tab markiert, von dem man kam
   // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf in der Mitte ist kein Tab
-  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === (['rank', 'go', 'lab', 'prog'].includes(t) ? t : t === 'hist' && histFrom === 'go' ? 'go' : 'train') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === cur ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (t === 'set') { fillSettings(); closeSub(); }
-  if (t === 'hist') $('tabHist').dataset.v = statView;
-  if (t === 'hist') { renderStatsTab(); countUp($('statTiles')); }
+  if (t === 'hist') { $('tabHist').dataset.v = statView; $('histBack').lastChild.data = TAB_NAME[histFrom]; }
+  if (t === 'hist') { renderStatsTab(); if (Nav.dir !== -1) countUp($('statTiles')); }
   if (t === 'rank') { renderRank(); rankSync(); }
-  if (t === 'train') { renderHello(); requestAnimationFrame(() => renderCharts(view())); }
+  if (t === 'train') { renderHello(); if (!$('live').hidden) renderCharts(view()); }
   if (t === 'go') renderGo();
   if (t === 'lab' && window.renderLab) renderLab();
   if (t === 'prog' && window.renderProgress) { if (switchTab.last === 'prog') pgView = 'home'; renderProgress(); }   // v0.39
@@ -1906,10 +1931,24 @@ function renderRunBar() {
   setHTML($('runPause'), p ? ICON_PLAY : ICON_PAUSE);
   $('runPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause');
 }
-function openLive() { liveOpen = true; viewed = null; switchTab('train'); renderAll(); }
-function minimizeLive() { liveOpen = false; renderAll(); window.scrollTo(0, 0); }
+function openLive() { Nav.go(0, () => { liveOpen = true; viewed = null; switchTab('train'); renderAll(); }); }
+function minimizeLive() { Nav.go(0, () => { liveOpen = false; renderAll(); window.scrollTo(0, 0); }); }
 
+// v0.40 Android: Das laufende Training steht auf dem Sperrbildschirm (FaltumScreenPlugin.training). Gefragt wird nur einmal.
+function trainNotice() {
+  if (!NATIVE || !FaltumNative.training) return;
+  const J = session ? jumpsOf(session) : [], paused = isPaused(session), cm = h => Math.round(h) + ' cm';
+  const n = J.length ? nJ(J.length) : 'Noch keine Sprünge', best = J.length ? 'Bester ' + cm(Math.max(...J.map(j => j.h))) : '';
+  const o = !session ? { on: false } : { on: true, run: !paused, channel: T('Laufendes Training'),
+    title: T(paused ? 'Training pausiert' : J.length ? `${n} · zuletzt ${cm(J[J.length - 1].h)}` : 'Training läuft'),
+    text: T(paused ? [fmtDur(durOf(session)), n, best].filter(Boolean).join(' · ') : best || n) };
+  const key = JSON.stringify(o) + (session ? session.start : ''); if (key === trainNotice.key) return;
+  trainNotice.key = key;
+  if (session) { o.ms = durOf(session); o.ask = !loadLS('ft_notice', false); saveLS('ft_notice', true); }
+  FaltumNative.training(o);
+}
 function renderAll(flash = false) {
+  trainNotice();
   const ses = view(), live = !!(viewed || (session && liveOpen));
   $('idle').hidden = live; $('live').hidden = !live;
   $('viewBanner').hidden = true; $('viewActions').hidden = !viewed;   // Datum steht schon als Label oben
@@ -1918,6 +1957,7 @@ function renderAll(flash = false) {
   $('detail').hidden = !viewed;
   $('btnBack').hidden = !viewed;
   $('liveClock').hidden = !session || !!viewed;
+  $('hStart').hidden = !!session || !!viewed;
   $('pillL').hidden = !!viewed; $('btnMe').hidden = !!(session && !viewed) || !!viewed;
   setHTML($('btnMe'), esc(initials()));
   ['typeBtns', 'clfInfo', 'btnLearn2'].forEach(id => $(id).hidden = !!viewed);
@@ -1966,17 +2006,18 @@ function renderGauges(list, best) {
     { l: 'Sprünge', v: String(wJ.length), ref: pj ? `Ø ${Math.round(pj)}` : 'noch kein Ø', p: pj ? wJ.length / pj : null },
     { l: 'Höhe', v: wTop ? String(Math.round(wTop)) : '–', u: wTop ? 'cm' : '', ref: best != null ? `Best ${Math.round(best)}` : '', p: best ? wTop / best : null }
   ];
-  const N = 18;
+  const N = 18, was = $('hGauges')._html;
   setHTML($('hGauges'), G.map(g => {
     const p = g.p ?? 0, sc = Math.max(1, p), fill = Math.round(Math.min(1, p / sc) * N), mark = g.p == null ? -1 : Math.round(N / sc) - 1, ok = g.p != null && p >= 1;
     let rungs = '';
     for (let i = N - 1; i >= 0; i--) rungs += `<i class="${i < fill ? 'on' : ''}${i === mark ? ' mk' : ''}"></i>`;
     return `<div class="lad3${ok ? ' ok' : ''}"><div class="l3r" aria-hidden="true">${rungs}</div>` +
-      `<div class="l3v">${g.v}${g.u ? `<small>${g.u}</small>` : ''}</div><div class="l3l">${g.l}</div><div class="l3ref">${esc(g.ref)}</div></div>`;
+      `<div class="l3v"><span${+g.v ? ` data-n="${g.v}"` : ''}>${g.v}</span>${g.u ? `<small>${g.u}</small>` : ''}</div><div class="l3l">${g.l}</div><div class="l3ref">${esc(g.ref)}</div></div>`;
   }).join(''));
+  if ($('hGauges')._html !== was) { countUp($('hGauges')); Nav.rungs($('hGauges')); }
   $('hGauges').setAttribute('aria-label', G.map(g => `${g.l} ${g.v} ${g.u || ''}, ${g.ref}`).join('; '));
-  // Genauer: diese Woche gegen die Vorwoche
-  const pw = list.filter(s => s.start >= w0 - 7 * DAY && s.start < w0), pJ = pw.flatMap(jumpsOf);
+  // Genauer: diese Woche gegen die Vorwoche bis zum selben Zeitpunkt
+  const { J: pJ, ms: pMs } = lastWeekByNow(list);
   const avg = J => J.length ? mean(J.map(j => j.h)) : null, top = J => J.length ? Math.max(...J.map(j => j.h)) : null;
   const dur = L => L.reduce((a, s) => a + (s.end ? durOf(s) : 0), 0), mins = ms => ms ? `${Math.max(1, Math.round(ms / 60000))} min` : '–';
   // v0.33: als Kacheln mit kleinem Leiter-Diagramm je Wochentag (Mo bis So), Wert der Woche groß, Vorwoche klein
@@ -1984,10 +2025,10 @@ function renderGauges(list, best) {
   const per = f => days.map(L => { const J = L.flatMap(jumpsOf); return f(L, J); });
   const todayI = Math.floor((startOfDay() - w0) / DAY + .5);
   const T = [
-    { l: 'Sprünge', v: String(wJ.length), u: '', a: wJ.length, b: pJ.length, pv: String(pJ.length), tol: 0, d: per((L, J) => J.length) },
+    { l: 'Sprünge', v: String(wJ.length), u: '', a: wJ.length, b: pJ.length, pv: String(pJ.length), tol: 0, f: nJ, d: per((L, J) => J.length) },
     { l: 'Schnitt', v: avg(wJ) == null ? '–' : nf(avg(wJ)), u: 'cm', a: avg(wJ), b: avg(pJ), pv: avg(pJ) == null ? '–' : nf(avg(pJ)) + ' cm', tol: .5, d: per((L, J) => avg(J) || 0) },
     { l: 'Höhe', v: top(wJ) == null ? '–' : nf(top(wJ)), u: 'cm', a: top(wJ), b: top(pJ), pv: top(pJ) == null ? '–' : nf(top(pJ)) + ' cm', tol: .5, d: per((L, J) => top(J) || 0) },
-    { l: 'Zeit', v: String(Math.round(dur(wk) / 60000)), u: 'min', a: dur(wk), b: dur(pw), pv: mins(dur(pw)), tol: 60000, d: per(L => dur(L) / 60000) }
+    { l: 'Zeit', v: String(Math.round(dur(wk) / 60000)), u: 'min', a: dur(wk), b: pMs, pv: mins(pMs), tol: 60000, f: v => Math.round(v) + ' min', d: per(L => dur(L) / 60000) }
   ];
   const NR = 9, WD = LANG === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
   const colCls = i => `dcol${i === todayI ? ' now' : ''}${i > todayI ? ' fut' : ''}`;
@@ -2002,10 +2043,10 @@ function renderGauges(list, best) {
         const C = 2 * Math.PI * 9, f = v > 0 ? Math.max(.06, v / mx) : 0;
         g = `<svg class="dring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="rb"/>${f ? `<circle cx="12" cy="12" r="9" class="rf" stroke-dasharray="${(f * C).toFixed(1)} ${C.toFixed(1)}"/>` : ''}</svg>`;
       } else g = `<div class="dbar"><i style="height:${v > 0 ? Math.max(8, Math.round(v / mx * 100)) : 0}%"></i></div>`;
-      return `<div class="${colCls(i)}">${g}<span>${WD[i]}</span></div>`; }).join('');
+      return `<div class="${colCls(i)}"${i > todayI ? '' : ` data-tip="${t.f(v)}|${pgWDL(i)}"`}>${g}<span>${WD[i]}</span></div>`; }).join('');
     return `<section class="otile dtile ${dirOf(t)}${catCls(t.l)}"><div class="ohead"><span class="lbl">${t.l}</span></div>` +
       `<div class="dval">${t.v}${t.u ? `<small>${t.u}</small>` : ''}</div>` +
-      `<div class="dchart" aria-hidden="true">${cols}</div><div class="dprev">Vorwoche ${t.pv}</div></section>`;
+      `<div class="dchart" data-scrub aria-hidden="true">${cols}</div><div class="dprev">Vorwoche bis jetzt ${t.pv}</div></section>`;
   };
   // v0.35 (Poldi, 13.12.): Sprünge und Zeit in einer Zeile, Schnitt und Höhe auf einer Leiter je Tag.
   // Leiter: gefüllt bis zum Schnitt, der Strich auf dem besten Sprung hell abgesetzt.
@@ -2013,11 +2054,11 @@ function renderGauges(list, best) {
   const hCols = tH.d.map((top, i) => { const av = tA.d[i];
     const nA = av > 0 ? Math.max(1, Math.round(av / hMax * NH)) : 0, nT = top > 0 ? Math.max(1, Math.round(top / hMax * NH)) : 0; let r = '';
     for (let k = NH - 1; k >= 0; k--) r += `<i class="${k < nA ? 'on' : ''}${k === nT - 1 ? ' top' : ''}"></i>`;
-    return `<div class="${colCls(i)}"><div class="drg tall">${r}</div><span>${WD[i]}</span></div>`; }).join('');
+    return `<div class="${colCls(i)}"${i > todayI || !top ? '' : ` data-tip="Bester ${nf(top)} cm|Schnitt ${nf(av)} cm · ${pgWDL(i)}"`}><div class="drg tall">${r}</div><span>${WD[i]}</span></div>`; }).join('');
   const hTile = `<section class="otile dtile dwide"><div class="ohead"><span class="lbl">Höhe</span></div>` +
     `<div class="dpair"><div><div class="dval">${tH.v}${tH.u ? `<small>${tH.u}</small>` : ''}</div><div class="dkey"><i class="kt"></i>Bester Sprung</div></div>` +
     `<div><div class="dval">${tA.v}${tA.u ? `<small>${tA.u}</small>` : ''}</div><div class="dkey"><i class="ka"></i>Schnitt</div></div></div>` +
-    `<div class="dchart" aria-hidden="true">${hCols}</div><div class="dprev">Vorwoche ${tH.pv} · Schnitt ${tA.pv}</div></section>`;
+    `<div class="dchart" data-scrub aria-hidden="true">${hCols}</div><div class="dprev">Vorwoche bis jetzt ${tH.pv} · Schnitt ${tA.pv}</div></section>`;
   setHTML($('hDetail'), tile(tJ, 'bar') + tile(tZ, 'ring') + hTile);
 }
 function greeting() {
@@ -2032,7 +2073,8 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)');
 const easeOut = x => 1 - Math.pow(1 - x, 5);   // entspricht cubic-bezier(.22,1,.36,1)
 // Höhenleiter: 1 Strich = 1 cm, 30–70 cm, nach oben erweitert, wenn jemand höher springt.
 // Unter der Höhe weiß, auf der Höhe dicker (orange, wenn acc), darüber --s2. Bestwert gestrichelt, wenn höher.
-function drawLadder(el, h, best, acc) {
+// pb = { old, mark(), done() }: neuer Bestwert (v0.40). Die Leiter füllt sich bis zur alten Marke, hält kurz und geht dann darüber.
+function drawLadder(el, h, best, acc, pb = null) {
   const lo = 30, hi = Math.max(70, Math.ceil(Math.max(h || 0, best || 0) / 10) * 10), n = hi - lo + 1;
   const key = [h, best, acc, n].join('|');
   if (el._key === key) return;   // unverändert: laufende Füllung nicht abbrechen
@@ -2042,17 +2084,27 @@ function drawLadder(el, h, best, acc) {
     el._n = n;
   }
   const ticks = el.querySelectorAll('i'), at = h == null ? -1 : Math.round(h) - lo;
-  const bl = el.querySelector('.bestline'), kb = best == null ? -1 : Math.round(best) - lo;
-  bl.hidden = !(kb > at && kb >= 0);
+  const bl = el.querySelector('.bestline'), kb = pb ? Math.round(pb.old) - lo : best == null ? -1 : Math.round(best) - lo;
+  bl.hidden = pb ? kb < 0 || RM.matches : !(kb > at && kb >= 0);
   if (!bl.hidden) bl.style.bottom = `calc(${kb / (n - 1)} * (100% - 3px))`;
   const paint = upto => ticks.forEach((t, k) => {
     const on = k === at && upto > at;
     t.classList.toggle('on', k < at && k < upto); t.classList.toggle('at', on); t.classList.toggle('acc', on && acc);
   });
   cancelAnimationFrame(el._raf);
-  if (RM.matches || at < 0) return paint(n);
-  const t0 = performance.now();
-  const step = now => { const p = Math.min(1, (now - t0) / 600); paint(Math.round(easeOut(p) * (at + 1))); if (p < 1) el._raf = requestAnimationFrame(step); };
+  if (RM.matches || at < 0) { if (pb) pb.done(); return paint(n); }
+  const t0 = performance.now(), k0 = Math.max(0, Math.min(kb, at - 1) + 1); let stage = 0;
+  const step = now => {
+    const t = now - t0; let p = Math.min(1, t / 600);
+    if (!pb) paint(Math.round(easeOut(p) * (at + 1)));
+    else {
+      p = Math.min(1, Math.max(0, t - 700) / 400);
+      if (t >= 500 && !stage) { stage = 1; pb.mark(); }
+      if (t >= 700 && stage === 1) { stage = 2; bl.hidden = true; pb.done(); }
+      paint(t < 700 ? Math.round(easeOut(Math.min(1, t / 500)) * k0) : k0 + Math.round(easeOut(p) * (at + 1 - k0)));
+    }
+    if (p < 1) el._raf = requestAnimationFrame(step);
+  };
   paint(0); el._raf = requestAnimationFrame(step);
 }
 
@@ -2132,7 +2184,8 @@ function renderToday() {
   $('tdWhen').textContent = isToday && day.length ? 'Heute' : 'Letztes Training';
   $('tdDate').hidden = isToday;   // 13.12.: oben steht das Datum schon
   $('tdDate').textContent = !day.length ? '' : new Date(day[0].start).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('tdNum').textContent = top != null ? Math.round(top) : '–';
+  const tn = $('tdNum'); tn.textContent = top != null ? Math.round(top) : '–';
+  if (tn._v !== top) { tn._v = top; if (top != null) { tn.dataset.n = Math.round(top); countUp(tn.parentNode); } }   // v0.40: nur, wenn sich der Wert geändert hat
   drawLadder($('tdLadder'), top, best, true);
   // Eine Zeile zum letzten Trainingstag: Sprünge, Schnitt, Zeit
   const ms = day.reduce((a, s) => a + (s.end ? durOf(s) : 0), 0), min = Math.round(ms / 60000);
@@ -2857,6 +2910,12 @@ const DAY = 86400000;
 // Statistik, Rekorde, Erkennung, KI-Text: Demo-Trainings zählen nur, solange es noch kein echtes gibt (zum Ausprobieren)
 const realSessions = () => saved.some(s => !s.demo) ? saved.filter(s => !s.demo) : saved;
 const rankSessions = () => saved.filter(s => !s.demo);    // Rangliste: nur echte Sensoren
+// v0.40: Die Vorwoche bis zum selben Zeitpunkt, also bis genau 7 Tage vor jetzt. Gegen die ganze Vorwoche war bis zum
+// Wochenende fast alles rot. Ein Training, das damals gerade lief, zählt bis zu diesem Moment.
+function lastWeekByNow(list, now = Date.now()) {
+  const cut = now - 7 * DAY, a = startOfWeek(now) - 7 * DAY, L = list.filter(s => s.start >= a && s.start < cut);
+  return { J: L.flatMap(jumpsOf).filter(j => j.at <= cut), ms: L.reduce((x, s) => x + (s.end ? durOf({ ...s, end: Math.min(s.end, cut) }) : 0), 0) };
+}
 function startOfWeek(t = Date.now()) {          // Montag 0:00
   const d = new Date(t); d.setHours(0, 0, 0, 0);
   return d.getTime() - ((d.getDay() + 6) % 7) * DAY;
@@ -2967,6 +3026,7 @@ function trendChart(c, best, avg, counts, labels) {
   // Sprünge unten: nur eine Linie, beschriftet mit Einheit, damit sie nicht wie eine Höhe aussieht
   { const y = Math.round(Y2(maxC)) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
     const t = 'Sprünge bis ' + maxC; g.fillStyle = v('--dim'); g.fillText(t, w - padR - g.measureText(t).width, base2 - 4); }
+  c._tips = best.map((x, i) => x == null ? null : { x: X(i), t: `Bester ${nf(x)} cm|Schnitt ${nf(avg[i])} cm · ${labels[i]}` }).filter(Boolean);
   if (!n) return;
   const pts = arr => arr.map((x, i) => x == null ? null : [X(i), x]).filter(Boolean);
   // Sprünge, gespiegelt
@@ -3092,7 +3152,7 @@ function renderStatsTab() {
     const a2 = cs.getPropertyValue('--acc2').trim(), neutral = cs.getPropertyValue('--chart').trim();
     // v0.32: höchstens drei Rasterlinien, sonst stehen die Zahlen in dem flachen Diagramm übereinander
     const maxB = Math.max(...bins), stepW = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(x => x >= maxB / 2) || 5000;
-    barChart($('chartWeek'), bins, bins.map((_, i) => i === bins.length - 1 ? a2 : neutral), stepW);
+    barChart($('chartWeek'), bins, bins.map((_, i) => i === bins.length - 1 ? a2 : neutral), stepW, null, bins.map((n, i) => `${nJ(n)}|Woche ab ${dmy(w0 - (weeks - 1 - i) * 7 * DAY)}`));
   });
 
   // Sprungarten
@@ -3707,9 +3767,10 @@ function handleBack() {
     if (step) return onbStep(step - 1);
     return onbReplay ? closeIntro() : FaltumNative.minimize();
   }
-  if (tab === 'set' && $('setMain').hidden) return closeSub();
-  if (viewed) { viewed = null; renderAll(); switchTab('hist'); return; }
-  if (tab !== 'train') return switchTab('train');
+  if (tab === 'set' && $('setMain').hidden) return leaveSub();
+  if (viewed) return leaveSaved();
+  if (tab === 'hist') return leaveHist();
+  if (tab !== 'train') return Nav.go(tab === 'set' ? -1 : 0, () => switchTab('train'));
   FaltumNative.minimize();
 }
 
@@ -3795,25 +3856,25 @@ async function init() {
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
-  $('btnMe').onclick = () => switchTab('set');
-  document.querySelectorAll('.toToday').forEach(b => b.onclick = () => switchTab('train'));
-  // v0.33: Kacheln sind nicht antippbar, nur der Pfeil oben rechts führt weiter (wie Apple Fitness)
+  $('btnMe').onclick = () => Nav.go(1, () => switchTab('set'));
+  document.querySelectorAll('.toToday').forEach(b => b.onclick = () => Nav.go(-1, () => switchTab('train')));
+  $('histBack').onclick = leaveHist;
+  // v0.40: Die ganze Karte ist antippbar (motion.js), sie löst den Pfeil oben rechts aus
   $('idle').addEventListener('click', e => {
     const a = (e.target.closest('[data-arrow]') || {}).dataset?.arrow; if (!a) return;
-    haptic('light'); viewed = null; histFrom = 'train';
-    if (a === 'go') { switchTab('go'); return; }
-    if (a === 'lab') { if (window.labOpenNext) labOpenNext(); switchTab('lab'); return; }
-    renderAll(); switchTab('hist'); setStatView('chart');   // 13.12.: Woche und Trends liegen im Verlauf, nicht mehr auf Home
+    haptic('light');
+    if (a === 'go') return Nav.go(0, () => { viewed = null; switchTab('go'); });
+    if (a === 'lab') return Nav.go(0, () => { viewed = null; if (window.labOpenNext) labOpenNext(); switchTab('lab'); });
+    openHist('train', 'chart');   // 13.12.: Woche und Trends liegen im Verlauf, nicht mehr auf Home
   });
-  $('goStart').onclick = () => { haptic('medium'); goTrain(); };
+  $('goStart').onclick = $('hStart').onclick = () => { haptic('medium'); goTrain(); };
   $('goSens').onclick = () => openConnect(false);
   $('goCal').onclick = () => openCalib(null);
-  $('goAll').onclick = () => { viewed = null; histFrom = 'go'; renderAll(); switchTab('hist'); setStatView('list'); };
+  $('goAll').onclick = () => openHist('go', 'list');
   $('lastH').parentElement.onclick = () => openJump(heroJump);
   $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
-  swipeNav($('tabTrain'), -1, () => !session && !viewed, () => switchTab('hist'));
-  swipeNav($('tabHist'), 1, () => true, () => switchTab('train'));
+  swipeNav($('tabTrain'), -1, () => !session && !viewed, () => openHist('train'));   // zurück: motion.js
   $('btnCalSensors').onclick = () => openCalib(null);
   $('calSkip').onclick = () => closeCalib(false); $('calRetry').onclick = retryCalib;
   $('btnLearn2').onclick = openLearn;
@@ -3821,10 +3882,12 @@ async function init() {
   $('endNo').onclick = () => { $('endBg').hidden = true; };
   $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
   $('btnCsv').onclick = () => viewed && exportCsv(viewed);
+  $('jumpRows').parentNode.ontoggle = () => renderJumpRows(view());
   document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light');
     if (session && b.dataset.tab === 'go') { openLive(); return; }   // v0.34: Training-Tab führt zum laufenden Training
-    if (session && b.dataset.tab === 'train' && liveOpen) { liveOpen = false; viewed = null; switchTab('train'); renderAll(); return; }
-    if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); });
+    Nav.go(0, () => {
+      if (session && b.dataset.tab === 'train' && liveOpen) { liveOpen = false; viewed = null; switchTab('train'); renderAll(); return; }
+      if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); }); });
   $('runOpen').onclick = () => { haptic('light'); openLive(); };
   $('runPause').onclick = () => { haptic('medium'); if (!session) return; if (isPaused(session)) resumeSession(); else pauseSession(); renderAll(); };
   $('liveMin').onclick = () => { haptic('light'); minimizeLive(); };
@@ -3863,10 +3926,11 @@ async function init() {
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
-  document.querySelectorAll('#statView button').forEach(b => b.onclick = () => setStatView(b.dataset.v));
+  document.querySelectorAll('#statView button').forEach(b => b.onclick = () => { if (b.dataset.v === statView) return; setStatView(b.dataset.v); document.querySelectorAll('#tabHist > [data-view]').forEach(x => x.offsetParent && Nav.step(x)); });
   $('statCal').addEventListener('click', onCalTap);
-  document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (tab !== 'set') switchTab('set'); openSub(b.dataset.sub); });
-  document.querySelectorAll('#tabSet .sub .navback').forEach(b => b.onclick = closeSub);
+  document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => goSub(b.dataset.sub));
+  $('legalNotice').hidden = !(NATIVE && FaltumNative.training);
+  document.querySelectorAll('#tabSet .sub .navback').forEach(b => b.onclick = leaveSub);
   document.querySelectorAll('#statRange button').forEach(b => b.onclick = () => { statRange = +b.dataset.r; saveLS('ft_statRange', statRange); renderStatsTab(); });
   document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
   $('codeClose').onclick = closeMyCode; $('codeCopy').onclick = copyCode; $('codeShare').onclick = shareCode;
@@ -3886,7 +3950,7 @@ async function init() {
       : 'Die App findet beide Sensoren von selbst. Android fragt einmal nach Geräten in der Nähe: Tipp auf „Zulassen“.';
     renderScanBtn();
   }
-  $('btnBack').onclick = () => { viewed = null; renderAll(); switchTab('hist'); };
+  $('btnBack').onclick = leaveSaved;
   $('lClose').onclick = closeLearn;
   $('lBtnStart').onclick = learnStart;
   $('lBtnConnect').onclick = connectNew;

@@ -877,9 +877,7 @@
   .rp-story .bars i.on { background: #fff; }
   .rp-x { width: 44px; height: 44px; min-height: 44px; padding: 0; margin-right: -12px; background: transparent; display: flex; align-items: center; justify-content: center; }
   .rp-x svg { width: 14px; height: 14px; stroke: rgba(255,255,255,.7); stroke-width: 2; stroke-linecap: round; fill: none; }
-  .rp-body { flex: 1; display: flex; flex-direction: column; padding-top: 4vh; animation: rpIn .35s var(--ease); }
-  @keyframes rpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .rp-body { animation: none; } }
+  .rp-body { flex: 1; display: flex; flex-direction: column; padding-top: 4vh; }
   .rp-story .eb, .rp-page .eb { font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; }
   .rp-story .eb { color: rgba(255,255,255,.5); }
   .rp-story .eb.acc { color: #ff6a2b; }
@@ -898,9 +896,6 @@
   .rp-hero { flex: 1; display: flex; gap: 24px; max-height: 600px; }
   .rp-lad { width: 56px; display: flex; align-items: flex-end; }
   .rp-hc { display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; min-width: 0; }
-  .rp-vt { display: flex; flex-direction: column-reverse; gap: 10px; width: 100%; }
-  .rp-vt b { display: block; height: 3px; border-radius: 1px; background: #1a1a1a; }
-  .rp-vt b.on { background: #fff; } .rp-vt b.top { background: #ff6a2b; height: 4px; }
   .rp-two { display: flex; gap: 20px; }
   .rp-house { width: 84px; flex: none; display: flex; flex-direction: column-reverse; margin-top: 36px; align-self: flex-start; }
   .rp-house .fl { height: 38px; border: 1px solid rgba(255,255,255,.5); border-bottom: 0; display: flex; gap: 7px; align-items: center; justify-content: center; }
@@ -950,7 +945,7 @@
   details.ex .wostart { margin: 12px 0 2px 40px; min-height: 40px; padding: 0 18px; }
   .wolive { text-align: center; padding: 16px 16px 18px; }
   .wolive .ohead { text-align: left; }
-  .wonum { font: 700 88px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); margin: 18px 0 6px; letter-spacing: -2px; }
+  .wonum { font: 200 88px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); margin: 18px 0 6px; letter-spacing: -2px; }
   .wogoal { font-size: 15px; }
   .wolast { min-height: 18px; margin-top: 8px; }
   .wopm { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
@@ -1268,10 +1263,48 @@
      Im laufenden Training bleibt der Hintergrund schwarz (dort zählt nur die Zahl). */
   html { background: var(--pg); }
   body { background-color: transparent; }
-  body::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 560px; z-index: -1; pointer-events: none;
-    background: radial-gradient(130% 440px at 30% -40px, rgba(255,106,43,.11), rgba(255,92,157,.06) 48%, rgba(0,0,0,0) 100%); }
-  :root.light body::before { background: radial-gradient(130% 440px at 30% -40px, rgba(255,106,43,.08), rgba(255,92,157,.04) 48%, rgba(255,255,255,0) 100%); }
-  body:has(#tabTrain:not([hidden]) #live:not([hidden]))::before { display: none; }
+  :root { --glow: radial-gradient(130% 440px at 30% -40px, rgba(255,106,43,.11), rgba(255,92,157,.06) 48%, rgba(0,0,0,0) 100%); }
+  :root.light { --glow: radial-gradient(130% 440px at 30% -40px, rgba(255,106,43,.08), rgba(255,92,157,.04) 48%, rgba(255,255,255,0) 100%); }
+  body::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 560px; z-index: -1; pointer-events: none; background: var(--glow); }
+  body:has(> #tabTrain:not([hidden]) > #live:not([hidden]))::before { display: none; }
+  /* ---------- v0.40: Bewegung (motion.js) ----------
+     Die obere Seite braucht während der Bewegung eine eigene Fläche, sonst scheint die untere durch. */
+  body { overflow-x: clip; }
+  .page, .full { touch-action: pan-y pinch-zoom; } .rp-story { touch-action: none; }
+  .mv { position: relative; z-index: 1; min-height: 100vh; will-change: transform; }
+  .mv, .mvg.top { background: var(--glow) 0 var(--by, 0px) / 100% 560px no-repeat, var(--pg); }
+  .mv:has(> #live:not([hidden])), .mvg.top:has(#live:not([hidden])) { background: var(--pg); }
+  .mvg { position: fixed; top: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; will-change: transform; }
+  .mvg.top { z-index: 1; }
+  /* Blätter und Vollbild-Seiten gehen auch wieder hinaus. Ältere WebViews ohne „allow-discrete“ schließen wie bisher sofort. */
+  .sheetbg, .full, .rp-story { transition: opacity .22s var(--ease), transform .22s var(--ease), display .22s allow-discrete; }
+  .sheetbg[hidden], .full[hidden], .rp-story[hidden] { opacity: 0; pointer-events: none; }
+  .full[hidden], .rp-story[hidden] { transform: translateY(28px); }
+  .sheetbg .sheet, .sheetbg .asheet { transition: transform .24s var(--ease); overscroll-behavior: contain; }
+  .sheetbg[hidden] .sheet, .sheetbg[hidden] .asheet { transform: translateY(100%); }
+  .nomv, .nomv * { transition: none !important; }
+  .rp-story.pull { border-radius: 28px; }
+  /* Balken wachsen von unten (motion.js grow) */
+  .dbar i, .pgs, .pg-mon .bar, .wob i { transform-origin: bottom; } .pg-hb { transform-origin: right; } .rp-chart rect { transform-box: fill-box; transform-origin: bottom; }
+  /* Neuer Bestwert im Training: Orange wandert von der Uhr an die Leiter */
+  .page.pb .liveclock:not(.paused) { color: var(--fg); } .page.pb .liveclock:not(.paused) .ldot { background: var(--fg); }
+  .rp-lad .ladder { width: 100%; height: min(400px, 50vh); } .rp-lad .ladder i { width: 100%; height: 3px; background: #1a1a1a; } .rp-lad .ladder i.on { background: #fff; }
+  .rp-lad .ladder i.at { height: 4px; background: #ff6a2b; } .rp-lad .ladder .bestline { left: 0; right: -10px; border-color: rgba(255,255,255,.62); }
+  /* Start auf der Übersicht */
+  .hstart { display: inline-flex; align-items: center; gap: 6px; height: 44px; min-height: 44px; margin-right: 2px; padding: 0 18px 0 13px; border-radius: 22px; background: var(--fg); color: var(--ink); font: 600 15px var(--font); }
+  .hstart svg { width: 17px; height: 17px; fill: currentColor; }
+  .hstart:active { transform: scale(.96); }
+  /* Finger auf dem Diagramm: Schild mit dem Wert, die anderen Balken treten zurück */
+  [data-scrub] { cursor: pointer; }
+  [data-scrub].on > * { opacity: .35; transition: opacity .15s; } [data-scrub].on > .sel { opacity: 1; }
+  #tip { position: fixed; z-index: 9; left: 0; top: 0; padding: 7px 12px 8px; border-radius: 12px; background: var(--fg); color: var(--ink); pointer-events: none; white-space: nowrap; text-align: center; font: 400 12px/1.3 var(--font); transition: opacity .18s; }
+  #tip b { display: block; font: 500 16px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+  #tip i { position: absolute; left: var(--x); top: 100%; width: 1px; height: var(--len); background: var(--fg); opacity: .5; }
+  #tip.off { opacity: 0; }
+  #tip b::first-letter { text-transform: uppercase; }
+  /* Karten mit Pfeil geben beim Drücken nach */
+  .otile:has(> .ohead > .oarrow) { cursor: pointer; transition: transform .25s var(--ease); }
+  .otile:has(> .ohead > .oarrow):active { transform: scale(.98); transition-duration: .09s; }
   .nav { background: transparent; -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .nav { background: var(--pg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
   /* v0.39: Tab Fortschritt. Fünf Tabs unten */
@@ -1370,6 +1403,7 @@
     <button id="pillL" class="spill"></button>
     <button id="pillR" class="spill" hidden aria-label="Rechter Sensor"></button>
     <span class="grow"></span>
+    <button id="hStart" class="hstart" aria-label="Start: Sprungtraining starten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Start</button>
     <button id="btnMe" class="pbadge" aria-label="Einstellungen"></button>
   </div>
   <div id="trainEyebrow" class="eyebrow"></div>
@@ -1424,12 +1458,12 @@
 
     <div id="detail">
       <h2>Sprunghöhen</h2>
-      <div class="chartbox"><canvas id="chartH" role="img" data-title="Sprunghöhen in diesem Training"></canvas><div id="legend" class="legend"></div></div>
+      <div class="chartbox"><canvas id="chartH" data-scrub role="img" data-title="Sprunghöhen in diesem Training"></canvas><div id="legend" class="legend"></div></div>
 
       <div id="stats"></div>
 
       <h2>Sprünge pro 5 Minuten</h2>
-      <div class="chartbox"><canvas id="chartF" role="img" data-title="Sprünge pro 5 Minuten" style="height:120px"></canvas></div>
+      <div class="chartbox"><canvas id="chartF" data-scrub role="img" data-title="Sprünge pro 5 Minuten" style="height:120px"></canvas></div>
 
       <h2>Nach Sprungart</h2>
       <div id="typeTable" class="group tlist"></div>
@@ -1454,7 +1488,7 @@
 
 <!-- ================= Tab: Statistik ================= -->
 <div id="tabHist" class="page" role="main" hidden>
-  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Home</button></div>
+  <div class="nav"><button id="histBack" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Übersicht</button></div>
   <div class="titlerow"><h1 id="statTitle" class="large">Verlauf</h1>
   <div id="statRange" class="seg sm" role="tablist" aria-label="Zeitraum">
     <button data-r="7" role="tab">7 Tage</button><button data-r="30" role="tab">30 Tage</button><button data-r="0" role="tab">Alles</button>
@@ -1470,10 +1504,10 @@
   <div data-view="chart"><h2>Diese Woche</h2><div id="hDetail" class="dgrid"></div><h2>4 Wochen</h2><div id="statTrends" class="trends"></div><div id="statCharts">
     <h2>Sprunghöhe pro Training</h2>
     <div class="chartbox">
-      <canvas id="chartTrend" role="img" data-title="Sprunghöhe pro Training"></canvas>
+      <canvas id="chartTrend" data-scrub role="img" data-title="Sprunghöhe pro Training"></canvas>
       <div class="legend"><span><i class="lg-best"></i>Bester Sprung</span><span><i class="lg-avg"></i>Schnitt</span><span><i class="lg-cnt"></i>Sprünge (unten)</span></div></div>
     <h2>Sprünge pro Woche</h2>
-    <div class="chartbox"><canvas id="chartWeek" role="img" data-title="Sprünge pro Woche"></canvas></div>
+    <div class="chartbox"><canvas id="chartWeek" data-scrub role="img" data-title="Sprünge pro Woche"></canvas></div>
   </div></div>
   <div data-view="rec"><div id="statRecWrap">
     <div id="statTypesWrap"><h2>Nach Sprungart</h2>
@@ -1574,7 +1608,7 @@
 <!-- ================= Tab: Einstellungen ================= -->
 <div id="tabSet" class="page" role="main" hidden>
   <div id="setMain">
-  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Home</button></div>
+  <div class="nav"><button class="navback toToday"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>Übersicht</button></div>
   <h1 class="large">Einstellungen</h1>
 
   <div class="group">
@@ -1595,7 +1629,7 @@
     <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
   <div id="themes" class="themes" hidden></div>
-  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.39</span></p>
+  <p class="foot" style="text-align:center;margin-top:12px">Faltum <span class="ver">v0.40</span></p>
   </div>
 
   <!-- 17.12.: eine Ebene tiefer, damit die Einstellungen ohne Scrollen auf einen Bildschirm passen -->
@@ -1692,6 +1726,7 @@
       <p>Profile, Trainings und Einstellungen bleiben auf diesem Gerät.</p>
       <p>Wer die App löscht (im Browser: die Websitedaten), löscht auch die Trainings. Sichern kannst du sie unter „Daten und Sicherung“.</p>
       <p>Auf einem geteilten Gerät, z. B. einem Team-Tablet, sieht jeder alle Profile.</p>
+      <p id="legalNotice" hidden>Im Training zeigt Android Zeit, Sprünge und Höhe auf dem Sperrbildschirm. Abschalten kannst du das in den Android-Einstellungen unter Benachrichtigungen.</p>
     </div>
     <h2>Rangliste (freiwillig)</h2>
     <div class="group facts">
@@ -1983,15 +2018,16 @@
 <div id="toast"></div>
 
 
-<script src="i18n-en.js?v=0.39"></script>
-<script src="i18n.js?v=0.39"></script>
+<script src="i18n-en.js?v=0.40"></script>
+<script src="i18n.js?v=0.40"></script>
 <script src="variant.js"></script>
 <script src="native.js"></script>
-<script src="coach.js?v=0.39"></script>
-<script src="lab.js?v=0.39"></script>
-<script src="app.js?v=0.39"></script>
-<script src="workout.js?v=0.39"></script>
-<script src="progress.js?v=0.39"></script>
-<script src="report.js?v=0.39"></script>
+<script src="coach.js?v=0.40"></script>
+<script src="lab.js?v=0.40"></script>
+<script src="motion.js?v=0.40"></script>
+<script src="app.js?v=0.40"></script>
+<script src="workout.js?v=0.40"></script>
+<script src="progress.js?v=0.40"></script>
+<script src="report.js?v=0.40"></script>
 </body>
 </html>

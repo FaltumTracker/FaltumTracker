@@ -82,7 +82,6 @@ const pgFeelLoad = s => s.feel && s.feel.rpe ? s.feel.rpe * durOf(s) / 60000 : 0
 const PG_ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg>';
 const PG_BACK = '<svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
 const pgWD = () => LANG === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
-const pgWDL = i => new Date(2026, 11, 14 + i).toLocaleDateString(LOC, { weekday: 'long' });   // 14.12.2026 ist ein Montag
 // Unterschied in Prozent als Pille, grün/rot wie die Trends (nur Rückblick, nur Höhe und Anzahl)
 function pgPct(p, tol = 1) {
   if (p == null || !isFinite(p)) return '';
@@ -122,14 +121,15 @@ function renderProgress() {
   }
   const was = el._html;
   setHTML(el, pgView === 'dev' ? pgDevPage(list) : pgView === 'load' ? pgLoadPage(list) : pgView === 'rec' ? pgRecPage(list) : pgHome(list));
-  if (el._html !== was) countUp(el);   // nur bei neuem Inhalt, sonst liest ein zweites Hochzählen die halbe Zahl als Endwert
+  if (el._html !== was && Nav.dir !== -1) countUp(el);   // nur bei neuem Inhalt und nicht beim Zurückgehen, sonst liest ein zweites Hochzählen die halbe Zahl als Endwert
 }
 window.renderProgress = renderProgress;
 
 function pgOpen(v) {
-  pgView = v;
   // Belastung öffnet bei der Woche, die auch die Karte zeigt: ohne Sprung in dieser Woche die letzte
-  if (v === 'load') pgWeekOff = pgJumps(realSessions().filter(s => s.start >= startOfWeek())).length ? 0 : 1; haptic('light'); renderProgress(); window.scrollTo(0, 0); }
+  if (v === 'load') pgWeekOff = pgJumps(realSessions().filter(s => s.start >= startOfWeek())).length ? 0 : 1;
+  haptic('light'); Nav.go(v === 'home' ? -1 : 1, () => { pgView = v; renderProgress(); window.scrollTo(0, 0); });
+}
 
 function pgHome(list) {
   const best = pgBest(list), m30 = pg30(list), months = pgMonths(list).slice(-4);
@@ -139,7 +139,7 @@ function pgHome(list) {
     <div class="osub">${m30.pct != null ? `Ø Sprunghöhe, 30 Tage · vorher ${nf(m30.before)} cm` : m30.now != null ? 'Ø Sprunghöhe, 30 Tage · Vergleich ab 2 Trainings davor' : 'In den letzten 30 Tagen kein Training'}</div>`;
   if (months.length >= 2) {
     const a = months.map(e => e.avg), lo = Math.floor(Math.min(...a) - 4), hi = Math.max(...a);
-    dev += `<div class="pg-mon">${months.map((e, i) => `<div class="${i === months.length - 1 ? 'cur' : ''}"><b>${nf(e.avg)}</b><span class="bar" style="height:${Math.round(8 + (e.avg - lo) / Math.max(1, hi - lo) * 30)}px"></span><small>${MS[e.mo]}</small></div>`).join('')}</div>`;
+    dev += `<div class="pg-mon" data-scrub>${months.map((e, i) => `<div class="${i === months.length - 1 ? 'cur' : ''}" data-tip="Ø ${nf(e.avg)} cm|${MONTHS_L()[e.mo]} · ${nJ(e.n)}"><b>${nf(e.avg)}</b><span class="bar" style="height:${Math.round(8 + (e.avg - lo) / Math.max(1, hi - lo) * 30)}px"></span><small>${MS[e.mo]}</small></div>`).join('')}</div>`;
   }
   // Belastung diese Woche
   // Noch kein Sprung diese Woche: die letzte Woche zeigen, sonst steht nur eine leere Fläche da (Emulator-Test 15.12.)
@@ -149,9 +149,9 @@ function pgHome(list) {
   const tot = wk.reduce((a, d) => a + d.n, 0), mx = Math.max(1, ...wk.map(d => d.n));
   const lv = wk.reduce((a, d) => a.map((x, i) => x + d.lv[i]), [0, 0, 0]);
   const WD = pgWD();
-  const days = wk.map((d, i) => `<div class="${d.fut ? 'fut' : ''}${!last && d.t === startOfDay() ? ' now' : ''}"><b>${d.n ? d.n : d.fut || d.t === startOfDay() ? '' : '–'}</b><span class="col">${pgStack(d.lv, mx, 58)}</span><small>${WD[i]}</small></div>`).join('');
+  const days = wk.map((d, i) => `<div class="${d.fut ? 'fut' : ''}${!last && d.t === startOfDay() ? ' now' : ''}"${d.n ? ` data-tip="${nJ(d.n)}|${pgWDL(i)}${d.lv[2] ? ` · ${d.lv[2]} hart` : ''}"` : ''}><b>${d.n ? d.n : d.fut || d.t === startOfDay() ? '' : '–'}</b><span class="col">${pgStack(d.lv, mx, 58)}</span><small>${WD[i]}</small></div>`).join('');
   const load = `<div class="pg-wk"><span class="num" data-n="${tot}">${tot}</span><span class="osub">${last ? 'Sprünge letzte Woche' : 'Sprünge'}${base != null ? ` · Ø ${Math.round(base)} pro Woche` : ''}${lv[2] ? ` · ${lv[2]} hart` : ''}</span></div>
-    <div class="pg-days" role="img" aria-label="${esc(wk.map((d, i) => `${pgWDL(i)}: ${d.fut ? '' : d.n ? d.n + ' Sprünge' : 'Pause'}`).join(', '))}">${days}</div>`;
+    <div class="pg-days" data-scrub role="img" aria-label="${esc(wk.map((d, i) => `${pgWDL(i)}: ${d.fut ? '' : d.n ? d.n + ' Sprünge' : 'Pause'}`).join(', '))}">${days}</div>`;
   // Rekorde
   const all = pgHs(list), L30 = list.filter(s => s.start > Date.now() - 30 * DAY && jumpsOf(s).length);
   const n30 = L30.reduce((a, s) => a + jumpsOf(s).length, 0), w4 = base;
@@ -203,7 +203,7 @@ function pgLoadPage(list) {
   const W = [...Array(12)].map((_, i) => { const a = startOfWeek() - (11 - i) * 7 * DAY, L = list.filter(s => s.start >= a && s.start < a + 7 * DAY);
     return { a, lv: pgLevels(pgJumps(L), best), n: pgJumps(L).length, fl: L.reduce((x, s) => x + pgFeelLoad(s), 0) }; });
   const mxw = Math.max(1, ...W.map(w => w.n));
-  h += `<h2>Sprünge pro Woche</h2><div class="otile"><div class="pg-12" role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
+  h += `<h2>Sprünge pro Woche</h2><div class="otile"><div class="pg-12" data-scrub role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${nJ(w.n)}|Woche ab ${fmt(w.a)}${w.lv[2] ? ` · ${w.lv[2]} hart` : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
   // Anstrengung aus dem Bericht
   const F = list.filter(s => s.feel && (s.feel.mood || s.feel.rpe)).slice(0, 8);
   h += `<h2>Wie waren deine Trainings?</h2>`;
@@ -224,7 +224,7 @@ function pgRecPage(list) {
   const recs = [];   // [Titel, Wert, Info, Training]
   const top = (L, f) => { let b = null, bs = null; for (const s of L) for (const j of jumpsOf(s)) if (f(j) && (!b || j.h > b.h)) { b = j; bs = s; } return [b, bs]; };
   const [bj, bs] = top(list, () => true);
-  if (bj) recs.push(['Höchster Sprung aller Zeiten', nf(bj.h) + ' cm', fmtD(bj.at) + ' · ' + typeOf(bj), bs]);
+  if (bj) recs.push(['Höchster Sprung aller Zeiten', nf(bj.h) + ' cm', fmtD(bj.at) + (typeOf(bj) === '?' ? '' : ' · ' + typeOf(bj)), bs]);
   const L30 = list.filter(s => s.start > Date.now() - 30 * DAY);
   const [b30, s30] = top(L30, () => true);
   if (b30) recs.push(['Höchster Sprung, 30 Tage', nf(b30.h) + ' cm', fmtD(b30.at), s30]);
@@ -258,7 +258,7 @@ function pgClick(e) {
   if (b.dataset.pgrec != null) { const r = pgRecPage.recs && pgRecPage.recs[+b.dataset.pgrec]; if (r && r[3]) openSaved(r[3]); return; }
   if (b.dataset.pgses != null) { const s = saved.find(x => String(x.id) === b.dataset.pgses); if (s) openSaved(s); return; }
   const v = b.dataset.pg;
-  if (v === 'wk-1' || v === 'wk+1') { pgWeekOff = Math.max(0, pgWeekOff + (v === 'wk-1' ? 1 : -1)); haptic('light'); renderProgress(); return; }
+  if (v === 'wk-1' || v === 'wk+1') { pgWeekOff = Math.max(0, pgWeekOff + (v === 'wk-1' ? 1 : -1)); haptic('light'); renderProgress(); const dl = document.querySelector('#progBody .pg-dl'); Nav.step(dl, v === 'wk-1' ? -1 : 1); Nav.grow(dl); return; }
   pgOpen(v);
 }
 document.addEventListener('DOMContentLoaded', () => {
