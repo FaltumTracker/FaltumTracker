@@ -55,7 +55,7 @@ const T = (() => {
   const tr = s => {
     if (LANG !== 'en' || s == null) return s;
     s = String(s);
-    if (!/[A-Za-zÄÖÜäöüß]{2}/.test(s)) return s;
+    if (!/[A-Za-zÄÖÜäöüß]{2}/.test(s) && !exact.has(s.trim())) return s;   // nur Zahlen und Einheiten
     const lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0], core = s.trim();
     let v = deep(core);
     if (v == null) {   // Trennzeichen am Rand (z. B. „· Alle · frei“) abtrennen und nochmal versuchen
@@ -75,8 +75,7 @@ if (LANG === 'en') {
   const node = n => {
     if (n.nodeType === 3) {
       const p = n.parentNode; if (!p || SKIP.has(p.nodeName)) return;
-      const d = n.data; if (!/[A-Za-zÄÖÜäöüß]{2}/.test(d)) return;
-      const t = T(d);
+      const d = n.data, t = T(d);
       if (t !== d) n.data = t; else if (self.I18N_LOG && /[äöüßÄÖÜ]|\b(der|die|das|und|mit|ein|nicht|noch|Sprünge?)\b/.test(d)) T.missing.add(d.trim());
     } else if (n.nodeType === 1) {
       for (const a of ATTR) if (n.hasAttribute(a)) { const v = n.getAttribute(a), t = T(v); if (t !== v) n.setAttribute(a, t); }
