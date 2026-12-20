@@ -59,7 +59,7 @@ self.I18N_EN = { exact: {
 'Ein Sensor an jedem Schuh misst, wie lange du in der Luft bist. Daraus rechnet die App die Höhe deines Sprungs.': 'A sensor on each shoe measures how long you are in the air. From that the app works out the height of your jump.',
 'Weiter': 'Continue', 'Trends zeigen, wie sich deine Sprünge verändern': 'Trends show how your jumps change',
 'Wenn du die App öffnest, siehst du dein letztes Training und die Trends: die letzten 4 Wochen gegen die 12 Wochen davor.': 'When you open the app you see your last session and the trends: the last 4 weeks against the 12 weeks before.',
-'Dein Profil': 'Your profile', 'Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.': 'For take-off force and distance. Stays on this phone.',
+'Wie heißt du?': "What's your name?", 'Wie groß bist du?': 'How tall are you?', 'Wie schwer bist du?': 'How much do you weigh?', 'Nur zum Ausprobieren: Die Web-Demo speichert deine Angaben nicht.': 'Just to try it out: the web demo does not save what you enter.', 'Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.': 'For take-off force and distance. Stays on this phone.',
 'Sensoren per Bluetooth': 'Sensors via Bluetooth',
 'Die Sensoren funken per Bluetooth an dein Handy. Die App verbindet sich nur mit Faltum-Sensoren.': 'The sensors send to your phone via Bluetooth. The app only connects to Faltum sensors.',
 'Nach dem Tippen öffnet Chrome eine Liste. Wähl dort VB-Schuh-L oder VB-Schuh-R. Den zweiten Sensor verbindest du gleich danach.': 'After you tap, Chrome opens a list. Pick VB-Schuh-L or VB-Schuh-R there. You connect the second sensor right after.',

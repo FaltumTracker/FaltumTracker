@@ -311,6 +311,19 @@
   .ostep p { margin: 0 0 12px; color: var(--text2); font-size: 16px; line-height: 1.5; }
   .brandmark svg { height: 28px; width: auto; fill: var(--text); }
   #onb1 .mid { align-items: center; text-align: center; }
+  .oname { width: 100%; border: 0; border-radius: 0; background: none; color: var(--fg); padding: 0; font: 300 52px/1.2 var(--font); letter-spacing: -.02em; outline: none !important; }
+  .oval { display: flex; align-items: baseline; justify-content: center; gap: 6px; color: var(--text2); font-size: 20px; }
+  .oval b { font: 200 120px/1 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .ostep .orow { flex-direction: row; align-items: stretch; justify-content: space-between; } .orow .oval { align-items: baseline; align-self: center; }
+  /* Regler im Bild der Höhenleiter (motion.js): Striche zum Durchschieben, der echte Regler darunter ist für Tastatur und Vorlesefunktion */
+  .ruler { position: relative; height: 150px; margin: 28px -16px 0; -webkit-mask: linear-gradient(90deg, #0000, #000 16%, #000 84%, #0000); mask: linear-gradient(90deg, #0000, #000 16%, #000 84%, #0000); }
+  .ruler.v { width: 150px; height: auto; margin: 12px 0; -webkit-mask: linear-gradient(#0000, #000 16%, #000 84%, #0000); mask: linear-gradient(#0000, #000 16%, #000 84%, #0000); }
+  .ruler input { position: absolute; opacity: 0; width: 100%; height: 30px; pointer-events: none; }
+  .ruler:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: 4px; border-radius: 8px; }
+  .ruler canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ruler .rs { position: absolute; inset: 0; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; display: flex; touch-action: pan-x; } .ruler.v .rs { overflow: hidden auto; scroll-snap-type: y mandatory; flex-direction: column; touch-action: pan-y; }
+  .ruler .rs::-webkit-scrollbar { display: none; }
+  .ruler .rs i { flex: none; width: 13px; height: 13px; scroll-snap-align: center; } .ruler .rs::before, .ruler .rs::after { content: ''; flex: none; width: calc(50% - 6.5px); height: calc(50% - 6.5px); }
   #onb1 .brandmark { display: flex; justify-content: center; }
   .hero-q { font: var(--hero-st) var(--hero-w) 44px/1 var(--font); font-stretch: var(--hero-s); letter-spacing: -.015em; margin: 32px 0 0; text-transform: var(--hero-tt); }
   @media (max-width: 380px) { .hero-q { font-size: 38px; } }
@@ -632,11 +645,15 @@
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
   .tabbar .tstart .tsb { position: relative; isolation: isolate; overflow: hidden; flex: none; width: 64px; height: 64px; border-radius: 32px !important;
     background: var(--fg); color: var(--ink); border: 1.5px solid var(--fg); animation: none; transition: width .4s var(--spring), height .4s var(--spring), margin .4s var(--spring), transform .35s var(--spring); }
-  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(var(--p, 0)); transform-origin: left; }
+  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; display: flex; }
+  .tabbar .tstart .tsb .fill i { flex: 1; margin-right: -.5px; background: var(--ink); transform: scale(0); }
   .tabbar .tstart .tsb .t { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; color: #fff; mix-blend-mode: difference; white-space: nowrap; }
   .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: currentColor; margin-left: 3px; flex: none; }
   .tabbar .tstart .tsb b { font: 600 16px var(--font); }
   .tabbar .tstart .tsb .tsh { font: 400 14px var(--font); opacity: .62; }
+  /* beim Halten wird aus „Pause“ kurz „Training beenden“ */
+  .tabbar .tstart .tsb .t { transition: opacity .2s var(--ease); }
+  .tabbar .tstart .tsb .te { position: absolute; inset: 0; } .tabbar .tstart .tsb .te, .tabbar .tstart.end .tsb #tsT { opacity: 0; } .tabbar .tstart.end .tsb .te { opacity: 1; }
   /* Im Training: Home und Team weg, der Knopf wird so breit wie die Leiste. Tippen = Pause, halten = beenden (schwarz füllt sich) */
   .tabbar.running button[data-tab] { visibility: hidden; }
   .tabbar.running .tstart .tsb { width: calc(min(100vw, 700px) - 48px); height: 56px; margin-top: 0; border-radius: 28px !important; }
@@ -1754,7 +1771,7 @@
   <button data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19.5h17"/><path d="M4.5 15.5l5-5 3.5 3.5 6.5-7"/><path d="M15 7h4.5v4.5"/></svg><span>Fortschritt</span></button>
   <button data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.3 15h9.4"/></svg><span>JumpersLab</span></button>
   <button data-tab="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="6" width="6" height="15" rx="1.5"/><rect x="2.5" y="11" width="6.5" height="10" rx="1.5"/><rect x="15" y="14" width="6.5" height="7" rx="1.5"/></svg><span>Ladder</span></button>
-  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
+  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"></span><span class="t te" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg><b>Training beenden</b></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
 </div></nav>
 
 <!-- ================= Einstieg beim ersten Öffnen ================= -->
@@ -1791,22 +1808,28 @@
 
   <div id="onb4" class="ostep" hidden>
     <div class="top"><button id="oBack4" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
-    <h1 class="large">Dein Profil</h1>
-    <div class="group">
-      <label class="field"><span>Name</span><input id="oName" class="wide" type="text" maxlength="30" autocomplete="given-name" placeholder="Pflicht"></label>
-      <div id="oNameErr" class="ferr" hidden></div>
-      <label class="field"><span>Körpergewicht</span><input id="oMass" type="number" min="30" max="200" step="0.5" inputmode="decimal" placeholder="z. B. 75"><span class="unit">kg</span></label>
-      <div id="oMassErr" class="ferr" hidden></div>
-      <label class="field"><span>Körpergröße</span><input id="oHeight" type="number" min="120" max="230" step="1" inputmode="numeric" placeholder="z. B. 185"><span class="unit">cm</span></label>
-      <div id="oHeightErr" class="ferr" hidden></div>
-    </div>
-    <p class="foot">Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.</p>
-    <span class="spacer"></span>
+    <h1 class="large">Wie heißt du?</h1>
+    <div class="mid"><input id="oName" class="oname" type="text" maxlength="30" autocomplete="given-name" enterkeyhint="next" placeholder="Name" aria-label="Name" aria-describedby="oNameErr"><div id="oNameErr" class="ferr" role="status" hidden>Diesen Namen gibt es schon.</div></div>
     <div class="bottom"><button id="oGo4" class="wide" disabled>Weiter</button></div>
   </div>
 
   <div id="onb5" class="ostep" hidden>
     <div class="top"><button id="oBack5" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+    <h1 class="large">Wie groß bist du?</h1>
+    <div class="mid orow"><div class="ruler v"><input id="oHeight" type="range" min="120" max="230" value="180" aria-label="Körpergröße"></div><div class="oval" aria-hidden="true"><b>180</b><span>cm</span></div></div>
+    <div class="bottom"><button id="oGo5" class="wide">Weiter</button></div>
+  </div>
+
+  <div id="onb6" class="ostep" hidden>
+    <div class="top"><button id="oBack6" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
+    <h1 class="large">Wie schwer bist du?</h1>
+    <div class="mid"><div class="oval" aria-hidden="true"><b>75</b><span>kg</span></div><div class="ruler"><input id="oMass" type="range" min="30" max="200" value="75" aria-label="Körpergewicht"></div></div>
+    <p id="oFoot" class="foot">Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.</p>
+    <div class="bottom"><button id="oGo6" class="wide">Weiter</button></div>
+  </div>
+
+  <div id="onb7" class="ostep" hidden>
+    <div class="top"><button id="oBack7" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
     <div class="mid">
       <div class="bticon"><svg viewBox="0 0 30 30"><path d="M9 9l12 12-6 5V4l6 5L9 21"/></svg></div>
       <h1 class="large">Sensoren per Bluetooth</h1>

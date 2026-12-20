@@ -14,6 +14,8 @@
   const VIB = { light: 8, medium: 18, heavy: 30, success: [20, 60, 30] };
   // Chrome blockt vibrate() vor dem ersten Tippen und meldet das als Fehler, also erst danach
   N.haptic = kind => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(VIB[kind] || 12); } catch {} };
+  // Halten zum Beenden: 16 Impulse am Stück, immer länger. 0 bricht ab. Den Takt hält das System, nicht die Seite.
+  N.hold = ms => { try { if (navigator.vibrate) navigator.vibrate(ms ? Array.from({ length: 31 }, (_, i) => i % 2 ? Math.round(ms / 16) - 6 - (i - 1) / 2 : 6 + i / 2) : 0); } catch {} };
   if (!isNative) return;
   const IOS = N.platform === 'ios';
   N.ios = IOS;
@@ -70,6 +72,8 @@
   N.haptic = kind => (kind === 'success'
     ? call('Haptics', 'notification', { type: 'SUCCESS' })
     : call('Haptics', 'impact', { style: kind === 'heavy' ? 'HEAVY' : kind === 'medium' ? 'MEDIUM' : 'LIGHT' })).catch(() => {});
+
+  N.hold = ms => IOS ? ms && N.haptic('light') : call('Screen', 'hold', { ms }).catch(() => {});
 
   // ---------------- Dateien teilen (CSV, JSON) ----------------
   // Schließt man das Teilen-Fenster ohne Auswahl, meldet das Plugin "canceled". Das ist kein Fehler.

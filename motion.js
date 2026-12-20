@@ -150,3 +150,37 @@ const Nav = (() => {
   });
   return { go, step, grow, rungs, drag, settle, trail, dir: 0 };
 })();
+
+// ---------- Regler im Bild der Höhenleiter ----------
+// 1 Strich = 1 Schritt. Man schiebt die Striche unter der Marke durch, jeder ist zu spüren, jeder zehnte stärker. Schwung und Einrasten kommen vom Scrollen.
+// Der Wert steht im <input type=range> darunter, damit Tastatur und Vorlesefunktion ihn genauso ändern.
+const RULER_GAP = 13;
+function ruler(inp) {
+  const box = inp.parentElement, v = box.classList.contains('v'), min = +inp.min, max = +inp.max, out = box.parentElement.querySelector('.oval b');
+  const cv = document.createElement('canvas'), rs = document.createElement('div'); rs.className = 'rs'; rs.tabIndex = -1; rs.innerHTML = '<i></i>'.repeat(max - min + 1); cv.setAttribute('aria-hidden', 'true'); box.append(cv, rs);
+  const pos = () => v ? rs.scrollTop : rs.scrollLeft, val = () => v ? max - pos() / RULER_GAP : min + pos() / RULER_GAP;   // senkrecht stehen große Werte oben
+  let user = false;   // nur der Finger stellt den Wert ein, nicht das Scrollen, wenn sich die Seite umbaut
+  const place = () => { user = false; rs.scrollTo({ [v ? 'top' : 'left']: (v ? max - inp.value : inp.value - min) * RULER_GAP, behavior: 'instant' }); };
+  let grown = 1, raf = 0;
+  const draw = () => {
+    raf = 0; const w = box.clientWidth, h = box.clientHeight, d = devicePixelRatio || 1, css = getComputedStyle(box), col = n => css.getPropertyValue(n).trim(); if (!w || !h) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+    const at = val(), mid = (v ? h : w) / 2, m = Math.min(max, Math.max(min, Math.round(at))), n = Math.ceil(mid / RULER_GAP) + 1;
+    c.font = '500 13px ' + col('--font'); c.textAlign = v ? 'left' : 'center'; c.textBaseline = 'middle';
+    for (let k = Math.max(min, m - n); k <= Math.min(max, m + n); k++) {
+      const o = k - at, s = mid + (v ? -o : o) * RULER_GAP, len = ((k % 10 ? k % 5 ? 24 : 34 : 46) + 58 * Math.exp(-o * o / 5)) * grown, t = k === m ? 4 : 2.5;
+      c.fillStyle = col(k === m ? '--acc-o' : k < m ? '--fg' : '--c3'); c.beginPath(); v ? c.roundRect(0, s - t / 2, len, t, t / 2) : c.roundRect(s - t / 2, h - len, t, len, t / 2); c.fill();
+      if (k % 10 === 0 && Math.abs(o) > 3) { c.fillStyle = col('--t2'); c.globalAlpha = Math.min(1, grown); v ? c.fillText(k, len + 10, s) : c.fillText(k, s, h - len - 12); c.globalAlpha = 1; }
+    }
+  };
+  const ask = () => { raf = raf || requestAnimationFrame(draw); };
+  rs.onscroll = () => { const n = Math.min(max, Math.max(min, Math.round(val()))); ask();
+    if (user && n !== +inp.value) { inp.value = out.textContent = n; haptic(n % 10 ? 'light' : 'medium'); } };
+  rs.onpointerdown = rs.onwheel = () => { user = true; };
+  inp.oninput = () => { out.textContent = inp.value; place(); ask(); };
+  new ResizeObserver(() => { if (box.offsetParent) { place(); ask(); } }).observe(box);
+  box._show = () => { out.textContent = inp.value; place(); if (RM.matches) { grown = 1; return ask(); }
+    const t0 = performance.now(), go = now => { const p = Math.min(1, (now - t0) / 700), q = 1 - p; grown = 1 - q * q * q * Math.cos(p * 5); draw(); if (p < 1 && box.offsetParent) requestAnimationFrame(go); else { grown = 1; ask(); } }; go(t0); };
+}
+const showRuler = inp => inp.parentElement._show();

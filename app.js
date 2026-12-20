@@ -1836,14 +1836,14 @@ async function confirmEnd() {
 }
 
 // ---------- Einstieg ----------
-// 1 Marke, 2 Höhe (Beispiel), 3 Trends (Beispiel), 4 Profil (nur App), 5 Bluetooth. Aus den Einstellungen nur 1 bis 3.
+// 1 Marke, 2 Höhe (Beispiel), 3 Trends (Beispiel), 4 Name (nur App), 5 Größe, 6 Gewicht, 7 Bluetooth. Aus den Einstellungen nur 1 bis 3.
 let onbReplay = false;
 function openIntro() { onbReplay = true; $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1); }
 function closeIntro() { onbReplay = false; $('onb').hidden = true; document.body.style.overflow = ''; }
 function openOnb() { onbReplay = false; $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1);
-  const old = loadLS('vb_settings', {}); if (old.mass && !$('oMass').value) $('oMass').value = old.mass; }
+  const old = loadLS('vb_settings', {}); if (old.mass) $('oMass').value = old.mass; }
 function onbStep(n) {
-  for (let i = 1; i <= 5; i++) $('onb' + i).hidden = i !== n;
+  for (let i = 1; i <= 7; i++) $('onb' + i).hidden = i !== n;
   if (n === 2) { $('oLadder')._key = null; drawLadder($('oLadder'), 44, 48, true); }
   if (n === 3) {
     setHTML($('oTrends'), trGrid([
@@ -1851,8 +1851,9 @@ function onbStep(n) {
       { l: 'Sprünge', u: 'pro Woche', d: 0, now: 48, before: 45, dir: 0 }, { l: 'Trainings', u: 'pro Woche', d: 1, now: 1.3, before: 1.5, dir: -1 }]));
     $('oGo3').textContent = onbReplay ? 'Fertig' : 'Weiter';
   }
-  if (n === 4) { onbCheck(false); setTimeout(() => $('oName').focus(), 80); }
-  if (n === 5) {
+  if (n === 4) { onbCheck(); setTimeout(() => $('oName').focus(), 80); }
+  if (n === 5) showRuler($('oHeight')); if (n === 6) showRuler($('oMass'));
+  if (n === 7) {
     const w = [];
     if (!window.isSecureContext) w.push('Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.');
     else if (!navigator.bluetooth) w.push('Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Mit den Demo-Sensoren kannst du sie trotzdem ausprobieren.');
@@ -1862,39 +1863,28 @@ function onbStep(n) {
     $('oSkip').hidden = true;
   }
 }
-function onbVals() {
-  return { name: $('oName').value.trim(), mass: parseFloat(String($('oMass').value).replace(',', '.')), height: parseFloat(String($('oHeight').value).replace(',', '.')) };
-}
-// Fehler erst zeigen, wenn ein Feld verlassen wurde oder etwas drinsteht
-function onbCheck(show = true) {
-  const v = onbVals();
-  const errs = {
-    oName: !v.name ? 'Gib einen Namen ein.' : profiles.some(p => p !== profile && p.name.toLowerCase() === v.name.toLowerCase()) ? 'Diesen Namen gibt es schon.' : '',
-    oMass: !(v.mass >= 30 && v.mass <= 200) ? 'Bitte zwischen 30 und 200 kg.' : '',
-    oHeight: !(v.height >= 120 && v.height <= 230) ? 'Bitte zwischen 120 und 230 cm.' : ''
-  };
-  for (const k in errs) {
-    const touched = $(k).dataset.touched === '1' && $(k).value !== '';
-    $(k + 'Err').textContent = errs[k]; $(k + 'Err').hidden = !(show && touched && errs[k]);
-  }
-  const ok = !errs.oName && !errs.oMass && !errs.oHeight;
-  $('oGo4').disabled = !ok;
-  return ok;
+const onbBack = n => onbStep(n === 5 && !NATIVE ? 3 : n - 1);
+const onbVals = () => ({ name: $('oName').value.trim(), mass: +$('oMass').value, height: +$('oHeight').value });
+function onbCheck() {
+  const n = onbVals().name.toLowerCase(), da = profiles.some(p => p !== profile && p.name.toLowerCase() === n);
+  $('oNameErr').hidden = !da; $('oGo4').disabled = !n || da;
+  return !!n && !da;
 }
 async function onbCreate() {
-  if (!onbCheck()) return;
+  if (!NATIVE) return onbDemoProfile();
+  if (!onbCheck()) return onbStep(4);
   const v = onbVals();
   // Nach „Zurück“ gibt es das Profil aus diesem Einstieg schon: anpassen statt ein zweites anlegen
   if (profile) {
     Object.assign(profile, v); if (!profile.stepMeasured) profile.stepLen = stepFromHeight(v.height);
     saveProfiles(); fillSettings(); renderProfileChip();
   } else if (!(await createProfileFrom(v.name, v.mass, v.height))) return;
-  onbStep(5);
+  onbStep(7);
 }
-// Die Web-Version ist nur eine Demo: kein Name, keine Körperdaten. Gewicht und Größe wie in den Beispielen der Eingabefelder.
+// Die Web-Version ist nur eine Demo: kein Name, keine Körperdaten. Die Regler sind dort nur zum Ausprobieren, gerechnet wird mit 75 kg und 185 cm.
 async function onbDemoProfile() {
   if (!profile && !(await createProfileFrom('Demo', 75, 185))) return;
-  onbStep(5);
+  onbStep(7);
 }
 // In der App fragt "Bluetooth erlauben" sofort beim System (iOS: Bluetooth, Android: Geräte in der Nähe)
 // und wartet auf die Antwort. Erst danach geht es weiter. Abgelehnt oder aus: Satz, wo man es erlaubt,
@@ -2270,21 +2260,29 @@ const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.di
 const trDelta = r => r.dir == null || r.now == null ? '' : `<span class="dd">${r.now - r.before >= 0 ? '+' : '−'}${nf(Math.abs(r.now - r.before), r.d)}</span> · `;
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
-// --p (0 bis 1) zeigt den Fortschritt. btn._held: das Halten war fertig, der folgende Klick zählt nicht.
-// btn._down: Zeitpunkt der letzten Berührung (Android meldet den Klick danach mit detail 0, wie bei einer Tastatur)
-function holdTo(btn, ms, done, active = () => true) {
-  let raf = 0, t0 = 0;
-  const reset = () => { cancelAnimationFrame(raf); raf = 0; btn.style.setProperty('--p', 0); };
-  const tick = now => {
-    const p = Math.min(1, (now - t0) / ms); btn.style.setProperty('--p', p);
-    if (p < 1) raf = requestAnimationFrame(tick); else { reset(); btn._held = true; haptic('heavy'); done(); }
-  };
+// Striche wie auf der Höhenleiter laufen über den Knopf. Bewegung und Vibration gehen als fertiger Ablauf an Browser und System,
+// darum ruckelt nichts, auch wenn die App gerade Sprünge rechnet.
+// Losgelassen vor der Zeit: tap. Das entscheidet schon der Finger, denn nach einem langsamen Tipp (ab etwa 0,5 s) schickt Android keinen Klick.
+// btn._up: Zeitpunkt der letzten Berührung, ein Klick gleich danach zählt nicht noch einmal
+function holdTo(btn, ms, done, tap, active = () => true) {
+  const N = 32, TIP = 7, LEAD = .07, step = ms / (1 - LEAD) / (N + TIP);   // TIP: so viele Striche wachsen gleichzeitig. LEAD: steht beim Aufsetzen sofort da
+  const fill = btn.querySelector('.fill'); fill.innerHTML = '<i></i>'.repeat(N); const bars = [...fill.children];
+  let t0 = 0, timers = [];
+  const run = (el, frames, duration, delay) => { el.getAnimations().forEach(a => a.cancel()); el.animate(frames, { duration, delay, fill: 'both' }); };
+  const off = () => { timers.forEach(clearTimeout); timers = []; btn.classList.remove('end'); };
+  // losgelassen: Die Striche ziehen sich von vorn nach hinten zurück
+  const reset = () => { off(); FaltumNative.hold(0);
+    const at = bars.map(b => getComputedStyle(b).transform), n = at.filter(m => !/^matrix\(0, 0, 0, 0/.test(m)).length;
+    bars.forEach((b, k) => run(b, [{ transform: at[k] }, { transform: 'scale(0)' }], 140, 160 * Math.max(0, n - 1 - k) / Math.max(1, n))); };
+  const finish = () => { off(); haptic('heavy'); done(); bars.forEach(b => b.getAnimations().forEach(a => a.cancel())); };
   btn.addEventListener('pointerdown', e => {
-    btn._held = false; btn._down = performance.now();
     if (!active()) return;
-    e.preventDefault(); t0 = performance.now(); haptic('light'); raf = requestAnimationFrame(tick);
+    e.preventDefault(); t0 = e.timeStamp; FaltumNative.hold(ms);
+    bars.forEach((b, k) => run(b, [{ transform: 'scale(0)' }, { transform: 'scale(.16, .25)', offset: .02 }, { transform: 'scale(1)' }], TIP * step, k * step - LEAD * ms / (1 - LEAD)));
+    timers = [setTimeout(() => btn.classList.add('end'), 250), setTimeout(finish, ms)];
   });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => { if (raf) reset(); }));
+  btn.addEventListener('pointerup', e => { btn._up = performance.now(); if (!timers.length) return; if (e.timeStamp - t0 >= ms) finish(); else { reset(); tap(); } });   // hakt die App kurz, zählt die Zeit des Fingers
+  ['pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => { if (timers.length) reset(); }));
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 
@@ -3763,8 +3761,8 @@ function handleBack() {
   if (open('calib')) return closeCalib(false);
   if (open('connect')) return closeConnect();
   if (open('onb')) {
-    const step = [5, 4, 3, 2].find(n => !$('onb' + n).hidden);
-    if (step) return onbStep(step - 1);
+    const step = [7, 6, 5, 4, 3, 2].find(n => !$('onb' + n).hidden);
+    if (step) return onbBack(step);
     return onbReplay ? closeIntro() : FaltumNative.minimize();
   }
   if (tab === 'set' && $('setMain').hidden) return leaveSub();
@@ -3892,32 +3890,28 @@ async function init() {
   $('runPause').onclick = () => { haptic('medium'); if (!session) return; if (isPaused(session)) resumeSession(); else pauseSession(); renderAll(); };
   $('liveMin').onclick = () => { haptic('light'); minimizeLive(); };
   // Mitte-Knopf: ohne Training starten; im Training tippen = Pause oder weiter, halten = beenden
-  holdTo($('tabStart'), 1200, () => isShortSession(session) ? askEnd() : confirmEnd(), () => !!session);
-  $('tabStart').onclick = e => {
-    if ($('tabStart')._held) { $('tabStart')._held = false; return; }
-    if (!session) { haptic('medium'); goTrain(); return; }
-    if (performance.now() - ($('tabStart')._down || -1e9) > 3000) return askEnd();   // ohne Berührung (Tastatur, Vorlesefunktion): Beenden mit Rückfrage
-    haptic('medium');
-    if (isPaused(session)) resumeSession(); else pauseSession();
+  holdTo($('tabStart'), 1200, () => isShortSession(session) ? askEnd() : confirmEnd(),
+    () => { haptic('medium'); if (isPaused(session)) resumeSession(); else pauseSession(); }, () => !!session);
+  $('tabStart').onclick = () => {
+    if (performance.now() - ($('tabStart')._up || -1e9) < 800) return;
+    if (session) askEnd(); else { haptic('medium'); goTrain(); }   // ohne Berührung (Tastatur, Vorlesefunktion): Beenden mit Rückfrage
   };
   $('btnBattLog').onclick = exportBattLog;
   $('cDetails').onclick = () => { $('detBg').hidden = false; };
   $('detClose').onclick = () => { $('detBg').hidden = true; };
   $('detBg').addEventListener('click', e => { if (e.target === $('detBg')) $('detBg').hidden = true; });
   $('oGo1').onclick = () => onbStep(2);
-  $('oBack2').onclick = () => onbStep(1);
+  for (let n = 2; n <= 7; n++) $('oBack' + n).onclick = () => onbBack(n);
   $('oGo2').onclick = () => onbStep(3);
-  $('oBack3').onclick = () => onbStep(2);
-  $('oGo3').onclick = () => onbReplay ? closeIntro() : NATIVE ? onbStep(4) : onbDemoProfile();
-  $('oBack4').onclick = () => onbStep(3);
-  $('oBack5').onclick = () => onbStep(NATIVE ? 4 : 3);
-  $('oGo4').onclick = onbCreate;
+  $('oGo3').onclick = () => onbReplay ? closeIntro() : onbStep(NATIVE ? 4 : 5);
+  $('oGo4').onclick = () => { if (onbCheck()) onbStep(5); };
+  $('oGo5').onclick = () => onbStep(6);
+  $('oGo6').onclick = onbCreate;
   $('btnIntro').onclick = openIntro;
-  ['oName', 'oMass', 'oHeight'].forEach(id => {
-    $(id).oninput = () => onbCheck();
-    $(id).onblur = () => { $(id).dataset.touched = '1'; onbCheck(); };
-    $(id).onkeydown = e => { if (e.key === 'Enter') { $(id).dataset.touched = '1'; if (id === 'oHeight') onbCreate(); else $(id === 'oName' ? 'oMass' : 'oHeight').focus(); } };
-  });
+  $('oName').oninput = onbCheck;
+  $('oName').onkeydown = e => { if (e.key === 'Enter') $('oGo4').click(); };
+  ['oHeight', 'oMass'].forEach(id => ruler($(id)));
+  if (!NATIVE) $('oFoot').textContent = 'Nur zum Ausprobieren: Die Web-Demo speichert deine Angaben nicht.';
   $('oBt').onclick = onbBluetooth;
   $('oSkip').onclick = onbSkip;
   $('oDemo').onclick = () => onbFinish(true);
