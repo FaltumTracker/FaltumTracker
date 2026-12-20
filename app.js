@@ -2260,25 +2260,19 @@ const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.di
 const trDelta = r => r.dir == null || r.now == null ? '' : `<span class="dd">${r.now - r.before >= 0 ? '+' : '−'}${nf(Math.abs(r.now - r.before), r.d)}</span> · `;
 
 // ---------- Beenden nur per Halten (1,2 s), damit ein Stoß oder Wischer das Training nicht beendet ----------
-// Striche wie auf der Höhenleiter laufen über den Knopf. Bewegung und Vibration gehen als fertiger Ablauf an Browser und System,
+// Eine Fläche mit weicher Kante fließt über den Knopf. Bewegung und Vibration gehen als fertiger Ablauf an Browser und System,
 // darum ruckelt nichts, auch wenn die App gerade Sprünge rechnet.
 // Losgelassen vor der Zeit: tap. Das entscheidet schon der Finger, denn nach einem langsamen Tipp (ab etwa 0,5 s) schickt Android keinen Klick.
 // btn._up: Zeitpunkt der letzten Berührung, ein Klick gleich danach zählt nicht noch einmal
 function holdTo(btn, ms, done, tap, active = () => true) {
-  const N = 32, TIP = 7, LEAD = .07, step = ms / (1 - LEAD) / (N + TIP);   // TIP: so viele Striche wachsen gleichzeitig. LEAD: steht beim Aufsetzen sofort da
-  const fill = btn.querySelector('.fill'); fill.innerHTML = '<i></i>'.repeat(N); const bars = [...fill.children];
-  let t0 = 0, timers = [];
-  const run = (el, frames, duration, delay) => { el.getAnimations().forEach(a => a.cancel()); el.animate(frames, { duration, delay, fill: 'both' }); };
+  const flow = btn.querySelector('.fill i'); let t0 = 0, timers = [], run;
+  const go = (from, to, duration, easing) => { run?.cancel(); run = flow.animate([{ transform: from }, { transform: to }], { duration, easing, fill: 'both' }); };
   const off = () => { timers.forEach(clearTimeout); timers = []; btn.classList.remove('end'); };
-  // losgelassen: Die Striche ziehen sich von vorn nach hinten zurück
-  const reset = () => { off(); FaltumNative.hold(0);
-    const at = bars.map(b => getComputedStyle(b).transform), n = at.filter(m => !/^matrix\(0, 0, 0, 0/.test(m)).length;
-    bars.forEach((b, k) => run(b, [{ transform: at[k] }, { transform: 'scale(0)' }], 140, 160 * Math.max(0, n - 1 - k) / Math.max(1, n))); };
-  const finish = () => { off(); haptic('heavy'); done(); bars.forEach(b => b.getAnimations().forEach(a => a.cancel())); };
+  const reset = () => { off(); FaltumNative.hold(0); go(getComputedStyle(flow).transform, 'translateX(-100%)', 380, 'ease-out'); };   // losgelassen: fließt von dort zurück, wo sie gerade ist
+  const finish = () => { off(); haptic('heavy'); done(); run?.cancel(); };
   btn.addEventListener('pointerdown', e => {
     if (!active()) return;
-    e.preventDefault(); t0 = e.timeStamp; FaltumNative.hold(ms);
-    bars.forEach((b, k) => run(b, [{ transform: 'scale(0)' }, { transform: 'scale(.16, .25)', offset: .02 }, { transform: 'scale(1)' }], TIP * step, k * step - LEAD * ms / (1 - LEAD)));
+    e.preventDefault(); t0 = e.timeStamp; FaltumNative.hold(ms); go('translateX(calc(-100% + 43px))', 'none', ms, 'linear');   // 43 px: beim Aufsetzen ist die Kante gleich zu sehen
     timers = [setTimeout(() => btn.classList.add('end'), 250), setTimeout(finish, ms)];
   });
   btn.addEventListener('pointerup', e => { btn._up = performance.now(); if (!timers.length) return; if (e.timeStamp - t0 >= ms) finish(); else { reset(); tap(); } });   // hakt die App kurz, zählt die Zeit des Fingers

@@ -645,14 +645,15 @@
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
   .tabbar .tstart .tsb { position: relative; isolation: isolate; overflow: hidden; flex: none; width: 64px; height: 64px; border-radius: 32px !important;
     background: var(--fg); color: var(--ink); border: 1.5px solid var(--fg); animation: none; transition: width .4s var(--spring), height .4s var(--spring), margin .4s var(--spring), transform .35s var(--spring); }
-  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; display: flex; }
-  .tabbar .tstart .tsb .fill i { flex: 1; margin-right: -.5px; background: var(--ink); transform: scale(0); }
+  .tabbar .tstart .tsb .fill { position: absolute; inset: 0; }
+  .tabbar .tstart .tsb .fill i { position: absolute; inset: 0 -72px 0 0; transform: translateX(-100%); will-change: transform; background: var(--ink);
+    -webkit-mask: var(--edge72); mask: var(--edge72); --edge72: linear-gradient(to left, transparent, rgba(0,0,0,.043) 9px, rgba(0,0,0,.156) 18px, rgba(0,0,0,.316) 27px, rgba(0,0,0,.5) 36px, rgba(0,0,0,.684) 45px, rgba(0,0,0,.844) 54px, rgba(0,0,0,.957) 63px, #000 72px); }
   .tabbar .tstart .tsb .t { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; color: #fff; mix-blend-mode: difference; white-space: nowrap; }
   .tabbar .tstart .tsb svg { width: 22px; height: 22px; fill: currentColor; margin-left: 3px; flex: none; }
   .tabbar .tstart .tsb b { font: 600 16px var(--font); }
   .tabbar .tstart .tsb .tsh { font: 400 14px var(--font); opacity: .62; }
   /* beim Halten wird aus „Pause“ kurz „Training beenden“ */
-  .tabbar .tstart .tsb .t { transition: opacity .2s var(--ease); }
+  .tabbar .tstart .tsb .t { transition: opacity .12s linear .12s; } .tabbar .tstart.end .tsb #tsT, .tabbar .tstart:not(.end) .tsb .te { transition-delay: 0s; }   /* erst der alte Text weg, dann der neue da */
   .tabbar .tstart .tsb .te { position: absolute; inset: 0; } .tabbar .tstart .tsb .te, .tabbar .tstart.end .tsb #tsT { opacity: 0; } .tabbar .tstart.end .tsb .te { opacity: 1; }
   /* Im Training: Home und Team weg, der Knopf wird so breit wie die Leiste. Tippen = Pause, halten = beenden (schwarz füllt sich) */
   .tabbar.running button[data-tab] { visibility: hidden; }
@@ -1771,7 +1772,7 @@
   <button data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19.5h17"/><path d="M4.5 15.5l5-5 3.5 3.5 6.5-7"/><path d="M15 7h4.5v4.5"/></svg><span>Fortschritt</span></button>
   <button data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.3 15h9.4"/></svg><span>JumpersLab</span></button>
   <button data-tab="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="6" width="6" height="15" rx="1.5"/><rect x="2.5" y="11" width="6.5" height="10" rx="1.5"/><rect x="15" y="14" width="6.5" height="7" rx="1.5"/></svg><span>Ladder</span></button>
-  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"></span><span class="t te" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg><b>Training beenden</b></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
+  <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"><i></i></span><span class="t te" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg><b>Training beenden</b></span><span id="tsT" class="t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span></button>
 </div></nav>
 
 <!-- ================= Einstieg beim ersten Öffnen ================= -->
