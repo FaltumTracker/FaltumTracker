@@ -116,13 +116,13 @@ function openReport(ses) {
   rpData = reportData(ses);
   if (!rpData.n) return;   // nur als Fehlerkennung markierte Sprünge: nichts zu berichten
   if (reportMode() === 'page') renderReportPage(); else { rpPage = 0; renderStory(); $('rstory').hidden = false; }
-  document.body.style.overflow = 'hidden';
+ 
   Nav.grow($('rpage').hidden ? null : $('rpage'));
   haptic(rpData.pb && reportMode() === 'page' ? 'success' : 'medium');   // in der Story kommt der Impuls auf Seite 2 mit der Leiter
 }
 const reportOpen = () => !$('rstory').hidden || !$('rpage').hidden;
 function closeReport() {
-  $('rstory').hidden = true; $('rpage').hidden = true; document.body.style.overflow = '';
+  $('rstory').hidden = true; $('rpage').hidden = true;
   // Sprünge, die während des Berichts erkannt wurden: jetzt fragen, ob ein neues Training starten soll (app.js)
   if (restartBuf.length) offerRestart(restartBuf.pop());
 }

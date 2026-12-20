@@ -6,6 +6,7 @@
 // v0.36 (14.12.2026): Workout. Jede Übung mit Sätzen hat einen Start-Knopf, die Sensoren zählen mit (workout.js).
 // Merker m je Übung: jump = Sprünge zählen, tilt = Fuß kippt (Firmware v3.6), hand = von Hand eintragen.
 // Dazu „Freies Workout“ ohne Programm und die Belastung der Woche. JumpersLab bleibt auf Sprunghöhe ausgerichtet (Poldi, 14.12.).
+// v0.41 (20.12.2026): eine große Karte statt vieler Seiten. Programme wechseln die Einheit, Antippen einer Übung zeigt gleich hier, wie sie geht.
 (function () {
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -13,7 +14,8 @@
   const KEY = 'ft_lab';
   const load = () => { try { return Object.assign({ ok: false, plus: false, done: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { return { ok: false, plus: false, done: {} }; } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
-  let st = load(), view = { v: 'home' };
+  let st = load(), view = 'home', plan = 'year';
+  let pick = null, unit = null, exAt = 0;   // gewähltes Programm oder 'frei', Einheit, Übung. null = zuletzt benutzt bzw. als Nächstes
   const payDemo = () => window.FALTUM_VARIANT !== 'release';   // Web und Demo-App: Demo-Paywall
   const plus = () => payDemo() && st.plus;
 
@@ -49,7 +51,7 @@
   // Freies Workout: Sprungübungen und Beinkraft (Poldi, 14.12.)
   const FREE = ['box', 'sqj', 'cmj', 'tuck', 'depth', 'rope', 'pogo', 'broad', 'calf', 'lun', 'sq', 'bss'];
   const W = () => window.FaltumWorkout;
-  const SENS_TAG = e => e.m === 'jump' || e.m === 'tilt' ? '<span class="sens">Sensor</span>' : '';
+  const SENS = e => e.m === 'jump' || e.m === 'tilt' ? '<span class="sens">Sensor</span>' : '';
   // Belastung je Tag dieser Woche (Montag bis Sonntag)
   const weekLoad = () => { const d = new Date(); d.setHours(0, 0, 0, 0); const mon = d.getTime() - ((d.getDay() + 6) % 7) * 864e5;
     const days = Array(7).fill(0); (st.wo || []).forEach(w => { const i = Math.floor((w.at - mon) / 864e5); if (i >= 0 && i < 7) days[i] += w.load || 0; }); return days; };
@@ -89,106 +91,60 @@
   const doneN = p => (st.done[p.id] || []).length;
   const total = p => p.w * p.pw;
   const meta = p => [p.w ? `${p.w} Wochen` : 'Einzeln', p.pw ? `${p.pw}× pro Woche` : `${p.s[0].min} min`, p.lv].join(' · ');
-  const CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg>';
   const LOCK = '<svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   const BACK = '<svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const NOTE = '<p class="labnote">Beispielprogramm. Die Übungen werden gerade mit Physiotherapeuten überarbeitet.</p>';
-  // Fortschritt als liegende Leiter: eine Sprosse je Einheit
-  const rungs = p => { const n = total(p); if (!n) return ''; const d = Math.min(n, doneN(p));
-    return `<div class="lrung" aria-label="${d} von ${n} Einheiten">${Array.from({ length: n }, (_, i) => `<i${i < d ? ' class="on"' : ''}></i>`).join('')}</div>`; };
+  const PLUS = '<svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 8v8M8 12h8"/></svg>';
+  const rungs = (d, n) => `<span class="rgs${n > 8 ? ' many' : ''}" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i${n - i <= d ? ' class="on"' : ''}></i>`).join('')}</span>`;
 
   function render() {
-    const el = $('labBody'); if (!el) return;
-    const nav = $('labNav');
-    if (!st.ok) { view = { v: 'home' }; nav.innerHTML = ''; $('labTitle').hidden = true; el.innerHTML = disclaimer(); return bindDisc(); }
-    const back = to => `<button class="navback" data-back="${to}">${BACK}${to === 'home' ? 'JumpersLab' : 'Programm'}</button>`;
-    if (view.v === 'home') { nav.innerHTML = '<button class="navbtn" data-act="disc">Hinweise zum Training</button>'; el.innerHTML = home(); }   // 13.12.: oben statt ganz unten
-    if (view.v === 'prog') { nav.innerHTML = back('home'); el.innerHTML = prog(PROG.find(p => p.id === view.id)); }
-    if (view.v === 'ses') { nav.innerHTML = back(view.from || 'prog'); el.innerHTML = ses(PROG.find(p => p.id === view.id), view.i); }
-    if (view.v === 'pay') { nav.innerHTML = back(view.from || 'home'); el.innerHTML = pay(); }
-    if (view.v === 'free') { nav.innerHTML = back('home'); el.innerHTML = free(); }
-    if (view.v === 'run') {
-      if (!W() || !W().active()) { view = view.ret || { v: 'home' }; return render(); }
-      nav.innerHTML = W().phase() === 'set' ? '' : `<button class="navback" data-back="run">${BACK}${view.ret && view.ret.v === 'ses' ? 'Einheit' : 'Zurück'}</button>`;
-      el.innerHTML = W().html(); W().upd();
-    }
-    $('labTitle').hidden = view.v !== 'home';
-    window.scrollTo(0, 0);
+    const el = $('labBody'), nav = $('labNav'), car = [...el.querySelectorAll('.car')].map(c => c.scrollLeft);
+    if (view === 'run' && !(W() && W().active())) view = 'home';
+    if (view === 'run') { nav.innerHTML = W().phase() === 'set' ? '' : `<button class="navback" data-act="close">${BACK}Zurück</button>`; el.innerHTML = W().html(); W().upd(); window.scrollTo(0, 0); return; }
+    const sp = sprossen(), wk = weekStreak();
+    nav.innerHTML = `<div class="grow"><h1 class="large">${st.ok ? 'JumpersLab' : 'Bevor du trainierst'}</h1>${st.ok ? `<small><span>${sp} ${sp === 1 ? 'Sprosse' : 'Sprossen'}</span> · <span>${wk} ${wk === 1 ? 'Woche' : 'Wochen'} in Folge</span></small>` : ''}</div>` +
+      (st.ok ? '<button class="pbadge" data-open="hint" aria-label="Hinweise zum Training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v7M12 6.200v.1"/></svg></button>' : '');
+    el.innerHTML = st.ok ? home() : notes() + '<label class="chk"><input type="checkbox" id="labOk"><span>Ich habe die Hinweise gelesen.</span></label><button class="wide" id="labGo" disabled>Weiter zum JumpersLab</button>';
+    [...el.querySelectorAll('.car')].forEach((c, i) => { c.scrollLeft = car[i] || 0; });
+    if (!st.ok) { $('labOk').onchange = e => { $('labGo').disabled = !e.target.checked; }; $('labGo').onclick = () => { st.ok = true; st.okAt = Date.now(); save(); hap('light'); Nav.go(render); }; }
   }
-
-  // v0.40: Seitenwechsel mit Richtung. Tiefer = nach links hinein, zurück = nach rechts hinaus
-  const DEPTH = { home: 0, prog: 1, free: 1, pay: 2, ses: 2, run: 3 };
-  let shown = 'home';
-  const show = () => { const a = DEPTH[shown], b = DEPTH[view.v]; a === b && shown === view.v ? render() : Nav.go(Math.sign(b - a) || 1, render); shown = view.v; };
 
   function home() {
-    const pc = plus()
-      ? `<section class="otile plusact"><div class="ohead"><span class="lbl">Plus aktiv</span><span class="ldemo">Demo</span></div>
-           <p class="labt">Alle Programme sind frei. In der Demo wird nichts abgerechnet.</p>
-           <button class="gobtn wide2" data-act="unplus">Demo-Abo beenden</button></section>`
-      : '';
-    // 13.12.: Plus als letzte Zeile der Programmliste statt eigener Karte (weniger Scrollen)
-    const plusRow = plus() ? '' : `<button class="cell" data-act="pay"><span class="grow"><span class="pt">JumpersLab Plus</span>` +
-      `<span class="pmeta">Alle Programme. Messen bleibt kostenlos.</span></span><span class="oarrow" aria-hidden="true">${CHEV}</span></button>`;
-    const nx = nextUp(), sp = sprossen(), wk = weekStreak();
-    const hero = `<section class="otile labhero"><div class="lhart" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i${i < Math.min(12, sp) ? ' class="on"' : ''}></i>`).join('')}</div>` +
-      `<div class="lhtx"><div class="pmeta">Als Nächstes</div><div class="lhtitle">${esc(nx.s.t)}</div><div class="pmeta">${esc(nx.p.t)} · ${nx.s.min} min · ${nx.s.ex.length} Übungen</div>` +
-      `<div class="pmeta lhst"><b>${sp}</b> ${sp === 1 ? 'Sprosse' : 'Sprossen'} · <b>${wk}</b> ${wk === 1 ? 'Woche' : 'Wochen'} in Folge</div>` +
-      // v0.36: zweiter Knopf fürs freie Workout (in der Programmliste hätte die Seite gescrollt)
-      `<div class="lhbtns"><button class="goplaywide lhgo" data-next="1">Einheit ansehen</button><button class="gobtn lhgo2" data-act="free">Workout</button></div></div></section>`;
-    // 13.12.: weniger Scrollen. Programme als Liste, die Beschreibung steht auf der Seite des Programms
-    return hero + pc +
-      `<div class="osec"><span class="lbl">Programme</span></div><div class="group plist">` +
-      PROG.map(p => `<button class="cell${locked(p) ? ' locked' : ''}" data-prog="${p.id}"><span class="grow"><span class="pt">${esc(p.t)}</span>` +
-        `<span class="pmeta">${p.w ? `${p.w} Wochen` : `${p.s[0].min} min`} · ${p.lv}${p.free ? ' · <b>frei</b>' : ''}</span></span>` +
-        (total(p) ? `<span class="val2">${Math.min(doneN(p), total(p))}/${total(p)}<span class="vh"> Einheiten</span></span>` : '') +
-        `<span class="oarrow" aria-hidden="true">${locked(p) ? LOCK : CHEV}</span></button>`).join('') + plusRow + `</div>`;
+    const p = pick === 'frei' ? null : PROG.find(x => x.id === pick) || nextUp().p;
+    const card = (id, on, t, sub, foot, icon, lock) => `<button class="pc${on ? ' on' : ''}" ${id === 'plus' ? 'data-open="plus"' : `data-prog="${id}" aria-pressed="${on}"`}><span class="pi">${icon}${lock ? LOCK + '<span class="vh">gesperrt</span>' : ''}</span><b>${esc(t)}</b><small>${sub}</small><small>${foot}</small></button>`;
+    return `<section class="otile lcard">${p ? unitCard(p) : freeCard()}</section>` +
+      (plus() ? '<div class="otile plusrow"><span class="grow"><b>Plus aktiv</b><small>In der Demo wird nichts abgerechnet.</small></span><button class="tinted small" data-act="unplus">Beenden</button></div>' : '') +
+      `<h3>Programme</h3><div class="car pcs">` + PROG.map(x => { const n = total(x), d = Math.min(doneN(x), n), k = Math.max(1, Math.min(4, n)), zu = locked(x);
+        return card(x.id, p === x, x.t, x.w ? `${x.w} Wochen` : `${x.s[0].min} min`, n && !zu ? `${d} von ${n}` : x.free ? 'frei' : 'Plus', rungs(n ? Math.ceil(d * k / n) : 0, k), zu); }).join('') +
+      card('frei', !p, 'Freies Workout', 'eine Übung', 'frei', rungs(0, 1)) + (plus() ? '' : card('plus', false, 'JumpersLab Plus', 'Alle Programme', 'Messen bleibt kostenlos', PLUS)) + '</div>' +
+      '<p class="labnote one">Beispiele, gerade in Überarbeitung mit Physiotherapeuten</p>';
   }
-
-  function prog(p) {
-    const lock = locked(p);
-    return `<h1 class="large">${esc(p.t)}</h1><div class="pmeta big">${meta(p)}</div><p class="labt">${esc(p.d)}</p>${NOTE}` +
-      (total(p) ? `<section class="otile"><div class="ohead"><span class="lbl">Fortschritt</span></div>${rungs(p)}<div class="pprog">${Math.min(doneN(p), total(p))} von ${total(p)} Einheiten erledigt</div></section>` : '') +
-      `<div class="osec"><span class="lbl">Einheiten</span></div>` +
-      p.s.map((s, i) => `<section class="otile scard"><div class="ohead"><span class="lbl">${esc(s.t)}</span>` +
-        `<button class="oarrow" data-ses="${i}" aria-label="${esc(s.t)} öffnen">${lock ? LOCK : CHEV}</button></div>` +
-        `<div class="pmeta">${s.ex.length} Übungen · etwa ${s.min} min</div></section>`).join('') +
-      (lock ? `<button class="goplaywide" data-act="pay">${payDemo() ? 'Mit Plus freischalten' : 'Mehr zu JumpersLab Plus'}</button>` : '');
+  const top = (a, t, b, right) => `<div class="lt"><span class="grow"><small>${a}</small><b>${esc(t)}</b><small>${b}</small></span>${right}</div>`;
+  const unitAt = p => Math.min(unit ?? doneN(p) % p.s.length, p.s.length - 1);
+  function unitCard(p) {
+    const n = total(p), d = Math.min(doneN(p), n), i = unitAt(p), s = p.s[i];
+    if (locked(p)) return top(esc(p.t), p.t, meta(p), n ? rungs(d, n) : '') + `<p class="ld">${esc(p.d)}</p><span class="grow"></span><button class="wide" data-open="plus">${payDemo() ? 'Mit Plus freischalten' : 'Mehr zu JumpersLab Plus'}</button>`;
+    return top(n ? `<span>${esc(p.t)}</span> · <span>${d} von ${n}</span>` : esc(p.t), s.t, `${s.min} min · ${s.ex.length} Übungen`, n ? rungs(d, n) : '') +
+      (p.s.length > 1 ? `<div class="chips" role="tablist" aria-label="Einheit">${p.s.map((x, k) => `<button data-unit="${k}" role="tab" aria-selected="${k === i}">${esc(T(x.t).split(' ').slice(1).join(' '))}</button>`).join('')}</div>` : '') + exercises(s.ex, true);
   }
-
-  function ses(p, i) {
-    const s = p.s[i];
-    return `<h1 class="large">${esc(s.t)}</h1><div class="pmeta big">${esc(p.t)} · etwa ${s.min} min</div>${NOTE}` +
-      `<div class="exlist">` + s.ex.map((k, n) => { const e = EX[k];
-        return `<details class="otile ex"><summary><span class="exn">${n + 1}</span><span class="grow"><span class="exname">${esc(e.n)}</span>` +
-          `<span class="pmeta">${esc(e.r)}${e.p ? ' · Pause ' + e.p : ''}</span></span>${SENS_TAG(e)}</summary>` +
-          `<p class="labt">${esc(e.d)}</p>${W() && W().plan(e) ? `<button class="gobtn wostart" data-run="${k}">Starten</button>` : ''}</details>`; }).join('') + `</div>` +
-      `<p class="labnote">Hör bei Schmerzen sofort auf. Sensor: Bei diesen Übungen zählen die Sensoren am Schuh mit, wenn sie verbunden sind.</p>` +
-      `<button class="goplaywide" data-act="done">Einheit erledigt</button>`;
+  function freeCard() {
+    const days = weekLoad(), max = Math.max(1, ...days), today = (new Date().getDay() + 6) % 7;
+    return top('Übung wählen, die Sensoren zählen mit', 'Freies Workout', `<span>Belastung diese Woche</span> ${Math.round(days.reduce((a, b) => a + b, 0))}`,
+      `<span class="wobars" aria-hidden="true">${days.map((v, i) => `<i class="${i === today ? 'on' : ''}" style="height:${Math.max(3, Math.round(40 * v / max))}px"></i>`).join('')}</span>`) + exercises(FREE, false);
   }
-
-  // v0.36: Freies Workout, oben die Belastung der Woche
-  function free() {
-    const days = weekLoad(), max = Math.max(1, ...days), sum = Math.round(days.reduce((a, b) => a + b, 0));
-    const today = (new Date().getDay() + 6) % 7, loc = typeof LOC !== 'undefined' ? LOC : 'de-DE';
-    const DN = Array.from({ length: 7 }, (_, i) => new Date(2026, 0, 5 + i).toLocaleDateString(loc, { weekday: 'narrow' }));   // 5.1.2026 ist ein Montag
-    return `<h1 class="large">Freies Workout</h1><div class="pmeta big">Übung wählen, die Sensoren zählen mit</div>` +
-      `<section class="otile"><div class="ohead"><span class="lbl">Belastung diese Woche</span><span class="pmeta"><b>${sum}</b></span></div>` +
-      `<div class="wobars" aria-label="Belastung je Tag">${days.map((v, i) => `<div class="wob${i === today ? ' td' : ''}"><i style="height:${Math.round(v / max * 100)}%"></i><span>${DN[i]}</span></div>`).join('')}</div></section>` +
-      `<div class="group plist">` + FREE.map(k => { const e = EX[k];
-        return `<button class="cell" data-run="${k}"><span class="grow"><span class="pt">${esc(e.n)}</span><span class="pmeta">${esc(e.r)}${e.p ? ' · Pause ' + e.p : ''}</span></span>` +
-          `${SENS_TAG(e)}<span class="oarrow" aria-hidden="true">${CHEV}</span></button>`; }).join('') + `</div>` +
-      `<p class="labnote">Belastung ist die Summe aller Aufpralle in g, die die Sensoren in den Sätzen gemessen haben. Hör bei Schmerzen sofort auf.</p>`;
+  // Übungen nebeneinander, darunter die gewählte mit Erklärung und Start. Ohne Zähler macht man sie einfach nach der Beschreibung
+  function exercises(keys, done) {
+    const e = EX[keys[Math.min(exAt, keys.length - 1)]], run = W() && W().plan(e);
+    return `<div class="car exs">${keys.map((k, i) => `<button class="ex${EX[k] === e ? ' on' : ''}" data-ex="${i}" aria-pressed="${EX[k] === e}"><span class="en">${i + 1}${SENS(EX[k])}</span><b>${esc(EX[k].n)}</b><small>${esc(EX[k].r)}</small></button>`).join('')}</div>` +
+      `<div class="ld"><b>${esc(e.r)}${e.p ? ' · Pause ' + e.p : ''}</b><p>${esc(e.d)}</p></div><span class="grow"></span><div class="lbtn">${run ? `<button class="wide" data-run="${keys[Math.min(exAt, keys.length - 1)]}">Übung starten</button>` : ''}${done ? `<button class="wide${run ? ' tinted' : ''}" data-act="done">Einheit erledigt</button>` : ''}</div>`;
   }
 
   // Pflichtangaben für ein Abo (Stand 12.12.2026, vor Veröffentlichung anwaltlich prüfen lassen):
   // Name, Laufzeit, Preis inkl. MwSt., automatische Verlängerung, Kündigung, Widerruf, Links zu Bedingungen und Datenschutz,
   // „Käufe wiederherstellen“ (App Store 3.1.2, Preisangabenverordnung, § 312j BGB Bestellbutton, §§ 355, 356 BGB Widerruf).
   function pay() {
-    const pl = view.plan || 'year';
+    const pl = plan;
     const opt = (k, t, pr, sub) => `<button class="plan${pl === k ? ' sel' : ''}" data-plan="${k}" aria-pressed="${pl === k}"><span class="grow"><span class="exname">${t}</span><span class="pmeta">${sub}</span></span><span class="pprice">${pr}</span></button>`;
-    return `<div class="paytop"><div class="paylad" aria-hidden="true">${'<i></i>'.repeat(9)}</div><h1 class="large">JumpersLab Plus</h1>` +
-      `<p class="labt">Trainiere nach Plan, Einheit für Einheit.</p></div>` +
+    return `<p class="labt">Trainiere nach Plan, Einheit für Einheit.</p>` +
       `<section class="otile"><div class="feat">` +
       `<div class="fi">Alle Programme, auch Reaktiv und Stabilität</div><div class="fi">Neue Programme, die wir mit Physiotherapeuten erstellen</div>` +
       `<div class="fi">Fortschritt je Programm</div><div class="fi">Später: Sprungübungen mit den Sensoren mitzählen</div></div>` +
@@ -196,7 +152,7 @@
       (!payDemo() ? `<div class="demobox">JumpersLab Plus kommt später. Bis dahin sind die Programme mit dem Zusatz „frei“ offen.</div>` :
       opt('year', 'Jährlich', '29,99 €', '12 Monate · 2,50 € pro Monat') + opt('month', 'Monatlich', '4,99 €', '1 Monat') +
       `<div class="demobox">Demo: Es wird nichts gekauft und nichts abgerechnet. Preise sind Beispielpreise.</div>` +
-      `<button class="goplaywide" data-act="buy">Plus in der Demo freischalten</button>` +
+      `<button class="wide" data-act="buy">Plus in der Demo freischalten</button>` +
       // 17.12.: je Abschnitt ein eigener Textknoten, sonst findet i18n-en.js die Übersetzung nicht
       `<div class="lsmall"><span>Preise inklusive Mehrwertsteuer. Das Abo verlängert sich automatisch um die gewählte Laufzeit, wenn du es nicht vor Ablauf kündigst.</span> ` +
       `<span>Abgerechnet und gekündigt wird über dein App-Store- oder Google-Play-Konto, jederzeit in dessen Abo-Einstellungen.</span> ` +
@@ -204,69 +160,47 @@
       `<div class="paylinks"><button class="link" data-act="restore">Käufe wiederherstellen</button><button class="link" data-sub="subLegal">Nutzungsbedingungen und Datenschutz</button></div>`);
   }
 
-  function disclaimer() {
-    return `<h1 class="large">Bevor du trainierst</h1><section class="otile"><div class="feat lwarn">` +
+  function notes() {
+    return `<section class="otile"><div class="feat lwarn">` +
       `<div class="fi">JumpersLab ist ein Trainingsplan. Es ist keine medizinische Beratung und kein Medizinprodukt.</div>` +
       `<div class="fi">Du trainierst auf eigene Verantwortung. Hast du Beschwerden, eine Verletzung oder eine Vorerkrankung, sprich vorher mit einer Ärztin, einem Arzt oder einer Physiotherapeutin.</div>` +
       `<div class="fi">Hör bei Schmerzen, Schwindel oder ungewohnter Atemnot sofort auf.</div>` +
       `<div class="fi">Wärm dich vor jeder Einheit auf. Trainiere mit Sportschuhen auf rutschfestem Boden und mit genug Platz.</div>` +
       `<div class="fi">Wie sich deine Sprünge entwickeln, hängt von vielen Dingen ab. Wir versprechen keine bestimmten Ergebnisse.</div>` +
       `<div class="fi">Unter 18: Sprich vorher mit deinen Eltern oder deinem Trainer.</div>` +
-      `<div class="fi">Die Übungen sind Beispiele und werden gerade mit Physiotherapeuten überarbeitet.</div></div></section>` +
-      `<label class="chk"><input type="checkbox" id="labOk"><span>Ich habe die Hinweise gelesen.</span></label>` +
-      `<button class="goplaywide" id="labGo" disabled>Weiter zum JumpersLab</button>`;
-  }
-  function bindDisc() {
-    const c = $('labOk'), b = $('labGo');
-    c.onchange = () => { b.disabled = !c.checked; };
-    b.onclick = () => { st.ok = true; st.okAt = Date.now(); save(); hap('light'); render(); };
+      `<div class="fi">Die Übungen sind Beispiele und werden gerade mit Physiotherapeuten überarbeitet.</div></div></section>`;
   }
 
   function onClick(e) {
-    const t = e.target.closest('[data-prog],[data-ses],[data-act],[data-back],[data-plan],[data-sub],[data-next],[data-run],[data-wo]'); if (!t) return;
-    const d = t.dataset;
+    const t = e.target.closest('[data-prog],[data-unit],[data-ex],[data-act],[data-plan],[data-run],[data-wo]'); if (!t) return;
+    const d = t.dataset, p = PROG.find(x => x.id === pick) || nextUp().p;
     if (d.wo) { W() && W().onAct(d.wo); return; }
-    if (d.run) {
-      const ret = view.v === 'ses' ? { v: 'ses', id: view.id, i: view.i, from: view.from } : { v: 'free' };
-      if (!W() || !W().open(d.run, EX[d.run], { prog: view.v === 'ses' ? view.id : null, back: ret })) return;
-      view = { v: 'run', ret }; hap('light'); show(); return;
-    }
-    if (d.back === 'run') { W() && W().close(); view = view.ret || { v: 'home' }; hap('light'); show(); return; }
-    if (d.sub) { goSub(d.sub); return; }
-    if (d.next) { const nx = nextUp(); view = { v: 'ses', id: nx.p.id, i: nx.i, from: 'home' }; }
-    else if (d.prog) { const p = PROG.find(x => x.id === d.prog); view = locked(p) && p.s.length === 1 ? { v: 'pay', from: 'home' } : { v: 'prog', id: p.id }; }
-    else if (d.ses != null) { const p = PROG.find(x => x.id === view.id); view = locked(p) ? { v: 'pay', from: 'prog', id: p.id } : { v: 'ses', id: p.id, i: +d.ses }; }
-    else if (d.back) view = d.back === 'prog' ? { v: 'prog', id: view.id } : { v: 'home' };
-    else if (d.plan) { view.plan = d.plan; }
-    else if (d.act === 'pay') view = { v: 'pay', from: view.v === 'prog' ? 'prog' : 'home', id: view.id };
-    else if (d.act === 'buy') { st.plus = true; save(); hap('success'); view = view.from === 'prog' ? { v: 'prog', id: view.id } : { v: 'home' }; }
+    if (d.run) { if (!W() || !W().open(d.run, EX[d.run], { prog: pick === 'frei' ? null : p.id })) return; view = 'run'; }
+    else if (d.prog) { pick = d.prog; unit = null; exAt = 0; $('labBody').querySelector('.exs')?.scrollTo(0, 0); }
+    else if (d.unit) { unit = +d.unit; exAt = 0; $('labBody').querySelector('.exs')?.scrollTo(0, 0); }
+    else if (d.ex) { exAt = +d.ex; hap('light'); render(); Nav.fade($('labBody').querySelector('.ld')); return; }
+    else if (d.plan) { plan = d.plan; hap('light'); return labSheet('plus'); }
+    else if (d.act === 'close') { W() && W().close(); view = 'home'; }
+    else if (d.act === 'buy') { st.plus = true; save(); hap('success'); closeSheet(); }
     else if (d.act === 'unplus') { st.plus = false; save(); }
     else if (d.act === 'restore') { alert(plus() ? 'Plus ist schon aktiv (Demo).' : 'In der Demo gibt es keine Käufe zum Wiederherstellen.'); return; }
-    else if (d.act === 'disc') { st.ok = false; save(); }
-    else if (d.act === 'free') view = { v: 'free' };
-    else if (d.act === 'done') { (st.done[view.id] = st.done[view.id] || []).push(Date.now()); st.last = view.id; save(); hap('success'); view = { v: 'prog', id: view.id }; }
+    else if (d.act === 'done') { (st.done[p.id] = st.done[p.id] || []).push(Date.now()); st.last = pick = p.id; unit = null; exAt = 0; save(); hap('success'); $('labBody').querySelector('.exs')?.scrollTo(0, 0); }
     else return;
-    hap('light'); show();
+    if (d.act !== 'done' && d.act !== 'buy') hap('light');
+    Nav.go(render);
   }
 
-  // Zurück-Taste: im JumpersLab eine Ebene zurück. true = erledigt
-  window.labBack = () => {
-    if (view.v === 'run') { if (W() && W().phase() === 'set') return true; W() && W().close(); view = view.ret || { v: 'home' }; }
-    else if (view.v === 'free') view = { v: 'home' };
-    else if (view.v === 'ses') view = view.from ? { v: 'home' } : { v: 'prog', id: view.id };
-    else if (view.v === 'pay') view = view.from === 'prog' ? { v: 'prog', id: view.id } : { v: 'home' };
-    else if (view.v === 'prog') view = { v: 'home' };
-    else return false;
-    show(); return true;
-  };
-  window.labDeep = () => st.ok && view.v !== 'home' && !(view.v === 'run' && W() && W().phase() === 'set');   // gibt es hier ein Zurück?
-  window.renderLab = () => { shown = view.v; render(); };
+  // Inhalt der Blätter „JumpersLab Plus“ und „Hinweise“
+  window.labSheet = k => { const el = $(k + 'Body'); el.innerHTML = k === 'plus' ? pay() : notes(); };
+  // Zurück-Taste: im Satz passiert nichts, sonst schließt sie das Workout. true = erledigt
+  window.labBack = () => { if (view !== 'run') return false; if (W() && W().phase() === 'set') return true; W() && W().close(); view = 'home'; Nav.go(render); return true; };
+  window.renderLab = render;
   // Workout (workout.js): Anzeige neu bauen, Ergebnis speichern, nach „Fertig“ zurück
-  window.renderLabWorkout = () => { if (view.v === 'run') render(); };
+  window.renderLabWorkout = () => { if (view === 'run') render(); };
   window.labSaveWorkout = w => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); save(); };
-  window.labWorkoutClosed = ctx => { view = ctx && ctx.back || { v: 'home' }; show(); };
+  window.labWorkoutClosed = () => { view = 'home'; Nav.go(render); };
   window.labWorkouts = () => (st.wo || []).slice();
-  window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, prog: nx.p.t, min: nx.s.min, n: nx.s.ex.length, sp: sprossen() }; };
-  window.labOpenNext = () => { const nx = nextUp(); view = st.ok ? { v: 'ses', id: nx.p.id, i: nx.i, from: 'home' } : { v: 'home' }; };
-  document.addEventListener('DOMContentLoaded', () => { const b = $('labBody'); if (b) b.addEventListener('click', onClick); $('labNav') && $('labNav').addEventListener('click', onClick); render(); });
+  window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, min: nx.s.min, done: doneN(nx.p), of: Math.max(1, Math.min(8, total(nx.p))) }; };
+  window.labOpenNext = () => { if (view !== 'run') { pick = unit = null; exAt = 0; } };
+  document.addEventListener('DOMContentLoaded', () => { for (const id of ['labBody', 'labNav', 'plusBody']) $(id).addEventListener('click', onClick); });
 })();

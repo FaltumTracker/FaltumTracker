@@ -1,67 +1,28 @@
 'use strict';
-// v0.40: Bewegung und Wischen. Seitenübergänge, Zurückwischen vom Rand, Blätter herunterziehen, Karten antippen.
+// v0.40: Bewegung und Wischen. Seit v0.41 gibt es nur vier Seiten und ein Blatt: Seiten blenden über, Blätter lassen sich herunterziehen.
 // Grundsatz: Die Seite wechselt sofort, bewegt wird nur das Bild davon. Ein zweiter Tipp wartet also nie auf eine Animation.
 const EASE = 'cubic-bezier(.22,1,.36,1)';
 
 const Nav = (() => {
-  const trail = [];        // je Ebene das Bild der Seite, von der man kam: { g, y, key }
-  let nested = false, quiet = false, stop = null;
   const page = () => document.querySelector('body > .page:not([hidden])');
-  const key = p => p.id + '|' + (viewed ? viewed.start : '') + '|' + [...p.querySelectorAll('h1')].filter(h => h.offsetParent).map(h => h.textContent).join('|');
-
-  // Bild der Seite: eine Kopie in einem festen Rahmen, an derselben Stelle gescrollt. Sie reagiert auf nichts.
-  function snap(p) {
-    const g = document.createElement('div'), c = p.cloneNode(true), r = p.getBoundingClientRect();
-    g.className = 'mvg'; g.inert = true; g.setAttribute('aria-hidden', 'true');
-    g.style.left = r.left + 'px'; g.style.width = r.width + 'px'; g._y = scrollY;
-    const A = p.querySelectorAll('canvas, input, select'), B = c.querySelectorAll('canvas, input, select');
-    A.forEach((a, i) => { const b = B[i]; if (a.nodeName !== 'CANVAS') b.value = a.value; else if (a.width && a.offsetParent) b.getContext('2d').drawImage(a, 0, 0); });
-    g.append(c); return g;
-  }
-  const show = (g, top) => { g.classList.toggle('top', top); document.body.append(g); g.scrollTop = g._y; };
-  const lift = (p, on) => { p.classList.toggle('mv', on); if (on) p.style.setProperty('--by', scrollY + 'px'); else p.style.removeProperty('--by'); };
-
-  // dir: 1 = eine Ebene tiefer, −1 = zurück, 0 = anderer Tab. fn wechselt die Seite.
-  function go(dir, fn) {
-    if (nested) return fn();
-    if (stop) stop();
-    const old = page(); if (!old) return fn();
-    const k = key(old), y = scrollY, top = dir === -1 ? trail.pop() : null;
-    const move = !quiet && !RM.matches && !document.hidden, wide = innerWidth > 760;
-    const g = dir === 1 || (dir === -1 && move && !wide) ? snap(old) : null;
-    nested = true; Nav.dir = dir; try { fn(); } finally { nested = false; Nav.dir = 0; }
-    const now = page(), k2 = key(now), same = k2 === k;
-    if (dir === 0) { if (!same) trail.length = 0; }
-    else if (dir === 1 && !same) trail.push({ g, y, key: k });
-    if (top && top.key === k2) window.scrollTo(0, top.y);   // zurück: an dieselbe Stelle der Liste
-    if (!move || same) return;
-    if (dir >= 0) grow(now, dir);
-    const A = [], run = (el, f, ms) => A.push(el.animate(f, { duration: ms, easing: EASE, fill: 'backwards' }));
-    const side = x => `translateX(${x})`;
-    if (dir === 0 || wide) run(now, [{ opacity: 0 }, { opacity: 1 }], 160);
-    else if (dir === 1) { show(g, false); lift(now, true);
-      run(now, [{ transform: side('100%') }, { transform: 'none' }], 340); run(g, [{ transform: 'none', opacity: 1 }, { transform: side('-25%'), opacity: .4 }], 340); }
-    else { show(g, true);
-      run(g, [{ transform: 'none' }, { transform: side('100%') }], 300); run(now, [{ transform: side('-25%'), opacity: .4 }, { transform: 'none', opacity: 1 }], 300); }
-    const end = stop = () => { if (stop !== end) return; stop = null; A.forEach(a => a.cancel()); if (g) g.remove(); lift(now, false); };
-    A[0].onfinish = end;
-  }
+  const fade = el => { if (el && !RM.matches && !document.hidden) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: EASE }); };
+  // fn wechselt die Seite oder baut ihren Inhalt um
+  function go(fn) { const a = page(); fn(); const b = page(); fade(b); if (a !== b) grow(b); }
   // Innerhalb einer Seite umschalten (Woche, Ansicht): der Inhalt rückt kurz nach
   function step(el, dir = 0) {
     if (el && !RM.matches) el.animate([{ opacity: .2, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
   }
 
   // Balken wachsen beim Öffnen von unten, leicht versetzt. Gezeichnete Diagramme (canvas) laufen von links ein.
-  const BARS = '.dbar i, .pgs, .pg-mon .bar, .wob i, .rp-chart rect, .pg-hb';
-  function grow(root, dir = 0) {
+  const BARS = '.cols i, .dots span, .w4, .pgs, .wob i, .rp-chart rect, .pg-hb';
+  function grow(root) {
     if (!root || RM.matches) return;
     const at = new Map(), o = { easing: EASE, fill: 'backwards' };
     root.querySelectorAll(BARS).forEach(e => { if (!e.parentNode) return;
-      const box = e.closest('.dchart, .pg-days, .pg-mon, .pg-12, .wobars, svg, .pg-dl'), i = at.get(box) || 0; at.set(box, i + 1);
+      const box = e.closest('.cols, .dots, .pg-12, .wobars, svg, .pg-dl'), i = at.get(box) || 0; at.set(box, i + 1);
       e.animate([{ transform: e.matches('.pg-hb') ? 'scaleX(0)' : 'scaleY(0)' }, { transform: 'none' }], { ...o, duration: 420, delay: 90 + Math.min(i * 24, 260) }); });
-    root.querySelectorAll('canvas').forEach(c => { if (c.offsetParent) c.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { ...o, duration: 520, delay: dir === 1 ? 300 : 90 }); });   // erst nach dem Hineinschieben
+    root.querySelectorAll('canvas').forEach(c => { if (c.offsetParent) c.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { ...o, duration: 520, delay: 90 }); });
   }
-  const rungs = root => { if (!RM.matches) root.querySelectorAll('.l3r').forEach(l => [...l.querySelectorAll('.on')].reverse().forEach((e, i) => e.animate([{ opacity: .12 }, { opacity: 1 }], { duration: 180, delay: i * 26, fill: 'backwards' }))); };
 
   // ---------- Finger: gemeinsamer Ablauf für alles, was man ziehen kann ----------
   // begin(Berührung) liefert { axis, move(d), end(fertig, v) } oder null. d = Weg in px, fertig = weit oder schnell genug.
@@ -84,31 +45,17 @@ const Nav = (() => {
   const settle = (el, from, to, v, done) => { if (RM.matches) return done();
     const ms = Math.max(140, Math.min(300, 420 / (1 + Math.abs(v) * 1.4))); el.animate([{ transform: from }, { transform: to }], { duration: ms, easing: EASE, fill: 'forwards' }).onfinish = e => { done(); e.target.cancel(); }; };
 
-  // Zurückwischen: überall dort, wo es ein Zurück gibt. Die Seite folgt dem Finger, darunter liegt die, von der man kam.
+  // Zurückwischen vom linken Rand: die oberste Vollbild-Seite folgt dem Finger, im Blatt der Inhalt, wenn man aus einer Liste kam
   function backLayer() {
-    const open = [...document.querySelectorAll('.full:not([hidden]), .sheetbg:not([hidden]), #rstory:not([hidden])')];
-    if (open.length) { const t = open[open.length - 1];
-      return !t.matches('.full') || t.id === 'onb' || (t.id === 'profiles' && !profile) || (open.length > 1 && t.id !== 'shareBg') ? null : t; }
-    if (session && liveOpen && tab === 'train' && !viewed) return null;
-    return viewed || tab === 'set' || tab === 'hist' || (tab === 'prog' && pgView !== 'home') || (tab === 'lab' && labDeep()) ? page() : null;
+    const open = [...document.querySelectorAll('.full:not([hidden]), .sheetbg:not([hidden]):not(#sh), #rstory:not([hidden])')], t = open[0];
+    if (!t) return sheetFrom.length ? document.querySelector('#shBox > section:not([hidden])') : null;
+    return open.length === 1 && t.matches('.full') && t.id !== 'onb' ? t : null;
   }
   drag(document, (e, t) => {
-    const all = tab === 'hist' && !viewed && !e.target.closest('.swrow, [data-scrub], .seg, .mcal, .full, .sheetbg, #rstory');   // im Verlauf von überall
-    if (t.clientX > 28 && !all) return null;
-    const el = backLayer(); if (!el) return null;
-    let under = null; const isPage = el.matches('.page'), set = d => { el.style.transform = `translateX(${d}px)`; if (under) { const p = Math.min(1, d / innerWidth); under.style.transform = `translateX(${-25 * (1 - p)}%)`; under.style.opacity = .4 + .6 * p; } };
-    return { axis: 'x', sign: 1,
-      start() { if (stop) stop(); if (!isPage) el.classList.add('nomv'); else { under = (trail[trail.length - 1] || {}).g; if (under) show(under, false); lift(el, true); } },
-      move: set,
-      end(d, v) {
-        const ok = d > innerWidth * .35 || (v > .5 && d > 24);
-        if (under && !RM.matches) under.animate([{ transform: ok ? 'none' : 'translateX(-25%)', opacity: ok ? 1 : .4 }], { duration: 200, easing: EASE, fill: 'forwards' });
-        settle(el, el.style.transform, ok ? 'translateX(100%)' : 'none', v, () => {
-          if (ok) { haptic('light'); quiet = true; try { handleBack(); } finally { quiet = false; } }
-          el.style.transform = ''; if (isPage) lift(el, false); else { void el.offsetWidth; el.classList.remove('nomv'); }
-          if (under) { under.remove(); under.getAnimations().forEach(a => a.cancel()); under.style.transform = under.style.opacity = ''; }
-        });
-      } };
+    const el = t.clientX > 28 ? null : backLayer(); if (!el) return null;
+    return { axis: 'x', sign: 1, start: () => el.classList.add('nomv'), move: d => { el.style.transform = `translateX(${d}px)`; },
+      end(d, v) { const ok = d > innerWidth * .35 || (v > .5 && d > 24);
+        settle(el, el.style.transform, ok ? 'translateX(100%)' : 'none', v, () => { if (ok) { haptic('light'); handleBack(); } el.style.transform = ''; void el.offsetWidth; el.classList.remove('nomv'); }); } };
   });
 
   // Blätter lassen sich herunterziehen und schließen wie beim Antippen der Fläche dahinter
@@ -144,24 +91,25 @@ const Nav = (() => {
 
   // Ganze Karte antippbar, wenn sie einen Pfeil hat. Der Pfeil bleibt der Knopf für Vorlesefunktion und Tastatur.
   document.addEventListener('click', e => {
-    const d = e.target.closest('[data-scrub]'); if (d && !d.closest('.pg-card')) { scrub(d, e.clientX); hideTip(1800); return; }   // Antippen zeigt den Wert, außer die Karte führt weiter
+    const d = e.target.closest('[data-scrub]'); if (d) { scrub(d, e.clientX); hideTip(1800); return; }   // Antippen zeigt den Wert
     const c = e.target.closest('.otile'); if (!c || e.target.closest('button, a, input, select, summary')) return;
     const a = c.querySelector(':scope > .ohead > .oarrow'); if (a) a.click();
   });
-  return { go, step, grow, rungs, drag, settle, trail, dir: 0 };
+  return { go, step, grow, fade, drag, settle };
 })();
 
 // ---------- Regler im Bild der Höhenleiter ----------
 // 1 Strich = 1 Schritt. Man schiebt die Striche unter der Marke durch, jeder ist zu spüren, jeder zehnte stärker. Schwung und Einrasten kommen vom Scrollen.
 // Der Wert steht im <input type=range> darunter, damit Tastatur und Vorlesefunktion ihn genauso ändern.
 const RULER_GAP = 13;
-function ruler(inp) {
-  const box = inp.parentElement, v = box.classList.contains('v'), min = +inp.min, max = +inp.max, out = box.parentElement.querySelector('.oval b');
+// out: wo der Wert steht. In den Einstellungen ist das die Kachel darüber, gespeichert wird, wenn die Striche stehen.
+function ruler(inp, out = inp.parentElement.parentElement.querySelector('.oval b')) {
+  const box = inp.parentElement, v = box.classList.contains('v'), min = +inp.min, max = +inp.max;
   const cv = document.createElement('canvas'), rs = document.createElement('div'); rs.className = 'rs'; rs.tabIndex = -1; rs.innerHTML = '<i></i>'.repeat(max - min + 1); cv.setAttribute('aria-hidden', 'true'); box.append(cv, rs);
   const pos = () => v ? rs.scrollTop : rs.scrollLeft, val = () => v ? max - pos() / RULER_GAP : min + pos() / RULER_GAP;   // senkrecht stehen große Werte oben
   let user = false;   // nur der Finger stellt den Wert ein, nicht das Scrollen, wenn sich die Seite umbaut
   const place = () => { user = false; rs.scrollTo({ [v ? 'top' : 'left']: (v ? max - inp.value : inp.value - min) * RULER_GAP, behavior: 'instant' }); };
-  let grown = 1, raf = 0;
+  let grown = 1, raf = 0, save;
   const draw = () => {
     raf = 0; const w = box.clientWidth, h = box.clientHeight, d = devicePixelRatio || 1, css = getComputedStyle(box), col = n => css.getPropertyValue(n).trim(); if (!w || !h) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
@@ -176,7 +124,7 @@ function ruler(inp) {
   };
   const ask = () => { raf = raf || requestAnimationFrame(draw); };
   rs.onscroll = () => { const n = Math.min(max, Math.max(min, Math.round(val()))); ask();
-    if (user && n !== +inp.value) { inp.value = out.textContent = n; haptic(n % 10 ? 'light' : 'medium'); } };
+    if (user && n !== +inp.value) { inp.value = out.textContent = n; haptic(n % 10 ? 'light' : 'medium'); clearTimeout(save); save = setTimeout(() => inp.dispatchEvent(new Event('change')), 250); } };
   rs.onpointerdown = rs.onwheel = () => { user = true; };
   inp.oninput = () => { out.textContent = inp.value; place(); ask(); };
   new ResizeObserver(() => { if (box.offsetParent) { place(); ask(); } }).observe(box);

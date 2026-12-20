@@ -1,11 +1,7 @@
 'use strict';
-// Tab „Fortschritt“ (v0.39, 15.12.2026, Wunsch Poldi): Ob man sich verbessert, wie viel man springt und was die Rekorde sind.
-// Drei Karten auf einer Seite (ohne Scrollen), jede mit Pfeil zu einer Detailseite:
-//   Entwicklung: Ø Sprunghöhe der letzten 30 Tage gegen die 30 Tage davor, Ø je Kalendermonat.
-//   Belastung:   Sprünge je Tag dieser Woche, nach Intensität. Detail: Wochen blättern, 12 Wochen, Anstrengung aus dem Bericht.
-//   Rekorde:     höchster Sprung (alle Zeiten, 30 Tage), Ø Höhe, Sprünge pro Training und Woche. Detail: alle Bestwerte.
+// Fortschritt (v0.39, 15.12.2026, Wunsch Poldi): Ob man sich verbessert, wie viel man springt und was die Rekorde sind.
+// Seit v0.41 stehen die Karten in cards.js. Hier: Rechnen, Bausteine und die Inhalte der Blätter „Sprunghöhe“, „Belastung“ und „Rekorde“.
 // Entscheidungen Poldi (15.12.):
-//   - eigener Tab unten
 //   - „Sprünge über X cm“: X = 90 % des persönlichen Bestwerts
 //   - Intensität nach Höhe, gemessen am heutigen Bestwert: leicht unter 70 %, mittel 70 bis 90 %, hart ab 90 %
 //   - Vergleich „Vormonat“ = letzte 30 Tage gegen die 30 Tage davor; die Monatstabelle nach Kalendermonaten
@@ -78,16 +74,6 @@ function pgWeekAvg(list, w0 = startOfWeek()) {
 // Anstrengung × Minuten (Trainingslast nach Foster): nur Trainings mit Antwort im Bericht
 const pgFeelLoad = s => s.feel && s.feel.rpe ? s.feel.rpe * durOf(s) / 60000 : 0;
 
-// ---------- Kleine Bausteine ----------
-const PG_ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg>';
-const PG_BACK = '<svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
-const pgWD = () => LANG === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
-// Unterschied in Prozent als Pille, grün/rot wie die Trends (nur Rückblick, nur Höhe und Anzahl)
-function pgPct(p, tol = 1) {
-  if (p == null || !isFinite(p)) return '';
-  const r = Math.round(p), cls = Math.abs(p) < tol ? 'eq' : p > 0 ? 'up' : 'down';
-  return `<span class="pg-d ${cls}">${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)} %</span>`;
-}
 function pgDelta(d, u = 'cm', dec = 1, tol = .5) {
   if (d == null || !isFinite(d)) return '';
   const cls = Math.abs(d) < tol ? 'eq' : d > 0 ? 'up' : 'down';
@@ -106,82 +92,23 @@ function pgFace(i, cls = '') {
   return `<svg class="pgf ${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><circle class="e" cx="9" cy="10" r="1.1"/><circle class="e" cx="15" cy="10" r="1.1"/><path d="${mouth}"/></svg>`;
 }
 
-// ---------- Tab ----------
-let pgView = 'home', pgWeekOff = 0;
-function renderProgress() {
-  const el = $('progBody'); if (!el) return;
-  const nav = $('progNav'), title = $('progTitle');
-  const back = `<button class="navback" data-pg="home">${PG_BACK}Fortschritt</button>`;
-  title.hidden = pgView !== 'home';
-  setHTML(nav, pgView === 'home' ? '' : back);
-  const list = realSessions();
-  if (!list.some(s => jumpsOf(s).length)) {
-    setHTML(el, `<div class="otile"><div class="lbl">Noch keine Trainings</div><div class="hint" style="margin-top:6px">Nach deinem ersten Training stehen hier deine Entwicklung, deine Belastung und deine Rekorde.</div></div>`);
-    return;
-  }
-  const was = el._html;
-  setHTML(el, pgView === 'dev' ? pgDevPage(list) : pgView === 'load' ? pgLoadPage(list) : pgView === 'rec' ? pgRecPage(list) : pgHome(list));
-  if (el._html !== was && Nav.dir !== -1) countUp(el);   // nur bei neuem Inhalt und nicht beim Zurückgehen, sonst liest ein zweites Hochzählen die halbe Zahl als Endwert
+let pgWeekOff = 0;   // gezeigte Woche im Blatt Belastung, 0 = diese
+// ---------- Blatt Sprunghöhe ----------
+function pgSay(list) {
+  const M = pgMonths(list), ML = MONTHS_L(); if (M.length < 2) return '';
+  const f = M[0], l = M[M.length - 1], d = l.avg - f.avg;
+  return `<p class="pg-say">Seit ${ML[f.mo]}${f.y !== l.y ? ' ' + f.y : ''} ${Math.abs(d) < .5 ? 'springst du im Schnitt etwa gleich hoch' : `ist dein Schnitt um ${nf(Math.abs(d))} cm ${d > 0 ? 'gestiegen' : 'gesunken'}`} (${nf(f.avg)} auf ${nf(l.avg)} cm).</p>`;
 }
-window.renderProgress = renderProgress;
-
-function pgOpen(v) {
-  // Belastung öffnet bei der Woche, die auch die Karte zeigt: ohne Sprung in dieser Woche die letzte
-  if (v === 'load') pgWeekOff = pgJumps(realSessions().filter(s => s.start >= startOfWeek())).length ? 0 : 1;
-  haptic('light'); Nav.go(v === 'home' ? -1 : 1, () => { pgView = v; renderProgress(); window.scrollTo(0, 0); });
-}
-
-function pgHome(list) {
-  const best = pgBest(list), m30 = pg30(list), months = pgMonths(list).slice(-4);
-  const MS = MONTHS_S();
-  // Entwicklung
-  let dev = `<div class="pg-big"><span class="num">${nf(m30.now)}</span><small>cm</small>${pgPct(m30.pct)}</div>
-    <div class="osub">${m30.pct != null ? `Ø Sprunghöhe, 30 Tage · vorher ${nf(m30.before)} cm` : m30.now != null ? 'Ø Sprunghöhe, 30 Tage · Vergleich ab 2 Trainings davor' : 'In den letzten 30 Tagen kein Training'}</div>`;
-  if (months.length >= 2) {
-    const a = months.map(e => e.avg), lo = Math.floor(Math.min(...a) - 4), hi = Math.max(...a);
-    dev += `<div class="pg-mon" data-scrub>${months.map((e, i) => `<div class="${i === months.length - 1 ? 'cur' : ''}" data-tip="Ø ${nf(e.avg)} cm|${MONTHS_L()[e.mo]} · ${nJ(e.n)}"><b>${nf(e.avg)}</b><span class="bar" style="height:${Math.round(8 + (e.avg - lo) / Math.max(1, hi - lo) * 30)}px"></span><small>${MS[e.mo]}</small></div>`).join('')}</div>`;
-  }
-  // Belastung diese Woche
-  // Noch kein Sprung diese Woche: die letzte Woche zeigen, sonst steht nur eine leere Fläche da (Emulator-Test 15.12.)
-  const base = pgWeekAvg(list, startOfWeek());
-  let w0 = startOfWeek(), wk = pgWeek(list, w0, best), last = false;
-  if (!wk.some(d => d.n)) { w0 -= 7 * DAY; wk = pgWeek(list, w0, best); last = true; }
-  const tot = wk.reduce((a, d) => a + d.n, 0), mx = Math.max(1, ...wk.map(d => d.n));
-  const lv = wk.reduce((a, d) => a.map((x, i) => x + d.lv[i]), [0, 0, 0]);
-  const WD = pgWD();
-  const days = wk.map((d, i) => `<div class="${d.fut ? 'fut' : ''}${!last && d.t === startOfDay() ? ' now' : ''}"${d.n ? ` data-tip="${nJ(d.n)}|${pgWDL(i)}${d.lv[2] ? ` · ${d.lv[2]} hart` : ''}"` : ''}><b>${d.n ? d.n : d.fut || d.t === startOfDay() ? '' : '–'}</b><span class="col">${pgStack(d.lv, mx, 58)}</span><small>${WD[i]}</small></div>`).join('');
-  const load = `<div class="pg-wk"><span class="num" data-n="${tot}">${tot}</span><span class="osub">${last ? 'Sprünge letzte Woche' : 'Sprünge'}${base != null ? ` · Ø ${Math.round(base)} pro Woche` : ''}${lv[2] ? ` · ${lv[2]} hart` : ''}</span></div>
-    <div class="pg-days" data-scrub role="img" aria-label="${esc(wk.map((d, i) => `${pgWDL(i)}: ${d.fut ? '' : d.n ? d.n + ' Sprünge' : 'Pause'}`).join(', '))}">${days}</div>`;
-  // Rekorde
-  const all = pgHs(list), L30 = list.filter(s => s.start > Date.now() - 30 * DAY && jumpsOf(s).length);
-  const n30 = L30.reduce((a, s) => a + jumpsOf(s).length, 0), w4 = base;
-  const R = [['Höchster Sprung', nf(best), 'cm'], ['Letzte 30 Tage', nf(m30.best), 'cm'], ['Ø Sprunghöhe', nf(mean(all)), 'cm'],
-    ['Pro Training', L30.length ? String(Math.round(n30 / L30.length)) : '–', 'Sprünge'], ['Pro Woche', w4 ? String(Math.round(w4)) : '–', 'Sprünge'],
-    ['Über ' + pgHardLine(best) + ' cm', String(all.filter(h => h >= pgHardLine(best)).length), 'Sprünge']];
-  const rec = `<div class="pg-rec">${R.map(([l, v, u]) => `<div><div class="v">${v}<small>${u}</small></div><div class="l">${esc(l)}</div></div>`).join('')}</div>`;
-  const card = (k, l, inner, aria) => `<section class="otile pg-card"><div class="ohead"><span class="lbl">${l}</span><button class="oarrow" data-pg="${k}" aria-label="${aria}">${PG_ARROW}</button></div>${inner}</section>`;
-  return card('dev', 'Entwicklung', dev, 'Entwicklung nach Monaten ansehen') + card('load', 'Belastung', load, 'Belastung und Wochen ansehen') + card('rec', 'Rekorde', rec, 'Alle Rekorde ansehen');
-}
-
-// ---------- Detail: Entwicklung ----------
-function pgDevPage(list) {
-  const m30 = pg30(list), months = pgMonths(list), ML = MONTHS_L(), best = pgBest(list);
-  let h = `<h1 class="large">Entwicklung</h1>`;
-  h += `<section class="otile"><div class="lbl">Letzte 30 Tage</div>
-    <div class="pg-big"><span class="num">${nf(m30.now)}</span><small>cm</small>${pgPct(m30.pct)}</div>
-    <div class="osub">${m30.pct != null ? `Ø Sprunghöhe. In den 30 Tagen davor ${nf(m30.before)} cm (${m30.nB} ${m30.nB === 1 ? 'Training' : 'Trainings'}).` : 'Ø Sprunghöhe. Der Vergleich erscheint, sobald es in den 30 Tagen davor mindestens 2 Trainings gibt.'}</div></section>`;
-  if (months.length >= 2) {
-    const f = months[0], l = months[months.length - 1], d = l.avg - f.avg;
-    h += `<p class="pg-say">Seit ${ML[f.mo]}${f.y !== l.y ? ' ' + f.y : ''} ${Math.abs(d) < .5 ? 'springst du im Schnitt etwa gleich hoch' : `ist dein Schnitt um ${nf(Math.abs(d))} cm ${d > 0 ? 'gestiegen' : 'gesunken'}`} (${nf(f.avg)} auf ${nf(l.avg)} cm).</p>`;
-  }
-  h += `<h2>Nach Monaten</h2><div class="group pg-tab"><div class="pg-tr hd"><span>Monat</span><span>Ø</span><span>Bester</span><span>Sprünge</span></div>` +
+function pgMonthTable(list) {
+  const months = pgMonths(list), ML = MONTHS_L(), best = pgBest(list); if (!months.length) return '';
+  let h = `<h3>Nach Monaten</h3><div class="group pg-tab"><div class="pg-tr hd"><span>Monat</span><span>Ø</span><span>Bester</span><span>Sprünge</span></div>` +
     [...months].reverse().map(e => `<div class="pg-tr"><span>${ML[e.mo]}${e.y !== new Date().getFullYear() ? ' ' + e.y : ''}<small>${e.t} ${e.t === 1 ? 'Training' : 'Trainings'}</small></span>` +
       `<span><b>${nf(e.avg)}</b>${e.prev != null ? pgDelta(e.avg - e.prev) : ''}</span><span>${nf(e.best)}</span><span>${e.n}<small>${e.over} über ${pgHardLine(best)} cm</small></span></div>`).join('') + '</div>';
   h += `<p class="hint pg-note">Ø = Schnitt aller Sprünge im Monat in cm. Kleine Zahl unter Ø: Unterschied zum Monat davor. „Über ${pgHardLine(best)}“: Sprünge über 90 % deines Bestwerts (${nf(best)} cm). Der laufende Monat ist noch nicht fertig.</p>`;
   return h;
 }
 
-// ---------- Detail: Belastung ----------
+// ---------- Blatt Belastung ----------
 function pgLoadPage(list) {
   const best = pgBest(list), w0 = startOfWeek() - pgWeekOff * 7 * DAY, wk = pgWeek(list, w0, best);
   const first = Math.min(...list.map(s => s.start)), canBack = w0 > startOfWeek(first);
@@ -189,11 +116,12 @@ function pgLoadPage(list) {
   const fmt = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
   const wl = pgWeekOff === 0 ? 'Diese Woche' : pgWeekOff === 1 ? 'Letzte Woche' : `${fmt(w0)} – ${fmt(w0 + 6 * DAY)}`;
   const mx = Math.max(1, ...wk.map(d => d.n));
-  let h = `<h1 class="large">Belastung</h1>`;
-  h += `<div class="pg-wnav"><button data-pg="wk-1"${canBack ? '' : ' disabled'} aria-label="Woche davor">‹</button><b>${wl}</b><button data-pg="wk+1"${pgWeekOff ? '' : ' disabled'} aria-label="Woche danach">›</button></div>`;
+  let h = `<div class="pg-wnav"><button data-pg="wk-1"${canBack ? '' : ' disabled'} aria-label="Woche davor">‹</button><b>${wl}</b><button data-pg="wk+1"${pgWeekOff ? '' : ' disabled'} aria-label="Woche danach">›</button></div>`;
+  if (!pgWeekOff) { const v = lastWeekByNow(list); if (v.J.length) h += `<p class="hint mid">Vorwoche bis jetzt ${nJ(v.J.length)} · ${nf(v.ms / 60000, 0)} min</p>`; }
   h += `<div class="group pg-dl">` + wk.map((d, i) => {
     const name = pgWDL(i), date = new Date(d.t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
-    const right = d.fut || (!d.n && d.t === startOfDay()) ? '' : d.n ? `<span><b>${d.n}</b> ${d.n === 1 ? 'Sprung' : 'Sprünge'}</span>` : '<span class="dim">Pause</span>';
+    const ms = list.reduce((a, s) => a + (s.end && startOfDay(s.start) === d.t ? durOf(s) : 0), 0);
+    const right = d.fut || (!d.n && d.t === startOfDay()) ? '' : d.n ? `<span>${nJ(d.n)}${ms ? ` · ${nf(Math.max(1, ms / 60000), 0)} min` : ''}</span>` : '<span class="dim">Pause</span>';
     const bar = d.n ? `<span class="pg-hb">${[2, 1, 0].map(k => d.lv[k] ? `<i class="l${k}" style="width:${d.lv[k] / mx * 100}%"></i>` : '').join('')}</span>` : '';
     return `<div class="pg-dr${d.fut ? ' fut' : ''}"><span class="d">${name}<small>${date}</small></span><span class="r">${right}${bar}</span></div>`;
   }).join('') + '</div>';
@@ -203,10 +131,10 @@ function pgLoadPage(list) {
   const W = [...Array(12)].map((_, i) => { const a = startOfWeek() - (11 - i) * 7 * DAY, L = list.filter(s => s.start >= a && s.start < a + 7 * DAY);
     return { a, lv: pgLevels(pgJumps(L), best), n: pgJumps(L).length, fl: L.reduce((x, s) => x + pgFeelLoad(s), 0) }; });
   const mxw = Math.max(1, ...W.map(w => w.n));
-  h += `<h2>Sprünge pro Woche</h2><div class="otile"><div class="pg-12" data-scrub role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${nJ(w.n)}|Woche ab ${fmt(w.a)}${w.lv[2] ? ` · ${w.lv[2]} hart` : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
+  h += `<h3>Sprünge pro Woche</h3><div class="otile"><div class="pg-12" data-scrub role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${nJ(w.n)}|Woche ab ${fmt(w.a)}${w.lv[2] ? ` · ${w.lv[2]} hart` : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
   // Anstrengung aus dem Bericht
   const F = list.filter(s => s.feel && (s.feel.mood || s.feel.rpe)).slice(0, 8);
-  h += `<h2>Wie waren deine Trainings?</h2>`;
+  h += `<h3>Wie waren deine Trainings?</h3>`;
   if (!F.length) h += `<div class="otile"><div class="hint">Am Ende des Trainingsberichts fragt die App, wie das Training war und wie anstrengend es war. Deine Antworten stehen dann hier.</div></div>`;
   else {
     const mxf = Math.max(1, ...W.map(w => w.fl));
@@ -218,8 +146,9 @@ function pgLoadPage(list) {
   return h;
 }
 
-// ---------- Detail: Rekorde ----------
+// ---------- Blatt Rekorde ----------
 function pgRecPage(list) {
+  if (!pgJumps(list).length) return '<div class="empty">Noch keine Sprünge.</div>';
   const fmtD = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
   const recs = [];   // [Titel, Wert, Info, Training]
   const top = (L, f) => { let b = null, bs = null; for (const s of L) for (const j of jumpsOf(s)) if (f(j) && (!b || j.h > b.h)) { b = j; bs = s; } return [b, bs]; };
@@ -248,22 +177,17 @@ function pgRecPage(list) {
   if (w4) recs.push(['Sprünge pro Woche', 'Ø ' + Math.round(w4), 'die 4 Wochen vor dieser', null]);
   recs.push(['Sprünge insgesamt', all.length.toLocaleString(LOC), `${withJ.length} Trainings seit ${fmtD(Math.min(...withJ.map(s => s.start)))}`, null]);
   pgRecPage.recs = recs;
-  return `<h1 class="large">Rekorde</h1><div class="group">` + recs.map(([l, v, i, s], k) =>
+  return recs.map(([l, v, i, s], k) =>
     s ? `<button class="cell rec" data-pgrec="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`
-      : `<div class="cell rec"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span></div>`).join('') + '</div>';
+      : `<div class="cell rec"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span></div>`).join('');
 }
 
-function pgClick(e) {
-  const b = e.target.closest('[data-pg],[data-pgrec],[data-pgses]'); if (!b || b.disabled) return;
-  if (b.dataset.pgrec != null) { const r = pgRecPage.recs && pgRecPage.recs[+b.dataset.pgrec]; if (r && r[3]) openSaved(r[3]); return; }
-  if (b.dataset.pgses != null) { const s = saved.find(x => String(x.id) === b.dataset.pgses); if (s) openSaved(s); return; }
-  const v = b.dataset.pg;
-  if (v === 'wk-1' || v === 'wk+1') { pgWeekOff = Math.max(0, pgWeekOff + (v === 'wk-1' ? 1 : -1)); haptic('light'); renderProgress(); const dl = document.querySelector('#progBody .pg-dl'); Nav.step(dl, v === 'wk-1' ? -1 : 1); Nav.grow(dl); return; }
-  pgOpen(v);
-}
-document.addEventListener('DOMContentLoaded', () => {
-  $('progBody') && $('progBody').addEventListener('click', pgClick);
-  $('progNav') && $('progNav').addEventListener('click', pgClick);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pg],[data-pgrec],[data-pgses]'); if (!b || b.disabled) return; haptic('light');
+  if (b.dataset.pgrec) return openSaved(pgRecPage.recs[+b.dataset.pgrec][3]);
+  if (b.dataset.pgses) { const s = saved.find(x => String(x.id) === b.dataset.pgses); if (s) openSaved(s); return; }
+  const back = b.dataset.pg === 'wk-1'; pgWeekOff = Math.max(0, pgWeekOff + (back ? 1 : -1)); drawSheet();
+  const dl = document.querySelector('#loadBody .pg-dl'); Nav.step(dl, back ? -1 : 1); Nav.grow(dl);
 });
 
 // ---------- Fragen nach dem Training (letzte Seite im Bericht) ----------

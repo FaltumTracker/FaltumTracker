@@ -117,7 +117,7 @@ const saveProfiles = () => saveLS('vb_profiles', profiles);
 const curKey = () => 'current:' + (profile ? profile.id : 'none');
 const sensors = new Map();
 let session = null;         // laufendes Training
-let viewed = null;          // angesehenes gespeichertes Training (null = live)
+let viewed = null;          // Training im Blatt (auch das laufende)
 let saved = [];             // gespeicherte Trainings, neueste zuerst
 let pending = null;         // wartender Einzelfuß-Sprung (Paarbildung)
 let stepBuf = [];           // Schritte der letzten Sekunden, auch ohne laufendes Training
@@ -126,7 +126,6 @@ let wakeLock = null;
 let dirty = false, lastSave = 0;
 let trainCache = null;
 
-const view = () => viewed || session;
 
 // ======================================================================
 // Bluetooth
@@ -455,12 +454,11 @@ function renderBattWarn() {
     (out.length === 1 ? `${side(out[0])} fast leer (${out[0].pct} %)` : `fast leer: L ${out[0].pct} %, R ${out[1].pct} %`) + '</div>';
   // v0.32: Im laufenden Training sagen, wenn ein Sensor weg ist (Apple HIG „Workouts“: erklären, wenn
   // Sensordaten fehlen). Nur für Sensoren, die verbunden waren; die App verbindet von selbst neu.
-  if (session && !viewed) {
+  if (session) {
     // nur echte Trennung (Status), nicht schon nach 3 s Funkstille: die trennt der Wächter nach 8 s ohnehin
     const lost = ['L', 'R'].filter(x => { const s = sensorFor(x); return s && !s.demo && !s.manual && s.status !== 'verbunden'; });
     if (lost.length) short = `<div class="battnote lost" role="status">${lost.length === 2 ? 'Beide Sensoren' : 'Sensor ' + (lost[0] === 'L' ? 'links' : 'rechts')} ohne Verbindung. ${btOff ? 'Bluetooth ist aus. Schalte es ein, dann verbindet die App neu.' : 'Die App verbindet neu …'}</div>` + short;
   }
-  if (viewed) short = '';   // gespeichertes Training: Akku von heute gehört nicht dazu
   for (const [id, h] of [['battWarn', short], ['cBattWarn', html]]) { const el = $(id); if (el && el.innerHTML !== h) el.innerHTML = h; }
 }
 function exportBattLog() {
@@ -682,7 +680,7 @@ function mergeInto(j, ev) {
   if (!j.label) j.pred = classify(j);
   session.jumps.sort((x, y) => x.at - y.at);
   markDirty(true);
-  if (!viewed && !anyReplaying()) renderAll();
+  if (!anyReplaying()) renderAll();
 }
 
 // ---------- Stemmschritt: wie weit setzen die zwei Füße vor dem Absprung nacheinander auf? ----------
@@ -744,7 +742,7 @@ function commitJump(j) {
   insertSorted(session.jumps, j, x => x.at);
   markDirty(true);
   if (anyReplaying()) return j;              // beim Nachladen erst am Ende neu zeichnen
-  if (!viewed) renderAll(true);
+  renderAll(true);
   if (learnOpen) { renderLearn(); haptic('medium'); }
   return j;
 }
@@ -1051,13 +1049,13 @@ function resumeSession() {
 }
 
 function startSession(auto = false) {
-  viewed = null; askRestart = false; restartBuf = []; $('againBg').hidden = true;
+  askRestart = false; restartBuf = []; $('againBg').hidden = true; closeSheet(); liveOpen = true;
   session = { id: Date.now(), profileId: profile ? profile.id : null, start: Date.now(), end: null, jumps: [], steps: [...stepBuf], v2: stepBuf.length > 0 };
   if ([...sensors.values()].some(x => x.demo)) session.demo = true;   // gespeichert, überlebt also auch ein Neuladen
   haptic('medium');
   requestWakeLock();
   markDirty(true);
-  Nav.go(0, () => { if (tab !== 'train') switchTab('train'); renderAll(); });   // im Training gibt es unten nur den breiten Knopf, also zur Live-Ansicht
+  Nav.go(() => { if (tab !== 'train') switchTab('train'); renderAll(); });   // im Training gibt es unten nur den breiten Knopf, also zur Live-Ansicht
 }
 
 async function stopSession() {
@@ -1142,12 +1140,6 @@ function markSvg() {
   return `<svg class="lmark" viewBox="12.97 -1.00 142.03 68.09" role="img" aria-label="${esc(markLabel())}">` +
     `<path class="${markCls('L')}" d="${MARK_D[0]}"/><path class="${markCls('R')}" d="${MARK_D[1]}"/></svg>`;
 }
-// Akkuwert einer Seite als kurzer Text mit Warnstufe
-function sideTxt(side) {
-  const b = battOf(side);
-  if (!b) return { t: '–', c: '' };
-  return { t: battText(b), c: (b.chg ? '' : battLevel(b.pct)) + (b.live ? '' : ' stale') };
-}
 const ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -1169,7 +1161,7 @@ function sensorFor(side) { return [...sensors.values()].find(s => s.side === sid
 function sideState(side) { const s = sensorFor(side); return s ? linkState(s) : { cls: 'none', text: 'nicht verbunden', q: 0 }; }
 
 function openConnect(auto = false) {
-  connectOpen = true; connectAuto = auto; $('connect').hidden = false; document.body.style.overflow = 'hidden';
+  connectOpen = true; connectAuto = auto; $('connect').hidden = false;
   $('cShake').hidden = true; clearTimeout(openConnect.t);
   openConnect.t = setTimeout(() => { if (connectOpen && !(sideState('L').cls === 'on' && sideState('R').cls === 'on')) $('cShake').hidden = false; }, 10000);
   renderConnect();
@@ -1183,7 +1175,7 @@ function openConnect(auto = false) {
 }
 function closeConnect() {
   connectOpen = false; clearTimeout(connectDoneTimer); connectDoneTimer = null;
-  $('connect').hidden = true; document.body.style.overflow = '';
+  $('connect').hidden = true;
   if (startOnConnect) {
     startOnConnect = false;
     if (!session && ['L', 'R'].some(x => sideState(x).cls === 'on')) withCalibration(() => { if (!session) startSession(); });
@@ -1220,9 +1212,7 @@ function renderSensorBar() {
   const dot = x => { const c = sideState(x).cls; return `<span class="sd" aria-hidden="true"><i class="${c === 'on' || c === 'wait' ? c : ''}"></i>${x}${bat(x)}</span>`; };
   const bt = ['L', 'R'].map(x => { const b = battOf(x); return b ? `${x === 'L' ? 'links' : 'rechts'} ${b.chg ? 'lädt' : b.pct + ' %'}` : ''; }).filter(Boolean).join(', ');
   setHTML(p, dot('L') + dot('R') + `<span class="vh">Sensoren: ${esc(markLabel())}${bt ? '. Akku ' + esc(bt) : ''}</span>`);   // v0.32: Name als Text statt aria-label
-  $('pillR').hidden = true;
   renderBattWarn();
-  if (tab === 'go' && typeof renderGo === 'function') renderGo();   // v0.34: Akku auf der Trainings-Seite aktuell halten
 }
 
 // ---------- Daten für die eigene KI ----------
@@ -1282,9 +1272,9 @@ function buildExport() {
 function openExport() {
   $('exportText').value = T.lines(buildExport());
   $('exportShare').hidden = !(NATIVE || navigator.share);
-  $('exportBg').hidden = false; document.body.style.overflow = 'hidden';
+  $('exportBg').hidden = false;
 }
-function closeExport() { $('exportBg').hidden = true; document.body.style.overflow = ''; }
+function closeExport() { $('exportBg').hidden = true; }
 async function copyExport() {
   const t = $('exportText').value;
   try { await navigator.clipboard.writeText(t); }
@@ -1371,47 +1361,20 @@ function renderSensors() {
 // Kachel: kleine Beschriftung, große Zahl. Antippen öffnet die Erklärung.
 const U = (v, unit) => v + '<small> ' + unit + '</small>';
 function tile(label, val, hint, key) {
-  return `<button class="tile tl"${key ? ` data-k="${key}"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div>${key ? '<span class="vh">, Erklärung</span>' : ''}</button>`;
+  return `<button class="tile tl"${key ? ` data-k="${key}" aria-expanded="false"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div>${key ? '<span class="vh">, Erklärung</span>' : ''}</button>`;
 }
-let moreOpen = false;
-
 function renderStats(ses) {
   const r = ses ? analyze(ses) : { n: 0, feet: { L: 0, R: 0, B: 0 } };
   const no = !ses || !ses.v2;
-  const step = no ? 'braucht Firmware v2' : '';
-  $('stats').innerHTML =
-    `<div class="tiles three">` +
-      tile('Pro Min.', nf(r.jpm), '', 'jpm') +
-      tile('Bester', r.n ? U(nf(r.best), 'cm') : '–', '', 'best') +
-      tile('Schnitt', r.n ? U(nf(r.avg), 'cm') : '–', '', 'avg') +
-      tile('RSI', r.rsi ? nf(r.rsi, 2) : '–', '', 'rsi') +
-      tile('Kontakt', r.contact ? U(nf(r.contact, 0), 'ms') : '–', '', 'contact') +
-      tile('Strecke', no ? '–' : U(nf(r.dist / 1000, 2), 'km'), '', 'dist') +
-    `</div>` +
-    `<details class="more"${moreOpen ? ' open' : ''}><summary>Weitere Werte</summary>` +
-    `<h2>Sprünge</h2><div class="tiles three">` +
-      tile('Ermüdung', r.fatigue != null ? U(nf(r.fatigue, 0), '%') : '–', '', 'fatigue') +
-      tile('L / R / B', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, '', 'feet') +
-      tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'sd') +
-    `</div>` +
-    `<h2>Absprung</h2><div class="tiles three">` +
-      tile('Tempo', r.v0 ? U(nf(r.v0, 2), 'm/s') : '–', '', 'v0') +
-      tile('Kraft', r.force ? U(nf(r.force, 0), 'N') : '–', '', 'force') +
-      tile('Leistung', r.n ? U(nf(r.powerAvg, 0), 'W') : '–', '', 'power') +
-    `</div>` +
-    `<h2>Laufen</h2><div class="tiles three">` +
-      tile('Schritte', no ? '–' : r.steps, '', 'steps') +
-      tile('Schritte/s', r.cadMax ? nf(r.cadMax) : '–', '', 'cad') +
-      tile('Aktiv', r.activeMin ? fmtDur(r.activeMin * 60000) : '–', '', 'active') +
-    `</div>` +
-    `<h2>Landung</h2><div class="tiles three">` +
-      tile('Härteste', r.n ? U(nf(r.peakMax), 'g') : '–', '', 'peakMax') +
-      tile('Schnitt', r.n ? U(nf(r.peakAvg), 'g') : '–', '', 'peakAvg') +
-      tile('Belastung', r.n ? nf(r.load, 0) : '–', '', 'load') +
-      tile('Seiten', r.asym != null ? U(nf(Math.abs(r.asym), 0) + ' %', r.asym > 0 ? 'L' : 'R') : '–', '', 'asym') +
-    `</div></details>`;
-  const d = $('stats').querySelector('details.more');
-  d.addEventListener('toggle', () => { moreOpen = d.open; });
+  setHTML($('vTop'), tile('Schnitt', r.n ? U(nf(r.avg), 'cm') : '–', '', 'avg') + tile('Kontakt', r.contact ? U(nf(r.contact, 0), 'ms') : '–', '', 'contact') + tile('RSI', r.rsi ? nf(r.rsi, 2) : '–', '', 'rsi'));
+  const block = (t, ...k) => (t ? `<h4>${t}</h4>` : '') + `<div class="tiles three">${k.join('')}</div>`;
+  setHTML($('stats'),
+    block('', tile('Pro Min.', nf(r.jpm), '', 'jpm'), tile('Bester', r.n ? U(nf(r.best), 'cm') : '–', '', 'best'), tile('Strecke', no ? '–' : U(nf(r.dist / 1000, 2), 'km'), '', 'dist')) +
+    block('Sprünge', tile('Ermüdung', r.fatigue != null ? U(nf(r.fatigue, 0), '%') : '–', '', 'fatigue'), tile('L / R / B', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, '', 'feet'), tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'sd')) +
+    block('Absprung', tile('Tempo', r.v0 ? U(nf(r.v0, 2), 'm/s') : '–', '', 'v0'), tile('Kraft', r.force ? U(nf(r.force, 0), 'N') : '–', '', 'force'), tile('Leistung', r.n ? U(nf(r.powerAvg, 0), 'W') : '–', '', 'power')) +
+    block('Laufen', tile('Schritte', no ? '–' : r.steps, '', 'steps'), tile('Schritte/s', r.cadMax ? nf(r.cadMax) : '–', '', 'cad'), tile('Aktiv', r.activeMin ? fmtDur(r.activeMin * 60000) : '–', '', 'active')) +
+    block('Landung', tile('Härteste', r.n ? U(nf(r.peakMax), 'g') : '–', '', 'peakMax'), tile('Schnitt', r.n ? U(nf(r.peakAvg), 'g') : '–', '', 'peakAvg'), tile('Belastung', r.n ? nf(r.load, 0) : '–', '', 'load'),
+      tile('Seiten', r.asym != null ? U(nf(Math.abs(r.asym), 0) + ' %', r.asym > 0 ? 'L' : 'R') : '–', '', 'asym')));
 }
 
 // ======================================================================
@@ -1513,34 +1476,36 @@ function myAverage(key) {
   return vals.length ? { v: mean(vals), n: vals.length } : null;
 }
 
-function openInfo(key) {
-  const info = INFO[key]; if (!info) return;
-  const m = myAverage(key);
-  $('infoBody').innerHTML =
-    `<h3>${esc(info.t)}</h3><p>${esc(info.what)}</p>` +
-    (info.get ? `<div class="mine"><div class="info">Dein Schnitt</div>${m
-      ? `<b>${esc(info.fmt(m.v))}</b><div class="info">über ${m.n} ${m.n === 1 ? 'Training' : 'Trainings'}</div>`
-      : '<div class="info">Noch keine Trainings.</div>'}</div>` : '') +
-    `<h2 style="margin-top:4px">Vergleich</h2><ul>${info.ref.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` +
-    (info.note ? `<p class="info">${esc(info.note)}</p>` : '') +
-    (info.src ? `<div class="src">Quelle: ${esc(info.src)}</div>` : '');
-  $('infoBg').hidden = false; document.body.style.overflow = 'hidden';
+// Die Erklärung klappt gleich unter der Kachel auf, ein zweites Antippen schließt sie
+function infoHtml(key) {
+  const info = INFO[key], m = myAverage(key);
+  return `<h4>${esc(info.t)}</h4><p>${esc(info.what)}</p>` +
+    (info.get ? `<div class="mine"><span>Dein Schnitt</span>${m
+      ? `<b>${esc(info.fmt(m.v))}</b><span>über ${m.n} ${m.n === 1 ? 'Training' : 'Trainings'}</span>`
+      : '<span>Noch keine Trainings.</span>'}</div>` : '') +
+    `<h4>Vergleich</h4><ul>${info.ref.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` +
+    (info.note ? `<p>${esc(info.note)}</p>` : '') +
+    (info.src ? `<p class="src">Quelle: ${esc(info.src)}</p>` : '');
 }
-function closeInfo() { $('infoBg').hidden = true; document.body.style.overflow = ''; }
+function toggleInfo(b) {
+  const open = b.getAttribute('aria-expanded') === 'true', g = b.closest('.tiles');
+  document.querySelectorAll('#sh .exp').forEach(x => x.remove()); document.querySelectorAll('#sh .tile[aria-expanded="true"]').forEach(x => x.setAttribute('aria-expanded', 'false'));
+  haptic('light'); if (open) return;
+  b.setAttribute('aria-expanded', 'true'); g.insertAdjacentHTML('afterend', `<div class="exp">${infoHtml(b.dataset.k)}</div>`);
+}
+function closeInfo() { $('infoBg').hidden = true; }
 
 function renderLast(ses, flash) {
   const J = jumpsOf(ses);
   const last = J[J.length - 1];
   const el = $('lastH');
-  const top = viewed && J.length ? J.reduce((a, j) => j.h > a.h ? j : a) : last;   // beim Ansehen: der beste Sprung
-  heroJump = top;
-  el.textContent = top ? Math.round(top.h) : '–';
+  el.textContent = last ? Math.round(last.h) : '–';
   const best = J.length ? Math.max(...J.map(j => j.h)) : null;
   $('sessBest').textContent = best != null ? Math.round(best) : '–';
   // v0.40: neuer Bestwert über alle Trainings. Orange steht dann an der Leiter statt an der Uhr (höchstens einmal pro Bildschirm)
-  const old = viewed || !last ? null : bestBefore(Infinity, session), prev = old == null ? null : Math.max(old, ...J.slice(0, -1).map(j => j.h)), pb = prev != null && last.h > prev;
+  const old = !last ? null : bestBefore(Infinity, session), prev = old == null ? null : Math.max(old, ...J.slice(0, -1).map(j => j.h)), pb = prev != null && last.h > prev;
   $('tabTrain').classList.toggle('pb', pb);
-  drawLadder($('lvLadder'), top ? top.h : null, best, !!viewed || pb, pb && flash ? { old: prev, mark: () => haptic('light'),
+  drawLadder($('lvLadder'), last ? last.h : null, best, pb, pb && flash ? { old: prev, mark: () => haptic('light'),
     done: () => { haptic('success'); if (!RM.matches) el.animate([{ transform: 'none' }, { transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 520, easing: EASE }); } } : null);
   if (last) {
     const a = last.app, parts = [FEET_TXT[last.feet]];
@@ -1550,9 +1515,9 @@ function renderLast(ses, flash) {
     // v0.33: Einzelne Sprünge werden nicht grün oder rot bewertet (Poldi: nur die Rückblicke). Ohne Farbe:
     // über allen früheren Trainings = „neuer Bestwert“, sonst der beste Sprung dieses Trainings = „bester Sprung heute“.
     el.classList.toggle('best', best || pb);
-    $('lastSub').innerHTML = viewed ? `Bester Sprung · ${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}` : pb ? `<b>neuer Bestwert</b> · vorher ${nf(prev)} cm` :
+    $('lastSub').innerHTML = pb ? `<b>neuer Bestwert</b> · vorher ${nf(prev)} cm` :
       parts.map(esc).join(' · ') + (best ? ' · <b>bester Sprung heute</b>' : '');
-  } else { el.classList.remove('best'); $('lastSub').textContent = viewed ? 'Keine Sprünge' : 'Warte auf den ersten Sprung'; }
+  } else { el.classList.remove('best'); $('lastSub').textContent = 'Warte auf den ersten Sprung'; }
   if (flash) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); if (!pb || !RM.matches) haptic(!pb && el.classList.contains('best') ? 'success' : 'light'); }
 
   const tb = $('typeBtns'); tb.innerHTML = '';
@@ -1593,16 +1558,16 @@ function renderTypeTable(ses) {
   $('typeTable').innerHTML = h;
 }
 
+const typeOpts = j => ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${esc(t || (j.pred ? j.pred + '?' : 'Art wählen'))}</option>`).join('')
+  + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>${j.autoFake ? 'kein Sprung (Bein angehoben)' : 'kein Sprung'}</option>`;
 function renderJumpRows(ses) {
   const J = ses ? ses.jumps : [];
   const rows = $('jumpRows'); rows.innerHTML = '';
-  if (!rows.parentNode.open || !viewed) return;   // v0.40: erst beim Aufklappen bauen. Vorher entstanden nach jedem Sprung bis zu 300 unsichtbare Zeilen
+  if (!rows.parentNode.open) return;   // v0.40: erst beim Aufklappen bauen. Vorher entstanden nach jedem Sprung bis zu 300 unsichtbare Zeilen
   if (!J.length) { rows.innerHTML = '<div class="empty">Noch keine Sprünge.</div>'; return; }
   for (let i = J.length - 1; i >= 0 && i >= J.length - 300; i--) {
     const j = J[i], row = document.createElement('div');
     const feet = j.feet === 'B' && j.hL != null ? `beide (${nf(j.hL)}/${nf(j.hR)})` : FEET_TXT[j.feet];
-    const opts = ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${esc(t || (j.pred ? j.pred + '?' : 'Art wählen'))}</option>`).join('')
-      + `<option value="${FAKE}" ${j.fake ? 'selected' : ''}>${j.autoFake ? 'kein Sprung (Bein angehoben)' : 'kein Sprung'}</option>`;
     const more = [];
     if (j.app) more.push(j.app.n ? `${esc(j.app.n)} Schr. Anlauf` : 'ohne Anlauf');
     if (j.app && j.app.gaps && j.app.gaps.length) more.push('Rhythmus ' + esc(j.app.gaps.join('/')) + ' ms');
@@ -1610,7 +1575,7 @@ function renderJumpRows(ses) {
     if (rsiOf(j) != null) more.push('RSI ' + nf(rsiOf(j), 2));
     if (j.peak != null) more.push('Landung ' + nf(j.peak) + ' g' + (j.clipped ? '+' : ''));
     row.className = 'trow' + (j.fake ? ' fake' : '');
-    row.innerHTML = `<div class="grow"><div class="name">${fmtTime(j.at)} · ${esc(feet)}</div><select aria-label="Sprungart">${opts}</select><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>${nf(j.h)}</b><small> cm</small></div>`;
+    row.innerHTML = `<div class="grow"><div class="name">${fmtTime(j.at)} · ${esc(feet)}</div><select aria-label="Sprungart">${typeOpts(j)}</select><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>${nf(j.h)}</b><small> cm</small></div>`;
     row.querySelector('select').onchange = e => setLabel(ses, j, e.target.value);
     if (!j.fake) row.onclick = e => { if (!e.target.closest('select')) openJump(j); };
     rows.appendChild(row);
@@ -1659,24 +1624,14 @@ function barChart(c, values, colors, step, avg = null, tips = []) {
 const hhmm = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), dmy = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
 const nJ = n => `${n} ${n === 1 ? 'Sprung' : 'Sprünge'}`;
 const pgWDL = i => new Date(2026, 11, 14 + i).toLocaleDateString(LOC, { weekday: 'long' });   // 14.12.2026 ist ein Montag
+// Sprünge pro 5 Minuten, im laufenden Training ist der aktuelle Abschnitt hervorgehoben
 function renderCharts(ses) {
-  const J = jumpsOf(ses);
-  const shown = J.slice(-80);
-  barChart($('chartH'), shown.map(j => j.h), shown.map(j => TYPE_COL[typeOf(j)]), 20, shown.length ? mean(shown.map(j => j.h)) : null,
-    shown.map(j => `${nf(j.h)} cm|${typeOf(j) === '?' ? '' : typeOf(j) + ' · '}${hhmm(j.at)}`));
-  const bins = [];
-  if (ses) {
-    const end = ses.end || Date.now(), nb = Math.max(1, Math.ceil((end - ses.start) / 300000));
-    for (let i = 0; i < nb; i++) bins.push(0);
-    for (const j of J) { const b = Math.min(nb - 1, Math.floor((j.at - ses.start) / 300000)); if (b >= 0) bins[b]++; }
-  }
-  // Sprünge pro 5 Minuten: neutral, im laufenden Training ist der aktuelle Abschnitt Amber
-  const a2 = cssVar('--acc2'), neutral = cssVar('--chart'), fb = bins.slice(-60), live = !!session && ses === session;
-  const f0 = ses ? ses.start + (bins.length - fb.length) * 300000 : 0;
-  barChart($('chartF'), fb, fb.map((_, i) => live && i === fb.length - 1 ? a2 : neutral), 5, null, fb.map((n, i) => `${nJ(n)}|${hhmm(f0 + i * 300000)} – ${hhmm(f0 + (i + 1) * 300000)}`));
-  $('legend').innerHTML = [...TYPES, '?'].filter(t => t !== '?' || shown.some(j => typeOf(j) === '?'))
-    .map(t => `<span><i style="background:${TYPE_COL[t]}"></i>${t === '?' ? 'unbekannt' : t}</span>`).join('') +
-    (shown.length > 1 ? `<span><i class="lg-dash"></i>Schnitt ${nf(mean(shown.map(j => j.h)))}</span>` : '');
+  if (!$('chartF').offsetParent) return;   // zugeklappt: Breite 0
+  const J = jumpsOf(ses), bins = [], end = ses.end || Date.now(), nb = Math.max(1, Math.ceil((end - ses.start) / 300000));
+  for (let i = 0; i < nb; i++) bins.push(0);
+  for (const j of J) { const b = Math.min(nb - 1, Math.floor((j.at - ses.start) / 300000)); if (b >= 0) bins[b]++; }
+  const a2 = cssVar('--acc2'), neutral = cssVar('--chart'), fb = bins.slice(-60), f0 = ses.start + (bins.length - fb.length) * 300000;
+  barChart($('chartF'), fb, fb.map((_, i) => ses === session && i === fb.length - 1 ? a2 : neutral), 5, null, fb.map((n, i) => `${nJ(n)}|${hhmm(f0 + i * 300000)} – ${hhmm(f0 + (i + 1) * 300000)}`));
 }
 
 function renderInsight(ses) {
@@ -1691,22 +1646,8 @@ function histLine(ses) {
   return { title: d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
            sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Ø\u00a0${nf(r.avg)}\u00a0cm`, best: r.best };
 }
-// v0.40: Zurück führt dorthin, wo man herkam (bisher immer in den Verlauf)
-const TAB_NAME = { train: 'Übersicht', go: 'Training', hist: 'Verlauf', prog: 'Fortschritt' };
-let openedFrom = 'hist';
-function openSaved(ses) {
-  Nav.go(1, () => { if (!viewed) openedFrom = TAB_NAME[tab] ? tab : 'hist'; viewed = ses; $('btnBack').lastChild.data = TAB_NAME[openedFrom]; switchTab('train'); renderAll(); window.scrollTo(0, 0); });
-}
-const leaveSaved = () => Nav.go(-1, () => { viewed = null; renderAll(); switchTab(openedFrom); });
-const openHist = (from, v) => Nav.go(1, () => {
-  histFrom = from; if (viewed) { viewed = null; renderAll(); }
-  if (v) { statView = v; saveLS('ft_statView2', v); } switchTab('hist');   // die Ansicht vorher setzen, sonst wird zweimal gezeichnet
-});
-const leaveHist = () => Nav.go(-1, () => switchTab(histFrom));
-
 async function deleteSaved(ses) {
   await dbDelSession(ses.id); saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
-  if (viewed === ses) viewed = null;
   trainCache = null; renderAll();
 }
 
@@ -1756,55 +1697,17 @@ function renderHistory() {
 }
 
 // ---------- Tabs ----------
-let tab = 'train', histFrom = 'train';
-// v0.33: Tab Training: starten, Sensoren, die letzten drei Trainings
-function renderGo() {
-  $('goStartT').textContent = session ? 'Training läuft' : 'Sprungtraining';
-  $('goStart').setAttribute('aria-label', session ? 'Zum laufenden Training' : 'Sprungtraining starten');
-  const st = ['L', 'R'].map(sideState), on = st.filter(x => x.cls === 'on').length;
-  $('goSensV').textContent = on === 2 ? 'Sensoren da' : on ? '1 von 2 Sensoren' : 'Sensoren';
-  // v0.34: Akku beider Tracker auf der Trainings-Seite
-  const bL = battOf('L'), bR = battOf('R'), bs = b => b ? (b.chg ? 'lädt' : b.pct + ' %') : '–';
-  if ($('goBatt')) { $('goBatt').hidden = !bL && !bR;
-    setHTML($('goBatt'), ['L', 'R'].map(x => { const b = battOf(x); return `<span class="gb${b && !b.chg && battLevel(b.pct) !== 'ok' ? ' low' : ''}${b && !b.live ? ' stale' : ''}"><b>${x}</b>${b ? battIcon(b) : ''}${bs(b)}</span>`; }).join('') +
-      `<span class="gbt">${bL && bL.live || bR && bR.live ? 'Akku der Tracker' : 'Akku beim letzten Verbinden'}</span>`); }
-  const L = realSessions().slice().sort((a, b) => b.start - a.start).slice(0, 3);
-  setHTML($('goList'), !L.length ? '<div class="empty">Noch keine Trainings.</div>' : L.map((s, i) => { const h = histLine(s);
-    return `<button class="cell hist" data-i="${i}"><span class="grow"><span class="name">${esc(h.title)}</span><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join(''));
-  $('goList').onclick = e => { const b = e.target.closest('[data-i]'); if (b) openSaved(L[+b.dataset.i]); };
-}
-// ---------- Einstellungen: Unterseiten (Profil, Messung, KI, Daten, Datenschutz) ----------
-function openSub(id) { $('setMain').hidden = true; document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = x.id !== id); window.scrollTo(0, 0); }
-let subFrom = null;   // von einem anderen Tab direkt auf eine Unterseite: zurück dorthin
-const goSub = id => Nav.go(1, () => { subFrom = tab !== 'set' ? tab : null; if (subFrom) switchTab('set'); $(id).querySelector('.navback').lastChild.data = subFrom ? 'Zurück' : 'Einstellungen'; openSub(id); });
-const leaveSub = () => Nav.go(-1, () => { if (subFrom) { const t = subFrom; subFrom = null; switchTab(t); } else { closeSub(); window.scrollTo(0, 0); } });
-function closeSub() { document.querySelectorAll('#tabSet .sub').forEach(x => x.hidden = true); $('setMain').hidden = false; }
-
-// ---------- Verlauf: Trends, Kalender, Bestwerte, Trainings ----------
-let statView = loadLS('ft_statView2', 'chart');   // v0.30.2: Trends zuerst
-function setStatView(v) {
-  statView = v; saveLS('ft_statView2', v); $('tabHist').dataset.v = v;
-  document.querySelectorAll('#statView button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
-  if (v !== 'list') renderStatsTab();   // Diagramme erst zeichnen, wenn sie sichtbar sind (sonst Breite 0)
-  window.scrollTo(0, 0);
-}
-
+let tab = 'train';
 function switchTab(t) {
   tab = t;
-  for (const [k, id] of [['train', 'tabTrain'], ['go', 'tabGo'], ['lab', 'tabLab'], ['hist', 'tabHist'], ['prog', 'tabProg'], ['rank', 'tabRank'], ['set', 'tabSet']]) $(id).hidden = k !== t;
-  const from = t === 'train' && viewed ? openedFrom : t, cur = from === 'hist' ? histFrom : from === 'set' ? 'train' : from;   // v0.40: auf Unterseiten bleibt der Tab markiert, von dem man kam
-  // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf in der Mitte ist kein Tab
-  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === cur ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  if (t === 'set') { fillSettings(); closeSub(); }
-  if (t === 'hist') { $('tabHist').dataset.v = statView; $('histBack').lastChild.data = TAB_NAME[histFrom]; }
-  if (t === 'hist') { renderStatsTab(); if (Nav.dir !== -1) countUp($('statTiles')); }
+  for (const [k, id] of [['train', 'tabTrain'], ['prog', 'tabProg'], ['lab', 'tabLab'], ['rank', 'tabRank']]) $(id).hidden = k !== t;
+  // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf daneben ist kein Tab
+  document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (t === 'train' && !$('idle').hidden) renderToday();
+  if (t === 'prog') renderProgress();
+  if (t === 'lab') renderLab();
   if (t === 'rank') { renderRank(); rankSync(); }
-  if (t === 'train') { renderHello(); if (!$('live').hidden) renderCharts(view()); }
-  if (t === 'go') renderGo();
-  if (t === 'lab' && window.renderLab) renderLab();
-  if (t === 'prog' && window.renderProgress) { if (switchTab.last === 'prog') pgView = 'home'; renderProgress(); }   // v0.39
-  switchTab.last = t;
-  if (session) { document.querySelector('.tabbar').classList.toggle('running', liveOpen && t === 'train' && !viewed); renderRunBar(); }
+  if (session) { document.querySelector('.tabbar').classList.toggle('running', liveOpen && t === 'train'); renderRunBar(); }
   window.scrollTo(0, 0);
 }
 
@@ -1838,9 +1741,9 @@ async function confirmEnd() {
 // ---------- Einstieg ----------
 // 1 Marke, 2 Höhe (Beispiel), 3 Trends (Beispiel), 4 Name (nur App), 5 Größe, 6 Gewicht, 7 Bluetooth. Aus den Einstellungen nur 1 bis 3.
 let onbReplay = false;
-function openIntro() { onbReplay = true; $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1); }
-function closeIntro() { onbReplay = false; $('onb').hidden = true; document.body.style.overflow = ''; }
-function openOnb() { onbReplay = false; $('onb').hidden = false; document.body.style.overflow = 'hidden'; onbStep(1);
+function openIntro() { onbReplay = true; $('onb').hidden = false; onbStep(1); }
+function closeIntro() { onbReplay = false; $('onb').hidden = true; }
+function openOnb() { onbReplay = false; $('onb').hidden = false; onbStep(1);
   const old = loadLS('vb_settings', {}); if (old.mass) $('oMass').value = old.mass; }
 function onbStep(n) {
   for (let i = 1; i <= 7; i++) $('onb' + i).hidden = i !== n;
@@ -1896,9 +1799,9 @@ async function onbBluetooth() {
   catch (e) { $('oBtWarn').textContent = btMsg(e); $('oBtWarn').hidden = false; $('oSkip').hidden = false; }
   finally { b.disabled = false; b.textContent = 'Bluetooth erlauben'; }
 }
-function onbSkip() { $('onb').hidden = true; document.body.style.overflow = ''; renderAll(); }
+function onbSkip() { $('onb').hidden = true; renderAll(); }
 function onbFinish(demo) {
-  $('onb').hidden = true; document.body.style.overflow = '';
+  $('onb').hidden = true;
   openConnect(true);
   if (demo) startDemo(); else connectNew();
 }
@@ -1909,10 +1812,9 @@ function onbFinish(demo) {
 let liveOpen = true;
 function renderRunBar() {
   const bar = $('runBar'); if (!bar) return;
-  const show = !!session && !(liveOpen && tab === 'train') && !viewed;
+  const show = !!session && !(liveOpen && tab === 'train');
   bar.hidden = !show;
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('withrun', show));
-  const goBtn = document.querySelector('.tabbar button[data-tab="go"]'); if (goBtn) goBtn.classList.toggle('live', !!session);
   if (!show) return;
   const p = isPaused(session), n = jumpsOf(session).length;
   bar.classList.toggle('paused', p);
@@ -1921,8 +1823,8 @@ function renderRunBar() {
   setHTML($('runPause'), p ? ICON_PLAY : ICON_PAUSE);
   $('runPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause');
 }
-function openLive() { Nav.go(0, () => { liveOpen = true; viewed = null; switchTab('train'); renderAll(); }); }
-function minimizeLive() { Nav.go(0, () => { liveOpen = false; renderAll(); window.scrollTo(0, 0); }); }
+function openLive() { closeSheet(); Nav.go(() => { liveOpen = true; switchTab('train'); renderAll(); }); }
+function minimizeLive() { Nav.go(() => { liveOpen = false; renderAll(); window.scrollTo(0, 0); }); }
 
 // v0.40 Android: Das laufende Training steht auf dem Sperrbildschirm (FaltumScreenPlugin.training). Gefragt wird nur einmal.
 function trainNotice() {
@@ -1939,36 +1841,22 @@ function trainNotice() {
 }
 function renderAll(flash = false) {
   trainNotice();
-  const ses = view(), live = !!(viewed || (session && liveOpen));
-  $('idle').hidden = live; $('live').hidden = !live;
-  $('viewBanner').hidden = true; $('viewActions').hidden = !viewed;   // Datum steht schon als Label oben
-  $('liveCtrl').hidden = !!viewed;
-  $('liveMin').hidden = !!viewed || !session;   // v0.34
-  $('detail').hidden = !viewed;
-  $('btnBack').hidden = !viewed;
-  $('liveClock').hidden = !session || !!viewed;
-  $('hStart').hidden = !!session || !!viewed;
-  $('pillL').hidden = !!viewed; $('btnMe').hidden = !!(session && !viewed) || !!viewed;
+  const rec = !!session, live = rec && liveOpen, paused = isPaused(session);
+  $('idle').hidden = $('hHello').hidden = $('btnMe').hidden = live; $('live').hidden = $('liveClock').hidden = !live;
   setHTML($('btnMe'), esc(initials()));
-  ['typeBtns', 'clfInfo', 'btnLearn2'].forEach(id => $(id).hidden = !!viewed);
-  const dShort = t => new Date(t).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' });
-  if (live) $('trainEyebrow').textContent = viewed ? new Date(viewed.start).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-  $('trainTitle').textContent = viewed ? dShort(viewed.start) : session ? 'Training läuft' : greeting();
-  // Mitte-Knopf: ohne Training ein runder Start-Knopf. Im Training wird er so breit wie die Leiste (Home und Team sind dann weg):
-  // tippen = Pause bzw. weiter, halten = beenden
-  const ts = $('tabStart'), rec = !!session, paused = isPaused(session);
-  document.querySelector('.tabbar').classList.toggle('running', rec && liveOpen && tab === 'train' && !viewed);
+  // Start-Knopf neben den Tabs. Im Training wird er so breit wie die Leiste: tippen = Pause bzw. weiter, halten = beenden
+  const ts = $('tabStart');
+  document.querySelector('.tabbar').classList.toggle('running', live && tab === 'train');
   // v0.32: Name beginnt mit dem sichtbaren Text (WCAG 2.5.3), damit Sprachsteuerung „Pause“ findet
-  ts.setAttribute('aria-label', !rec ? 'Training starten' : (paused ? 'Weiter' : 'Pause') + ' Halten zum Beenden. Antippen ' + (paused ? 'setzt das Training fort' : 'pausiert das Training') + ', gedrückt halten beendet es');
-  setHTML($('tsT'), (rec && !paused ? ICON_PAUSE : ICON_PLAY) + (rec ? `<b>${paused ? 'Weiter' : 'Pause'}</b> <span class="tsh">Halten zum Beenden</span>` : ''));
+  ts.setAttribute('aria-label', !rec ? 'Training starten' : !live ? 'Zum laufenden Training' : (paused ? 'Weiter' : 'Pause') + ' Halten zum Beenden. Antippen ' + (paused ? 'setzt das Training fort' : 'pausiert das Training') + ', gedrückt halten beendet es');
+  setHTML($('tsT'), live ? `${paused ? ICON_PLAY : ICON_PAUSE}<b>${paused ? 'Weiter' : 'Pause'}</b> <span class="tsh">Halten zum Beenden</span>` : ICON_PLAY);
   $('liveClock').classList.toggle('paused', paused); $('sessPause').hidden = !paused;
-  if (viewed) $('viewTitle').textContent = new Date(viewed.start).toLocaleString(LOC, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  $('sessCount').textContent = session ? jumpsOf(session).length : 0;
-  renderLast(ses, flash); renderStats(ses); renderCharts(ses); renderTypeTable(ses); renderBattWarn();
-  renderInsight(ses); renderJumpRows(ses); renderHistory(); renderLearn();
-  if (!live) renderToday(); renderBackupInfo();
-  if (tab === 'hist') renderStatsTab();
+  if (rec) { $('sessCount').textContent = jumpsOf(session).length; renderLast(session, flash); }
+  renderBattWarn(); renderLearn(); renderBackupInfo();
+  if (!live) renderToday();
+  if (tab === 'prog') renderProgress();
   if (tab === 'rank') renderRank();
+  if (sheet && sheet !== 'set') drawSheet();   // die Einstellungen nicht: dort tippt man gerade
   renderRunBar();
 }
 const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
@@ -1976,80 +1864,6 @@ const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v
 function initials() {
   const w = profile ? profile.name.trim().split(/\s+/) : [];
   return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '·';
-}
-// v0.33: Begrüßung nach Tageszeit
-function hello() {
-  const n = profile ? profile.name.trim().split(/\s+/)[0] : '', h = new Date().getHours();
-  const g = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
-  return n ? `${g}, ${n}` : g;
-}
-// v0.33: Wochenanzeige „Drei Leitern“ statt Ringe, in der Sprache der Höhenleiter:
-// je Wert eine Leiter aus Sprossen, gefüllt von unten. Die Marke ist der Bezugswert
-// (Trainings: Wochenziel, Sprünge: Wochenschnitt der 4 Wochen davor, Höhe: Bestwert).
-// Weiß = auf dem Weg, Grün = Bezugswert erreicht. Sonst keine Farbe.
-function renderGauges(list, best) {
-  const w0 = startOfWeek(), wk = list.filter(s => s.start >= w0), wJ = wk.flatMap(jumpsOf);
-  const prev = list.filter(s => s.start < w0 && s.start >= w0 - 28 * DAY), pj = prev.reduce((a, s) => a + jumpsOf(s).length, 0) / 4;
-  const wTop = wJ.length ? Math.max(...wJ.map(j => j.h)) : 0, wg = weekGoal();
-  const G = [
-    { l: 'Trainings', v: String(wk.length), ref: `Ziel ${wg}`, p: wk.length / Math.max(1, wg) },
-    { l: 'Sprünge', v: String(wJ.length), ref: pj ? `Ø ${Math.round(pj)}` : 'noch kein Ø', p: pj ? wJ.length / pj : null },
-    { l: 'Höhe', v: wTop ? String(Math.round(wTop)) : '–', u: wTop ? 'cm' : '', ref: best != null ? `Best ${Math.round(best)}` : '', p: best ? wTop / best : null }
-  ];
-  const N = 18, was = $('hGauges')._html;
-  setHTML($('hGauges'), G.map(g => {
-    const p = g.p ?? 0, sc = Math.max(1, p), fill = Math.round(Math.min(1, p / sc) * N), mark = g.p == null ? -1 : Math.round(N / sc) - 1, ok = g.p != null && p >= 1;
-    let rungs = '';
-    for (let i = N - 1; i >= 0; i--) rungs += `<i class="${i < fill ? 'on' : ''}${i === mark ? ' mk' : ''}"></i>`;
-    return `<div class="lad3${ok ? ' ok' : ''}"><div class="l3r" aria-hidden="true">${rungs}</div>` +
-      `<div class="l3v"><span${+g.v ? ` data-n="${g.v}"` : ''}>${g.v}</span>${g.u ? `<small>${g.u}</small>` : ''}</div><div class="l3l">${g.l}</div><div class="l3ref">${esc(g.ref)}</div></div>`;
-  }).join(''));
-  if ($('hGauges')._html !== was) { countUp($('hGauges')); Nav.rungs($('hGauges')); }
-  $('hGauges').setAttribute('aria-label', G.map(g => `${g.l} ${g.v} ${g.u || ''}, ${g.ref}`).join('; '));
-  // Genauer: diese Woche gegen die Vorwoche bis zum selben Zeitpunkt
-  const { J: pJ, ms: pMs } = lastWeekByNow(list);
-  const avg = J => J.length ? mean(J.map(j => j.h)) : null, top = J => J.length ? Math.max(...J.map(j => j.h)) : null;
-  const dur = L => L.reduce((a, s) => a + (s.end ? durOf(s) : 0), 0), mins = ms => ms ? `${Math.max(1, Math.round(ms / 60000))} min` : '–';
-  // v0.33: als Kacheln mit kleinem Leiter-Diagramm je Wochentag (Mo bis So), Wert der Woche groß, Vorwoche klein
-  const days = [...Array(7)].map((_, i) => wk.filter(s => startOfDay(s.start) === startOfDay(w0 + i * DAY + 3 * 3600000)));
-  const per = f => days.map(L => { const J = L.flatMap(jumpsOf); return f(L, J); });
-  const todayI = Math.floor((startOfDay() - w0) / DAY + .5);
-  const T = [
-    { l: 'Sprünge', v: String(wJ.length), u: '', a: wJ.length, b: pJ.length, pv: String(pJ.length), tol: 0, f: nJ, d: per((L, J) => J.length) },
-    { l: 'Schnitt', v: avg(wJ) == null ? '–' : nf(avg(wJ)), u: 'cm', a: avg(wJ), b: avg(pJ), pv: avg(pJ) == null ? '–' : nf(avg(pJ)) + ' cm', tol: .5, d: per((L, J) => avg(J) || 0) },
-    { l: 'Höhe', v: top(wJ) == null ? '–' : nf(top(wJ)), u: 'cm', a: top(wJ), b: top(pJ), pv: top(pJ) == null ? '–' : nf(top(pJ)) + ' cm', tol: .5, d: per((L, J) => top(J) || 0) },
-    { l: 'Zeit', v: String(Math.round(dur(wk) / 60000)), u: 'min', a: dur(wk), b: pMs, pv: mins(pMs), tol: 60000, f: v => Math.round(v) + ' min', d: per(L => dur(L) / 60000) }
-  ];
-  const NR = 9, WD = LANG === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
-  const colCls = i => `dcol${i === todayI ? ' now' : ''}${i > todayI ? ' fut' : ''}`;
-  const dirOf = t => t.a != null && t.b != null && Math.abs(t.a - t.b) > t.tol ? (t.a > t.b ? 'up' : 'down') : '';
-  // v0.35 (Poldi, 13.12.): jede Größe bekommt ihre eigene Form, damit man sie auf einen Blick unterscheidet.
-  // Sprünge = volle Balken, Zeit = Ringe, Höhe = Leiter (nur dort).
-  const tile = (t, kind) => {
-    const mx = Math.max(...t.d, 0) || 1;
-    const cols = t.d.map((v, i) => {
-      let g;
-      if (kind === 'ring') {
-        const C = 2 * Math.PI * 9, f = v > 0 ? Math.max(.06, v / mx) : 0;
-        g = `<svg class="dring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="rb"/>${f ? `<circle cx="12" cy="12" r="9" class="rf" stroke-dasharray="${(f * C).toFixed(1)} ${C.toFixed(1)}"/>` : ''}</svg>`;
-      } else g = `<div class="dbar"><i style="height:${v > 0 ? Math.max(8, Math.round(v / mx * 100)) : 0}%"></i></div>`;
-      return `<div class="${colCls(i)}"${i > todayI ? '' : ` data-tip="${t.f(v)}|${pgWDL(i)}"`}>${g}<span>${WD[i]}</span></div>`; }).join('');
-    return `<section class="otile dtile ${dirOf(t)}${catCls(t.l)}"><div class="ohead"><span class="lbl">${t.l}</span></div>` +
-      `<div class="dval">${t.v}${t.u ? `<small>${t.u}</small>` : ''}</div>` +
-      `<div class="dchart" data-scrub aria-hidden="true">${cols}</div><div class="dprev">Vorwoche bis jetzt ${t.pv}</div></section>`;
-  };
-  // v0.35 (Poldi, 13.12.): Sprünge und Zeit in einer Zeile, Schnitt und Höhe auf einer Leiter je Tag.
-  // Leiter: gefüllt bis zum Schnitt, der Strich auf dem besten Sprung hell abgesetzt.
-  const [tJ, tA, tH, tZ] = T, NH = 12, hMax = Math.max(...tH.d, 0) || 1;
-  const hCols = tH.d.map((top, i) => { const av = tA.d[i];
-    const nA = av > 0 ? Math.max(1, Math.round(av / hMax * NH)) : 0, nT = top > 0 ? Math.max(1, Math.round(top / hMax * NH)) : 0; let r = '';
-    for (let k = NH - 1; k >= 0; k--) r += `<i class="${k < nA ? 'on' : ''}${k === nT - 1 ? ' top' : ''}"></i>`;
-    return `<div class="${colCls(i)}"${i > todayI || !top ? '' : ` data-tip="Bester ${nf(top)} cm|Schnitt ${nf(av)} cm · ${pgWDL(i)}"`}><div class="drg tall">${r}</div><span>${WD[i]}</span></div>`; }).join('');
-  const hTile = `<section class="otile dtile dwide"><div class="ohead"><span class="lbl">Höhe</span></div>` +
-    `<div class="dpair"><div><div class="dval">${tH.v}${tH.u ? `<small>${tH.u}</small>` : ''}</div><div class="dkey"><i class="kt"></i>Bester Sprung</div></div>` +
-    `<div><div class="dval">${tA.v}${tA.u ? `<small>${tA.u}</small>` : ''}</div><div class="dkey"><i class="ka"></i>Schnitt</div></div></div>` +
-    `<div class="dchart" data-scrub aria-hidden="true">${hCols}</div><div class="dprev">Vorwoche bis jetzt ${tH.pv} · Schnitt ${tA.pv}</div></section>`;
-  setHTML($('hDetail'), tile(tJ, 'bar') + tile(tZ, 'ring') + hTile);
 }
 function greeting() {
   const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
@@ -2114,8 +1928,6 @@ function dpill(d, { u = 'cm', dec = 1, pb = false, tol = .5 } = {}) {
   return `<span class="dp ${cls}"><svg viewBox="0 0 12 12" aria-hidden="true">${DP_ICON[dir]}</svg><span class="vh">${word} </span>${nf(Math.abs(d), dec)}${u ? ' ' + u : ''}</span>`;
 }
 
-// ---------- Home: höchster Sprung des letzten Trainingstags, Trends, Liste mit allen Seiten ----------
-let todayList = [];
 // v0.34: Eine Zeile Fortschritt unter der Begrüßung, immer mit Beleg aus den eigenen Daten.
 // Nur Tatsachen aus der Vergangenheit, keine Versprechen. Es wird der stärkste wahre Satz genommen.
 function renderMotiv(list) {
@@ -2148,68 +1960,6 @@ function renderMotiv(list) {
   const m = c.sort((x, y) => y.w - x.w)[0];
   $('hMotivT').textContent = m.t; $('hMotivB').textContent = m.b;
   box.hidden = false;
-}
-
-// Ein langer Name bräche „Guten Abend, …“ auf zwei Zeilen um, dann scrollt die Übersicht: dafür das kürzere „Hallo, …“
-function renderHello() {
-  const el = $('hHello'); el.textContent = T(hello());
-  if (el.offsetHeight > 1.5 * parseFloat(getComputedStyle(el).lineHeight)) el.textContent = T(greeting());
-}
-function renderToday() {
-  const list = realSessions(), d0 = startOfDay();
-  let day = list.filter(s => s.start >= d0);
-  if (!day.length && list.length) {   // heute noch nichts: der letzte Trainingstag
-    const d1 = startOfDay(Math.max(...list.map(s => s.start)));
-    day = list.filter(s => startOfDay(s.start) === d1);
-  }
-  todayList = day.slice().sort((a, b) => a.start - b.start);
-  const J = day.flatMap(jumpsOf), hs = J.map(j => j.h), top = hs.length ? Math.max(...hs) : null;
-  const allH = list.flatMap(s => jumpsOf(s).map(j => j.h)), best = allH.length ? Math.max(...allH) : null;
-  const isToday = !day.length || startOfDay(day[0].start) === d0;
-  $('trainEyebrow').textContent = '';
-  // v0.33: Übersicht beginnt mit einer Begrüßung (Tageszeit + Vorname) und dem heutigen Datum
-  $('hDate').textContent = new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
-  renderHello();
-  renderMotiv(list);   // v0.34
-  $('tdWhen').textContent = isToday && day.length ? 'Heute' : 'Letztes Training';
-  $('tdDate').hidden = isToday;   // 13.12.: oben steht das Datum schon
-  $('tdDate').textContent = !day.length ? '' : new Date(day[0].start).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
-  const tn = $('tdNum'); tn.textContent = top != null ? Math.round(top) : '–';
-  if (tn._v !== top) { tn._v = top; if (top != null) { tn.dataset.n = Math.round(top); countUp(tn.parentNode); } }   // v0.40: nur, wenn sich der Wert geändert hat
-  drawLadder($('tdLadder'), top, best, true);
-  // Eine Zeile zum letzten Trainingstag: Sprünge, Schnitt, Zeit
-  const ms = day.reduce((a, s) => a + (s.end ? durOf(s) : 0), 0), min = Math.round(ms / 60000);
-  const time = !ms ? '' : min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} h`;
-  $('tdSub').textContent = !day.length ? 'Noch kein Training. Starten kannst du im Tab Training.'
-    : [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, hs.length && `Schnitt ${Math.round(mean(hs))} cm`, time].filter(Boolean).join(' · ');
-  // v0.33: Unter der Zahl die Veränderung. Neuer Bestwert: um wie viel über dem alten. Sonst: gegen den letzten Trainingstag davor.
-  let dl = '', mood = '';
-  if (top != null) {
-    const d0s = Math.min(...day.map(s => s.start));
-    // nur Trainings, die vor diesem Trainingstag begonnen haben (Sprünge können wenige ms vor dem Trainingsbeginn liegen)
-    const pj = list.filter(s => s.start < d0s).flatMap(s => jumpsOf(s).map(j => j.h)), prevBest = pj.length ? Math.max(...pj) : null;
-    if (prevBest != null && top > prevBest) {
-      dl = dpill(top - prevBest, { pb: true, tol: .05 }) + `<span>neuer Bestwert · vorher ${nf(prevBest)} cm</span>`; mood = 'up';
-    } else {
-      const prev = list.filter(s => s.start < d0s && jumpsOf(s).length);
-      if (prev.length) {
-        const d1 = startOfDay(Math.max(...prev.map(s => s.start)));
-        const pt = Math.max(...prev.filter(s => startOfDay(s.start) === d1).flatMap(s => jumpsOf(s).map(j => j.h)));
-        const dir = dirOf(top - pt);
-        dl = dpill(top - pt) + `<span>zum Training davor (${nf(pt)} cm)</span>`; mood = dir === 1 ? 'up' : dir === -1 ? 'down' : '';
-      }
-    }
-  }
-  setHTML($('tdDelta'), dl);
-  $('idle').dataset.mood = mood;
-  renderTrends();
-  renderGauges(list, best);
-  if (window.labNext) { const n = labNext(); $('hLabT').textContent = n.title; $('hLabM').textContent = `Als Nächstes · ${n.prog} · ${n.min} min`; }   // v0.34
-  // Ist eine Sicherung fällig: Punkt an den Initialen (Einstellungen) und ein Wort in der Zeile „Daten und Sicherung“
-  const b = backupState(), due = !!(list.length && b.due);
-  $('btnMe').dataset.due = due ? '1' : '';
-  $('btnMe').setAttribute('aria-label', 'Einstellungen' + (due ? ', Sicherung fällig' : ''));
-  $('setDataDue').textContent = due ? (b.last ? 'fällig' : 'noch nie gesichert') : '';
 }
 
 // ---------- Trends wie in Apple Fitness: letzte 4 Wochen gegen die 12 Wochen davor ----------
@@ -2250,9 +2000,7 @@ function renderTrends() {
 // Bester Sprung (pre 'Ø') ist der Schnitt der besten Sprünge je Training: ein einzelner Ausreißer kippt den Trend nicht,
 // und 12 Wochen haben nicht automatisch den höheren Höchstwert als 4. Deshalb weicht er von „Bestwerte“ ab.
 // v0.35: jede Messgröße hat ihre Farbkarte (DESIGN.md, Erweiterung 13.12.). Farbe = Kategorie, nie gut oder schlecht.
-const CAT = { 'Bester Sprung': 'hoehe', 'Höhe': 'hoehe', 'Schnitt': 'schnitt', 'Sprünge': 'spruenge', 'Trainings': 'trainings', 'Zeit': 'zeit' };
-const catCls = () => '';   // 13.12. abends: Farbkarten auf Poldis Wunsch wieder raus, Karten wie v0.34
-const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}${catCls(r.l)}">` +
+const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}">` +
   `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}${r.dir == null ? '' : `<span class="vh">: ${trWord(r.dir)},</span>`}</div>` +
   `<div class="tv">${r.now == null ? '–' : (r.pre || '') + nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
   `<div class="tb">${r.before != null ? trDelta(r) + 'vorher ' + (r.pre || '') + nf(r.before, r.d) : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
@@ -2265,23 +2013,22 @@ const trDelta = r => r.dir == null || r.now == null ? '' : `<span class="dd">${r
 // Losgelassen vor der Zeit: tap. Das entscheidet schon der Finger, denn nach einem langsamen Tipp (ab etwa 0,5 s) schickt Android keinen Klick.
 // btn._up: Zeitpunkt der letzten Berührung, ein Klick gleich danach zählt nicht noch einmal
 function holdTo(btn, ms, done, tap, active = () => true) {
-  const flow = btn.querySelector('.fill i'); let t0 = 0, timers = [], run;
+  const flow = btn.querySelector('.fill i'); let t0 = 0, timers = [], down = false, run;
   const go = (from, to, duration, easing) => { run?.cancel(); run = flow.animate([{ transform: from }, { transform: to }], { duration, easing, fill: 'both' }); };
   const off = () => { timers.forEach(clearTimeout); timers = []; btn.classList.remove('end'); };
   const reset = () => { off(); FaltumNative.hold(0); go(getComputedStyle(flow).transform, 'translateX(-100%)', 380, 'ease-out'); };   // losgelassen: fließt von dort zurück, wo sie gerade ist
   const finish = () => { off(); haptic('heavy'); done(); run?.cancel(); };
   btn.addEventListener('pointerdown', e => {
-    if (!active()) return;
+    down = active(); if (!down) return;   // sonst gilt der gewöhnliche Klick
     e.preventDefault(); t0 = e.timeStamp; FaltumNative.hold(ms); go('translateX(calc(-100% + 43px))', 'none', ms, 'linear');   // 43 px: beim Aufsetzen ist die Kante gleich zu sehen
     timers = [setTimeout(() => btn.classList.add('end'), 250), setTimeout(finish, ms)];
   });
-  btn.addEventListener('pointerup', e => { btn._up = performance.now(); if (!timers.length) return; if (e.timeStamp - t0 >= ms) finish(); else { reset(); tap(); } });   // hakt die App kurz, zählt die Zeit des Fingers
+  btn.addEventListener('pointerup', e => { if (down) btn._up = performance.now(); if (!timers.length) return; if (e.timeStamp - t0 >= ms) finish(); else { reset(); tap(); } });   // hakt die App kurz, zählt die Zeit des Fingers
   ['pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => { if (timers.length) reset(); }));
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 
-// ---------- Ein Sprung im Detail: Höhe, Flugkurve, Flugzeit, Absprung, zuerst gelandet ----------
-let heroJump = null, jdJump = null;
+// ---------- Ein Sprung im Einzelnen: Flugkurve, Flugzeit, Absprung, zuerst gelandet ----------
 // Flugzeit eines Fußes aus seiner Sensorhöhe (der Sensor rechnet h = g·t²/8)
 const footFlight = h => h != null && h > 0 ? Math.sqrt(8 * (h / 100) / G) * 1000 : null;
 function jumpFacts(j) {
@@ -2292,21 +2039,16 @@ function jumpFacts(j) {
   const land = both && fL && fR ? order(j.toL + fL, j.toR + fR) : ['–', ''];
   return { off, land };
 }
-function openJump(j) {
-  if (!j) return;
-  jdJump = j;
-  $('jdLabel').textContent = new Date(j.at).toLocaleString(LOC, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (j.label ? ' · ' + j.label : '');
-  $('jdNum').textContent = nf(j.h);
+function renderJump(j) {
   const f = jumpFacts(j), drop = settings.landDrop || 0, free = G * (j.flight / 1000) ** 2 / 8 * 100;
+  setHTML($('vArt'), typeOpts(j));
   setHTML($('jdTrio'), [['Flugzeit', j.flight, 'ms'], ['Absprung', ...f.off], ['Zuerst gelandet', ...f.land]]
     .map(([l, v, u]) => `<div><div class="lbl">${l}</div><div class="v2">${esc(v)}</div>${u ? `<div class="u">${esc(u)}</div>` : ''}</div>`).join(''));
   $('jdNote').textContent = `Aus ${j.flight} ms Flugzeit: h = g·t²/8 = ${nf(free)} cm.` +
     (drop ? ` Eingerechnet: Landung ${nf(drop, 0)} cm tiefer als der Absprung, das ergibt ${nf(j.h)} cm.` : '') +
     (f.land[0] !== '–' ? ' Landung je Fuß aus der Sensorhöhe berechnet.' : '');
-  $('jdet').hidden = false; document.body.style.overflow = 'hidden';
-  requestAnimationFrame(() => drawCurve($('jdCurve'), j));
+  requestAnimationFrame(() => { if ($('jdCurve').offsetParent) drawCurve($('jdCurve'), j); });
 }
-function closeJump() { $('jdet').hidden = true; document.body.style.overflow = ''; }
 // Flugkurve: Wurfparabel aus Höhe und Flugzeit. Steigen sqrt(2h/g), der Rest ist Fallen bis zur Landung.
 function drawCurve(c, j) {
   const { g, w, h } = setupCanvas(c), cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
@@ -2314,7 +2056,7 @@ function drawCurve(c, j) {
   const yEnd = v0 * T - G * T * T / 2;           // Landehöhe gegenüber dem Absprung (negativ = tiefer)
   const pad = T * .18, x = t => (t + pad) / (T + 2 * pad) * w;
   const lo = Math.min(0, yEnd), top = 18, bot = h - 22, y = m => bot - (m - lo) / (H - lo) * (bot - top);
-  g.fillStyle = v('--s1'); g.fillRect(x(0), 0, x(T) - x(0), h);      // Flugphase etwas heller
+  g.fillStyle = v('--c2'); g.fillRect(x(0), 0, x(T) - x(0), h);      // Flugphase etwas heller
   g.strokeStyle = v('--hair'); g.lineWidth = 1;
   g.beginPath(); g.moveTo(0, Math.round(y(0)) + .5); g.lineTo(w, Math.round(y(0)) + .5); g.stroke();
   g.strokeStyle = v('--t'); g.lineWidth = 2; g.beginPath();
@@ -2323,8 +2065,8 @@ function drawCurve(c, j) {
   g.lineTo(w, y(yEnd)); g.stroke();
   g.fillStyle = v('--acc-o'); g.beginPath(); g.arc(x(up), y(H), 5, 0, 7); g.fill();
   g.fillStyle = v('--t3'); g.font = '600 10px ' + v('--font');
-  g.textAlign = 'left'; g.fillText('ABSPRUNG', x(0) + 4, h - 6);
-  g.textAlign = 'right'; g.fillText('LANDUNG', x(T) - 4, h - 6);
+  g.textAlign = 'left'; g.fillText('Absprung', x(0) + 4, h - 6);
+  g.textAlign = 'right'; g.fillText('Landung', x(T) - 4, h - 6);
 }
 
 // ---------- Teilen-Karte: 1080 × 1920, schwarz, Leiter links, Zahl rechts ----------
@@ -2366,9 +2108,9 @@ async function openShare(j) {
   const canFile = NATIVE || (navigator.canShare && navigator.canShare({ files: [f] }));
   $('shGo').textContent = canFile ? 'Teilen' : 'Bild speichern';
   $('shHint').textContent = PROTOTYP ? 'Mit Prototyp-Sensor gemessen, deshalb steht „Testwert“ auf dem Bild.' : '';
-  $('shareBg').hidden = false; document.body.style.overflow = 'hidden';
+  $('shareBg').hidden = false;
 }
-function closeShare() { $('shareBg').hidden = true; document.body.style.overflow = $('jdet').hidden ? '' : 'hidden'; }
+function closeShare() { $('shareBg').hidden = true; }
 async function doShare() {
   if (!shareBlob) return;
   const name = 'faltum-sprung.png', f = new File([shareBlob], name, { type: 'image/png' });
@@ -2382,20 +2124,6 @@ async function doShare() {
   } catch (e) { if (e.name !== 'AbortError') toast('Teilen ging nicht: ' + (e.message || e), 5000); }
 }
 
-// ---------- Wischen: auf Home nach links zum Verlauf, im Verlauf nach rechts zurück ----------
-function swipeNav(el, dir, ok, go) {
-  let x0 = null, y0 = 0;
-  el.addEventListener('touchstart', e => {
-    const t = e.touches[0];
-    x0 = e.touches.length === 1 && ok() && !e.target.closest('.swrow, canvas, input, select, .seg, .mcal') ? t.clientX : null; y0 = t.clientY;
-  }, { passive: true });
-  el.addEventListener('touchend', e => {
-    if (x0 == null) return;
-    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
-    if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) / 2 && Math.sign(dx) === dir) go();
-  }, { passive: true });
-}
-
 // ======================================================================
 // Lernmodus: jeder erkannte Sprung wird nacheinander zum Bestätigen angezeigt
 // ======================================================================
@@ -2406,7 +2134,7 @@ const learnQueue = () => !session || !session.learnFrom ? []
   : session.jumps.filter(j => j.at >= session.learnFrom && !j.label && !j.fake && !j.skip);
 
 function openLearn() {
-  viewed = null; learnOpen = true; $('learn').hidden = false;
+  closeSheet(); learnOpen = true; $('learn').hidden = false;
   if (session && !session.learnFrom) { session.learnFrom = Date.now(); markDirty(true); }
   renderLearn();
 }
@@ -2671,8 +2399,9 @@ const numIn = v => parseFloat(String(v).replace(',', '.'));
 function fillSettings() {
   $('inMass').value = fmtIn(settings.mass); $('inStep').value = fmtIn(settings.stepLen); $('inDrop').value = fmtIn(settings.landDrop ?? 5);
   $('inName').value = profile ? profile.name : '';
-  $('inHeight').value = profile && profile.height ? profile.height : '';
+  $('inHeight').value = profile && profile.height || 175;
   $('inWeekGoal').value = weekGoal();
+  $('vHeight').textContent = profile && profile.height ? nf(profile.height, 0) : '–'; $('vMass').textContent = fmtIn(settings.mass); $('vGoal').textContent = weekGoal();
   $('inPos').value = profile && profile.pos || ''; $('inGoal').value = profile && profile.goal || ''; $('inDays').value = profile && profile.days || '';
 }
 
@@ -2692,7 +2421,7 @@ function initSettings() {
     haptic('light'); location.reload();
   };
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
-  $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); renderAll(); } else fillSettings(); };
+  $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
   $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
   $('inDays').onchange = e => { if (profile) { profile.days = e.target.value.trim(); saveProfiles(); } };
   $('inName').onchange = e => {
@@ -2700,7 +2429,7 @@ function initSettings() {
     if (profiles.some(p => p !== profile && p.name.toLowerCase() === v.toLowerCase())) { toast('Diesen Namen gibt es schon.'); fillSettings(); return; }
     if (profile && v) { profile.name = v; saveProfiles(); renderProfileChip(); } else fillSettings();
   };
-  $('inMass').onchange = e => { const v = numIn(e.target.value); if (v >= 30 && v <= 200) { settings.mass = v; saveProfiles(); renderAll(); } else fillSettings(); };
+  $('inMass').onchange = e => { const v = numIn(e.target.value); if (v >= 30 && v <= 200) { settings.mass = v; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
   $('inHeight').onchange = e => {
     const v = parseFloat(e.target.value);
     if (!(v >= 120 && v <= 230)) { toast('Bitte eine Größe zwischen 120 und 230 cm eingeben.'); fillSettings(); return; }
@@ -2741,17 +2470,7 @@ function applyTheme() {
 applyTheme();   // sofort, damit ein heller Start nicht erst schwarz aufblitzt
 LOOK_MQ.addEventListener('change', () => { if (lookPref() === 'auto') { applyTheme(); if (profile) renderAll(); } });
 
-function renderThemes() {
-  $('themes').innerHTML = Object.entries(THEMES).map(([k, t]) =>
-    `<button class="th" data-k="${k}"><span class="sw" style="background:${t.body}"><i style="background:${t.logo}"></i></span>${t.name}</button>`).join('');
-  $('themes').querySelectorAll('.th').forEach(b => b.onclick = () => {
-    if (!profile) return;
-    profile.theme = b.dataset.k; saveProfiles(); applyTheme(profile.theme); renderCharts(view());
-  });
-}
-
 function renderProfileChip() {
-  $('btnProfile').hidden = !profile;
   if (!profile) return;
   $('profAv').textContent = profile.name.trim().charAt(0).toUpperCase() || '?';
   $('profName').textContent = profile.name;
@@ -2793,7 +2512,7 @@ async function activateProfile(id) {
   if (p.landDrop == null) p.landDrop = 5;
   profile = p; settings = p;
   saveLS('vb_activeProfile', id);
-  viewed = null; trainCache = null; pitchCache.clear();
+  trainCache = null; pitchCache.clear();
   saved = allSaved.filter(s => s.profileId === id).sort((a, b) => b.start - a.start);
   session = null;
   try { session = (await dbGetKV(curKey())) || null; } catch {}
@@ -2807,7 +2526,7 @@ async function createProfile() {
   const name = $('pNewName').value.trim();
   const mass = parseFloat(String($('pNewMass').value).replace(',', '.'));
   const height = parseFloat(String($('pNewHeight').value).replace(',', '.'));
-  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; closeProfiles(); }
+  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; $('fdNew').open = false; }
 }
 async function createProfileFrom(name, mass, height, fromList = false) {
   if (!name) { toast('Gib einen Namen ein.'); return false; }
@@ -2853,7 +2572,7 @@ async function deleteProfile(p) {
   if (profile === p) {
     profile = null; settings = { mass: 75, stepLen: 0.6, landDrop: 5 };
     if (profiles.length) await activateProfile(profiles[0].id);
-    else { saved = []; session = null; renderProfileChip(); renderAll(); $('profiles').hidden = true; openOnb(); }
+    else { saved = []; session = null; renderProfileChip(); renderAll(); closeSheet(); openOnb(); }
   }
   renderProfiles();
 }
@@ -2872,28 +2591,11 @@ function renderProfiles() {
       ${profile === p ? '' : '<button class="small" data-a="use">Wählen</button>'}
       <button class="ghost small" data-a="del">Löschen</button>`;
     const u = row.querySelector('[data-a=use]');
-    if (u) u.onclick = async () => { await activateProfile(p.id); if (profile === p) closeProfiles(); };
+    if (u) u.onclick = () => activateProfile(p.id);
     row.querySelector('[data-a=del]').onclick = () => deleteProfile(p);
     list.appendChild(row);
   }
 }
-
-function openProfiles(force = false) {
-  renderProfiles();
-  $('profiles').hidden = false; document.body.style.overflow = 'hidden';
-  $('pClose').hidden = force || !profile;
-  $('pIntro').textContent = profiles.length
-    ? 'Jedes Profil hat eigene Trainings, eigene Einstellungen und eine eigene Sprungerkennung. Nichts wird zwischen Profilen gemischt.'
-    : 'Willkommen bei Faltum. Leg zuerst ein Profil an. Unter diesem Profil werden deine Trainings gespeichert.';
-  if (!profiles.length) {
-    const old = loadLS('vb_settings', {});
-    if (old.mass && !$('pNewMass').value) $('pNewMass').value = old.mass;
-    setTimeout(() => $('pNewName').focus(), 50);
-  }
-}
-function closeProfiles() { if (!profile) return; $('profiles').hidden = true; document.body.style.overflow = ''; }
-
-
 
 // ======================================================================
 // Home: Sensor-Karte und Wochenübersicht
@@ -2918,27 +2620,6 @@ function sumRange(list, from, to = Infinity) {
   return { trainings: L.length, jumps: hs.length, best: hs.length ? Math.max(...hs) : null, avg: hs.length ? mean(hs) : null, list: L };
 }
 
-// Sensorkarte auf Home: Beschriftung, Zustand als große Zahl, Akkus in Mono, rechts der Sensor in der Gehäusefarbe
-function renderSensorCard(el) {
-  if (!el) return;
-  const on = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
-  const part = side => { const v = sideTxt(side); return `<span>${side} <b class="${v.c}">${v.t}</b></span>`; };
-  const big = on === 2 ? 'Bereit' : on === 1 ? '1 von 2' : 'Nicht verbunden';
-  const line = on ? `<span><i class="ok-dot"></i>${part('L')}</span>${part('R')}` : '<span>Antippen zum Verbinden</span>';
-  el.className = 'sensorcard' + (on ? '' : ' none');
-  setHTML(el, `<div class="sc"><span class="lbl">Sensoren</span><span class="big">${big}</span><span class="sline">${line}</span></div><i class="obj" aria-hidden="true"></i>`);
-  el.setAttribute('aria-label', 'Sensoren: ' + markLabel());
-}
-
-// Änderung zur Vorwoche: "+4 vs Vorw." (grün, wenn mehr), "−2 vs Vorw.", "= Vorw."
-function deltaHtml(now, before, unit, d = 0) {
-  if (before == null || now == null) return '<div class="delta">&nbsp;</div>';
-  const diff = Math.round((now - before) * 10 ** d) / 10 ** d;
-  if (!diff) return '<div class="delta"><b>=</b> Vorwoche</div>';
-  const txt = (diff > 0 ? '+' : '−') + nf(Math.abs(diff), d) + unit;
-  return `<div class="delta ${diff > 0 ? 'up' : 'down'}"><b>${txt}</b> vs Vorw.</div>`;
-}
-
 const weekGoal = () => (profile && profile.weekGoal) || 3;
 // Wochen in Folge mit mindestens einem Training. Die laufende Woche ohne Training bricht die Serie noch nicht.
 function weekStreak(list) {
@@ -2948,17 +2629,8 @@ function weekStreak(list) {
   return n;
 }
 const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.5 2-4.5.2 1.6 1 2.6 2 3 .3-3.4 1-6.3 1-9Zm0 20a7 7 0 0 1-7-7h2a5 5 0 0 0 10 0h2a7 7 0 0 1-7 7Z"/></svg>';
-// Sprünge der letzten 7 Tage gegen den Wochenschnitt der 4 Wochen davor. Erst ab 3 Wochen mit Training, sonst sagt der Schnitt nichts.
-function jumpTrend(list, now = Date.now()) {
-  const weeks = [1, 2, 3, 4].map(k => sumRange(list, now - (k + 1) * 7 * DAY, now - k * 7 * DAY).jumps);
-  if (weeks.filter(n => n > 0).length < 3) return null;
-  const acute = sumRange(list, now - 7 * DAY).jumps, base = mean(weeks), pct = (acute / base - 1) * 100;
-  if (!acute) return null;   // eine Woche Pause zeigen schon die Kacheln oben
-  return { acute, base, txt: pct >= 30 ? `${nf(pct, 0)} % mehr als` : pct <= -30 ? `${nf(-pct, 0)} % weniger als` : 'etwa so viele wie' };
-}
-
 // ======================================================================
-// Statistik: Zeitraum, Kacheln, Trend, Wochen, Sprungarten, Rekorde
+// Statistik: Zeitraum, Trend, Sprungarten
 // ======================================================================
 let statRange = loadLS('ft_statRange', 30);
 
@@ -3056,103 +2728,18 @@ function trendChart(c, best, avg, counts, labels) {
   }
 }
 
-function lineChart(c, series, step) {
-  // series: [{ values, color, width }] – gleiche Länge, null = Lücke
-  const { g, w, h } = setupCanvas(c);
-  const padL = 30, padT = 10, padB = 8, plotW = w - padL - 10, plotH = h - padT - padB;
-  const all = series.flatMap(s => s.values).filter(v => v != null);
-  const cs = getComputedStyle(document.documentElement);
-  const maxV = Math.max(step * 2, ...all) * 1.1;
-  g.strokeStyle = cs.getPropertyValue('--line').trim(); g.fillStyle = cs.getPropertyValue('--dim').trim(); g.font = '12px ' + cs.getPropertyValue('--font'); g.lineWidth = 1;
-  for (let v = 0; v <= maxV; v += step) {
-    const y = padT + plotH - v / maxV * plotH;
-    g.beginPath(); g.moveTo(padL, y); g.lineTo(w - 6, y); g.stroke(); g.fillText(v, 4, y + 4);
-  }
-  const n = series[0] ? series[0].values.length : 0;
-  if (!n) return;
-  const x = i => padL + 4 + (n === 1 ? plotW / 2 : i / (n - 1) * (plotW - 8));
-  const y = v => padT + plotH - v / maxV * plotH;
-  for (const s of series) {
-    g.strokeStyle = s.color; g.fillStyle = s.color; g.lineWidth = s.width || 2; g.lineJoin = 'round';
-    g.beginPath(); let started = false;
-    s.values.forEach((v, i) => { if (v == null) { started = false; return; } started ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)); started = true; });
-    g.stroke();
-    if (n <= 40) s.values.forEach((v, i) => { if (v != null) { g.beginPath(); g.arc(x(i), y(v), s.dot || 3, 0, Math.PI * 2); g.fill(); } });
-  }
+// Sprunghöhe je Training im gewählten Zeitraum, älteste links
+function renderTrend() {
+  const L = statSessions(), c = $('chartTrend'); c.parentNode.hidden = !L.length; $('devNone').hidden = !!L.length;
+  if (L.length && c.offsetParent) requestAnimationFrame(() => { const S = [...L].reverse().slice(-40), T = S.map(s => analyze(s));
+    trendChart(c, T.map(r => r.best ?? null), T.map(r => r.avg ?? null), T.map(r => r.n || 0), S.map(s => new Date(s.start).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' }))); });
 }
-
-// Bestwerte, immer über alle Trainings (auch wenn im gewählten Zeitraum keins liegt)
-function renderRecords(all) {
-  const recs = [];
-  const fmtD = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
-  let bestJ = null, bestJS = null;
-  for (const s of all) for (const j of jumpsOf(s)) if (!bestJ || j.h > bestJ.h) { bestJ = j; bestJS = s; }
-  if (bestJ) {   // v0.33: um wie viel der Rekord über dem davor liegt
-    const pj = all.filter(s => s.start < bestJS.start).flatMap(s => jumpsOf(s).map(j => j.h)), prev = pj.length ? Math.max(...pj) : null;
-    recs.push(['Höchster Sprung', nf(bestJ.h) + ' cm', fmtD(bestJ.at) + ' · ' + typeOf(bestJ), bestJS, prev != null && bestJ.h > prev ? `+${nf(bestJ.h - prev)} cm` : '']);
-  }
-  for (const t of TYPES) {
-    let bj = null, bs = null;
-    for (const s of all) for (const j of jumpsOf(s)) if (typeOf(j) === t && (!bj || j.h > bj.h)) { bj = j; bs = s; }
-    if (bj && bj !== bestJ) recs.push(['Höchster ' + t, nf(bj.h) + ' cm', fmtD(bj.at), bs]);
-  }
-  const most = all.reduce((m, s) => !m || jumpsOf(s).length > jumpsOf(m).length ? s : m, null);
-  if (most) recs.push(['Meiste Sprünge', jumpsOf(most).length + '', fmtD(most.start), most]);
-  const bestAvg = all.filter(s => jumpsOf(s).length >= 10).map(s => [s, analyze(s).avg]).sort((a, b) => b[1] - a[1])[0];
-  if (bestAvg) recs.push(['Bester Schnitt (ab 10 Sprüngen)', nf(bestAvg[1]) + ' cm', fmtD(bestAvg[0].start), bestAvg[0]]);
-  const el = $('statRecords');
-  el.innerHTML = recs.map(([l, v, i, , dd], k) => `<button class="cell rec" data-k="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}${dd ? ` · <span class="dd">${esc(dd)}</span>` : ''}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`).join('')
-    || '<div class="empty">Noch keine Bestwerte. Nach dem ersten Training stehen sie hier.</div>';
-  el.querySelectorAll('button').forEach(b => b.onclick = () => openSaved(recs[+b.dataset.k][3]));
-}
-
-function renderStatsTab() {
-  if (!$('statTiles')) return;
-  document.querySelectorAll('#statRange button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.r === statRange)));
-  document.querySelectorAll('#statView button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === statView)));
-  const L = statSessions(), all = realSessions();
-  const J = L.flatMap(s => jumpsOf(s));
-  const hs = J.map(j => j.h);
-  $('statCharts').hidden = $('statTypesWrap').hidden = !L.length;
-  renderRecords(all);
-  $('statCalWrap').hidden = $('statStreak').hidden = !all.length;
-  renderStreak(all); renderCal(all);
-  renderTrends();
-  if (!L.length) {
-    $('statTiles').innerHTML = `<div class="tile" style="grid-column:1/-1"><div class="lbl">${all.length ? 'In diesem Zeitraum kein Training' : 'Noch keine Trainings'}</div>
-      <div class="hint" style="margin-top:4px">${all.length ? 'Wähl oben einen längeren Zeitraum.' : 'Nach deinem ersten Training stehen hier Trends, Bestwerte und alle Trainings.'}</div></div>`;
-    return;
-  }
-  // vier Werte des Zeitraums unter dem Kalender (2 x 2)
-  $('statTiles').innerHTML = [
-    ['Trainings', `<span data-n="${L.length}">${L.length}</span>`],
-    ['Sprünge', `<span data-n="${J.length}">${J.length}</span>`],
-    ['Bester', nf(Math.max(...hs)) + '<small> cm</small>'],
-    ['Schnitt', nf(mean(hs)) + '<small> cm</small>']
-  ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
-
-  // Trend: pro Training bester Sprung und Schnitt (älteste links)
-  requestAnimationFrame(() => {
-    const SL = [...L].reverse().slice(-40), T = SL.map(s => analyze(s));
-    const cs = getComputedStyle(document.documentElement);
-    trendChart($('chartTrend'), T.map(r => r.best ?? null), T.map(r => r.avg ?? null), T.map(r => r.n || 0),
-      SL.map(s => new Date(s.start).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' })));
-    // Sprünge pro Woche (bis 12 Wochen, aktuelle Woche rechts)
-    const w0 = startOfWeek(), weeks = statRange === 7 ? 2 : statRange === 30 ? 5 : 12, bins = [];
-    for (let i = weeks - 1; i >= 0; i--) bins.push(sumRange(all, w0 - i * 7 * DAY, w0 - (i - 1) * 7 * DAY).jumps);
-    // Sprünge pro Woche: neutral, die aktuelle Woche (rechts) in Amber
-    const a2 = cs.getPropertyValue('--acc2').trim(), neutral = cs.getPropertyValue('--chart').trim();
-    // v0.32: höchstens drei Rasterlinien, sonst stehen die Zahlen in dem flachen Diagramm übereinander
-    const maxB = Math.max(...bins), stepW = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(x => x >= maxB / 2) || 5000;
-    barChart($('chartWeek'), bins, bins.map((_, i) => i === bins.length - 1 ? a2 : neutral), stepW, null, bins.map((n, i) => `${nJ(n)}|Woche ab ${dmy(w0 - (weeks - 1 - i) * 7 * DAY)}`));
-  });
-
-  // Sprungarten
-  const rows = [...TYPES, '?'].map(t => {
+function renderTypes() {
+  const J = pgJumps(statSessions());
+  setHTML($('statTypes'), [...TYPES, '?'].map(t => {
     const x = J.filter(j => typeOf(j) === t).map(j => j.h);
     return x.length ? `<div class="trow"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>${nf(mean(x))}</b><small> cm Schnitt</small></div></div>` : '';
-  }).join('');
-  $('statTypes').innerHTML = rows;
+  }).join('') || '<div class="empty">In diesem Zeitraum kein Training</div>');
 }
 
 // Serie wie bei Duolingo: Wochen in Folge, Flamme, die sieben Tage dieser Woche
@@ -3207,7 +2794,7 @@ function openDay(L) {
     L.map((ses, i) => { const h = histLine(ses);
       return `<button class="cell hist" data-i="${i}"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join('') + '</div>';
   $('infoBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { closeInfo(); openSaved(L[+b.dataset.i]); });
-  $('infoBg').hidden = false; document.body.style.overflow = 'hidden';
+  $('infoBg').hidden = false;
 }
 
 // ======================================================================
@@ -3404,21 +2991,28 @@ const RANK_DEMO = [
   { name: 'Ben', best: 49.7, top5: 46.2, j7: 95, at: Date.now() - 4 * 86400e3 }
 ];
 // v0.34: Rangliste als Höhenleiter. Jede Person steht auf ihrer Höhe, Namen rutschen bei engen Werten auseinander.
+let rankWho = null;   // angetippter Name
 function rankLadder(list) {
   const el = $('rankLadder'); if (!el) return;
   const M = METRIC[rankMetric], rows = list.filter(r => r[rankMetric] != null).sort((a, b) => b[rankMetric] - a[rankMetric]).slice(0, 6);
   if (!rows.length) { el.hidden = true; return; } el.hidden = false;
   const vs = rows.map(r => r[rankMetric]), step = M.unit ? 5 : 50;
-  const lo = Math.floor((Math.min(...vs) - step * .6) / step) * step, hi = Math.ceil((Math.max(...vs) + step * .3) / step) * step;
-  const H = 280, T = 26, B = 26, y = v => T + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - T - B);
+  const lo = Math.max(0, Math.floor((Math.min(...vs) - step * .6) / step) * step), hi = Math.ceil((Math.max(...vs) + step * .3) / step) * step;
+  const H = el.clientHeight || 280, T = 26, B = 26, y = v => T + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - T - B);
   let html = '<div class="rail"></div>';
   for (let v = lo; v <= hi; v += step / (M.unit ? 5 : 5)) html += `<div class="rg" style="top:${y(v).toFixed(1)}px"></div>`;
   for (let v = lo; v <= hi; v += step) html += `<div class="sc" style="top:${y(v).toFixed(1)}px">${nf(v, 0)}${M.unit ? ' cm' : ''}</div>`;
   let last = -1e9;
   rows.forEach((r, i) => { let t = y(r[rankMetric]); if (t - last < 30) t = last + 30; last = t;
     html += `<div class="pin${r.me ? ' me' : ''}${i === 0 ? ' p1' : ''}" style="top:${t.toFixed(1)}px"><span class="bar"></span>` +
-      `<span class="cn"><b>${i + 1}</b><span>${esc(r.me ? 'Du' : r.name)}</span></span><span class="cv">${nf(r[rankMetric], M.d)}</span></div>`; });
-  el.innerHTML = html;
+      `<${r.me ? 'span' : `button data-who="${esc(r.name)}" aria-pressed="${r.name === rankWho}"`} class="cn"><b>${i + 1}</b><span>${esc(r.me ? 'Du' : r.name)}</span></${r.me ? 'span' : 'button'}>${r.me ? '' : `<small class="ago">${esc(fmtAgo(r.at))}</small>`}<span class="cv">${nf(r[rankMetric], M.d)}<small> ${M.unit}</small></span></div>`; });
+  setHTML(el, html);
+  // Wie weit es bis zu einer Person ist, ohne Wahl bis zum Platz direkt davor
+  const i = rows.findIndex(r => r.me), me = rows[i], p = me && (rows.find(r => !r.me && r.name === rankWho) || rows[i ? i - 1 : 1]);
+  $('rankGap').hidden = !p; if (!p) return;
+  const d = p[rankMetric] - me[rankMetric];
+  $('rankGapT').textContent = d > 0 ? `Bis zu ${p.name}` : d < 0 ? `Vorsprung auf ${p.name}` : `Gleichauf mit ${p.name}`;
+  roll($('rankGapN'), Math.abs(d), M.d); $('rankGapU').textContent = M.unit || 'Sprünge';
 }
 function renderRank() {
   if (!$('rankList') || !profile) return;
@@ -3491,9 +3085,9 @@ function showCode(title, text, code, shareText) {
   $('codeHead').textContent = title; $('codeCard').innerHTML = `<p class="foot" style="margin:0">${esc(text)}</p>`;
   $('codeText').value = code; showShareText = shareText || code;
   $('codeText').classList.toggle('big', code.length <= 12);
-  $('codeBg').hidden = false; document.body.style.overflow = 'hidden';
+  $('codeBg').hidden = false;
 }
-function closeMyCode() { $('codeBg').hidden = true; document.body.style.overflow = ''; }
+function closeMyCode() { $('codeBg').hidden = true; }
 async function copyCode() {
   const t = $('codeText').value;
   try { await navigator.clipboard.writeText(t); }
@@ -3512,10 +3106,10 @@ function openInput(title, text, placeholder, button, onSubmit, opts = {}) {
   $('friendText').value = ''; $('friendText').placeholder = placeholder; $('friendText').maxLength = opts.max || 80;
   $('friendText').classList.toggle('one', !opts.multi); $('friendPaste').hidden = !!opts.noPaste;
   $('friendAdd').textContent = button; $('friendErr').hidden = true; inputSubmit = onSubmit;
-  $('friendBg').hidden = false; document.body.style.overflow = 'hidden';
+  $('friendBg').hidden = false;
   setTimeout(() => $('friendText').focus(), 50);
 }
-function closeAddFriend() { $('friendBg').hidden = true; document.body.style.overflow = ''; inputSubmit = null; }
+function closeAddFriend() { $('friendBg').hidden = true; inputSubmit = null; }
 async function pasteFriend() {
   try { const t = await navigator.clipboard.readText(); if (t) $('friendText').value = t.trim(); }
   catch { toast('Lange in das Feld drücken und „Einfügen“ wählen.'); $('friendText').focus(); }
@@ -3624,7 +3218,7 @@ function openCalib(next) {
     calRun.sides[x] = s ? { s, phase: 1, pct: 0, fail: 0 } : null;
   }
   for (const x of ['L', 'R']) { const st = calRun.sides[x]; if (st) calWrite(st.s, [5]); }
-  $('calib').hidden = false; document.body.style.overflow = 'hidden';
+  $('calib').hidden = false;
   renderCalib();
 }
 function closeCalib(ok) {
@@ -3632,7 +3226,7 @@ function closeCalib(ok) {
   const run = calRun; calRun = null;
   clearTimeout(run.doneT);
   if (!ok) for (const st of Object.values(run.sides)) if (st && st.phase < 5) calWrite(st.s, [8]);
-  $('calib').hidden = true; document.body.style.overflow = '';
+  $('calib').hidden = true;
   if (run.next) run.next();
 }
 function retryCalib() { const next = calRun && calRun.next; calRun = null; openCalib(next); }
@@ -3726,7 +3320,7 @@ function startOfDay(t = Date.now()) { const d = new Date(t); d.setHours(0, 0, 0,
 // Start-Knöpfe (Home, Mitte der Tab-Leiste): läuft schon ein Training, dorthin.
 // Sonst starten, wenn beide Sensoren verbunden sind, und vorher die Sensoren verbinden lassen.
 function goTrain() {
-  viewed = null; liveOpen = true; switchTab('train');
+  closeSheet(); liveOpen = true; switchTab('train');
   if (session) { renderAll(); return; }
   if (sideState('L').cls === 'on' && sideState('R').cls === 'on') { withCalibration(() => { if (!session) startSession(); }); return; }
   startOnConnect = true; openConnect(true);
@@ -3737,9 +3331,6 @@ function goTrain() {
 // ======================================================================
 function handleBack() {
   const open = id => $(id) && !$(id).hidden;
-  if (tab === 'lab' && !OVERLAYS.some(open) && window.labBack && labBack()) return;   // v0.34: JumpersLab eine Ebene zurück
-  if (tab === 'prog' && !OVERLAYS.some(open) && pgView !== 'home') return pgOpen('home');   // v0.39: Detailseite zurück zu Fortschritt
-  if (session && liveOpen && tab === 'train' && !viewed && !OVERLAYS.some(open)) return minimizeLive();   // v0.34: Training läuft weiter, App bleibt benutzbar
   if (open('infoBg')) return closeInfo();
   if (open('exportBg')) return closeExport();
   if (open('codeBg')) return closeMyCode();
@@ -3748,10 +3339,8 @@ function handleBack() {
   if (open('againBg')) return declineRestart();
   if (open('detBg')) { $('detBg').hidden = true; return; }
   if (open('shareBg')) return closeShare();
-  if (open('jdet')) return closeJump();
   if (open('rstory') || open('rpage')) return closeReport();
   if (open('learn')) return closeLearn();
-  if (open('profiles') && profile) return closeProfiles();
   if (open('calib')) return closeCalib(false);
   if (open('connect')) return closeConnect();
   if (open('onb')) {
@@ -3759,10 +3348,10 @@ function handleBack() {
     if (step) return onbBack(step);
     return onbReplay ? closeIntro() : FaltumNative.minimize();
   }
-  if (tab === 'set' && $('setMain').hidden) return leaveSub();
-  if (viewed) return leaveSaved();
-  if (tab === 'hist') return leaveHist();
-  if (tab !== 'train') return Nav.go(tab === 'set' ? -1 : 0, () => switchTab('train'));
+  if (open('sh')) return sheetBack();
+  if (tab === 'lab' && labBack()) return;   // aus einem Workout zurück
+  if (session && liveOpen && tab === 'train') return minimizeLive();   // v0.34: Training läuft weiter, App bleibt benutzbar
+  if (tab !== 'train') return Nav.go(() => switchTab('train'));
   FaltumNative.minimize();
 }
 
@@ -3784,7 +3373,7 @@ function measureTextZoom() {
 // Öffnet sich ein Blatt oder eine Vollbild-Seite, springt der Fokus hinein (sonst liest VoiceOver/TalkBack
 // weiter die Seite darunter vor). Beim Schließen kommt er dorthin zurück, wo er vorher war.
 // Escape schließt wie die Android-Zurück-Taste (handleBack), aber nur Blätter und Unterseiten, nie die App.
-const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'jdet', 'learn', 'profiles', 'calib', 'connect', 'onb'];
+const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'learn', 'calib', 'connect', 'onb', 'sh'];
 function initOverlayFocus() {
   const prev = new Map();
   const focusable = el => [...el.querySelectorAll('button, [href]')]   // keine Eingabefelder: sonst springt die Tastatur auf
@@ -3815,9 +3404,8 @@ function initOverlayFocus() {
   for (const id of OVERLAYS) { const el = $(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }); }
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (!$('onb').hidden || (!$('profiles').hidden && !profile)) return;   // Einführung und erstes Profil: kein Zurück per Escape
-    const any = OVERLAYS.some(id => $(id) && !$(id).hidden) || (tab === 'set' && $('setMain').hidden) || viewed;
-    if (any) { e.preventDefault(); handleBack(); }
+    if (!$('onb').hidden) return;   // Einführung: kein Zurück per Escape
+    if (OVERLAYS.some(id => $(id) && !$(id).hidden)) { e.preventDefault(); handleBack(); }
   });
 }
 
@@ -3848,25 +3436,10 @@ async function init() {
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
-  $('btnMe').onclick = () => Nav.go(1, () => switchTab('set'));
-  document.querySelectorAll('.toToday').forEach(b => b.onclick = () => Nav.go(-1, () => switchTab('train')));
-  $('histBack').onclick = leaveHist;
-  // v0.40: Die ganze Karte ist antippbar (motion.js), sie löst den Pfeil oben rechts aus
-  $('idle').addEventListener('click', e => {
-    const a = (e.target.closest('[data-arrow]') || {}).dataset?.arrow; if (!a) return;
-    haptic('light');
-    if (a === 'go') return Nav.go(0, () => { viewed = null; switchTab('go'); });
-    if (a === 'lab') return Nav.go(0, () => { viewed = null; if (window.labOpenNext) labOpenNext(); switchTab('lab'); });
-    openHist('train', 'chart');   // 13.12.: Woche und Trends liegen im Verlauf, nicht mehr auf Home
-  });
-  $('goStart').onclick = $('hStart').onclick = () => { haptic('medium'); goTrain(); };
-  $('goSens').onclick = () => openConnect(false);
-  $('goCal').onclick = () => openCalib(null);
-  $('goAll').onclick = () => openHist('go', 'list');
-  $('lastH').parentElement.onclick = () => openJump(heroJump);
-  $('jdBack').onclick = closeJump; $('jdShare').onclick = () => openShare(jdJump);
+  initCards(); ['inHeight', 'inMass', 'inWeekGoal'].forEach(id => ruler($(id), document.querySelector(`[data-rul="${id}"] b`)));
+  $('btnMe').onclick = () => { haptic('light'); openSheet('set'); };
+  $('lastH').parentElement.onclick = () => { if (session && jumpsOf(session).length) openSaved(session, jumpsOf(session).at(-1)); };
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
-  swipeNav($('tabTrain'), -1, () => !session && !viewed, () => openHist('train'));   // zurück: motion.js
   $('btnCalSensors').onclick = () => openCalib(null);
   $('calSkip').onclick = () => closeCalib(false); $('calRetry').onclick = retryCalib;
   $('btnLearn2').onclick = openLearn;
@@ -3874,21 +3447,18 @@ async function init() {
   $('endNo').onclick = () => { $('endBg').hidden = true; };
   $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
   $('btnCsv').onclick = () => viewed && exportCsv(viewed);
-  $('jumpRows').parentNode.ontoggle = () => renderJumpRows(view());
   document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light');
-    if (session && b.dataset.tab === 'go') { openLive(); return; }   // v0.34: Training-Tab führt zum laufenden Training
-    Nav.go(0, () => {
-      if (session && b.dataset.tab === 'train' && liveOpen) { liveOpen = false; viewed = null; switchTab('train'); renderAll(); return; }
-      if (b.dataset.tab === tab && tab === 'train' && viewed) { viewed = null; renderAll(); } switchTab(b.dataset.tab); }); });
+    if (b.dataset.tab === tab) { if (session && tab === 'train' && liveOpen) minimizeLive(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    Nav.go(() => { if (session && b.dataset.tab === 'train') { liveOpen = false; renderAll(); } switchTab(b.dataset.tab); }); });
   $('runOpen').onclick = () => { haptic('light'); openLive(); };
   $('runPause').onclick = () => { haptic('medium'); if (!session) return; if (isPaused(session)) resumeSession(); else pauseSession(); renderAll(); };
   $('liveMin').onclick = () => { haptic('light'); minimizeLive(); };
   // Mitte-Knopf: ohne Training starten; im Training tippen = Pause oder weiter, halten = beenden
   holdTo($('tabStart'), 1200, () => isShortSession(session) ? askEnd() : confirmEnd(),
-    () => { haptic('medium'); if (isPaused(session)) resumeSession(); else pauseSession(); }, () => !!session);
+    () => { haptic('medium'); if (isPaused(session)) resumeSession(); else pauseSession(); }, () => !!session && liveOpen && tab === 'train');
   $('tabStart').onclick = () => {
     if (performance.now() - ($('tabStart')._up || -1e9) < 800) return;
-    if (session) askEnd(); else { haptic('medium'); goTrain(); }   // ohne Berührung (Tastatur, Vorlesefunktion): Beenden mit Rückfrage
+    if (!session) { haptic('medium'); goTrain(); } else if (liveOpen && tab === 'train') askEnd(); else openLive();   // ohne Berührung (Tastatur, Vorlesefunktion): Beenden mit Rückfrage
   };
   $('btnBattLog').onclick = exportBattLog;
   $('cDetails').onclick = () => { $('detBg').hidden = false; };
@@ -3914,13 +3484,10 @@ async function init() {
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
-  document.querySelectorAll('#statView button').forEach(b => b.onclick = () => { if (b.dataset.v === statView) return; setStatView(b.dataset.v); document.querySelectorAll('#tabHist > [data-view]').forEach(x => x.offsetParent && Nav.step(x)); });
   $('statCal').addEventListener('click', onCalTap);
-  document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => goSub(b.dataset.sub));
   $('legalNotice').hidden = !(NATIVE && FaltumNative.training);
-  document.querySelectorAll('#tabSet .sub .navback').forEach(b => b.onclick = leaveSub);
-  document.querySelectorAll('#statRange button').forEach(b => b.onclick = () => { statRange = +b.dataset.r; saveLS('ft_statRange', statRange); renderStatsTab(); });
-  document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
+  document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { haptic('light'); rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
+  $('rankLadder').onclick = e => { const b = e.target.closest('[data-who]'); if (b) { haptic('light'); rankWho = rankWho === b.dataset.who ? null : b.dataset.who; renderRank(); } };
   $('codeClose').onclick = closeMyCode; $('codeCopy').onclick = copyCode; $('codeShare').onclick = shareCode;
   $('rankJoinBtn').onclick = rankJoin; $('rankRestore').onclick = restoreDlg;
   $('btnMyCode').onclick = showFriendCode; $('btnCreateTeam').onclick = createTeamDlg; $('btnJoinTeam').onclick = joinTeamDlg;
@@ -3938,7 +3505,6 @@ async function init() {
       : 'Die App findet beide Sensoren von selbst. Android fragt einmal nach Geräten in der Nähe: Tipp auf „Zulassen“.';
     renderScanBtn();
   }
-  $('btnBack').onclick = leaveSaved;
   $('lClose').onclick = closeLearn;
   $('lBtnStart').onclick = learnStart;
   $('lBtnConnect').onclick = connectNew;
@@ -3947,30 +3513,26 @@ async function init() {
   $('lSkip').onclick = () => learnSkip($('lGrid').j);
   $('lUndo').onclick = learnUndoLast;
   $('cGo').onclick = closeConnect;
-  $('pillL').onclick = $('pillR').onclick = () => openConnect(false);
+  $('pillL').onclick = () => { haptic('light'); openConnect(false); };
   $('btnExport').onclick = openExport;
   $('exportClose').onclick = closeExport;
   $('exportCopy').onclick = copyExport;
   $('exportShare').onclick = () => NATIVE ? FaltumNative.shareText($('exportText').value, 'Trainingsdaten').catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)) : navigator.share({ text: $('exportText').value }).catch(() => {});
   $('exportBg').addEventListener('click', e => { if (e.target === $('exportBg')) closeExport(); });
-  $('stats').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openInfo(b.dataset.k); });
   $('infoClose').onclick = closeInfo;
   $('infoBg').addEventListener('click', e => { if (e.target === $('infoBg')) closeInfo(); });
-  $('btnProfile').onclick = () => openProfiles();
-  $('pClose').onclick = closeProfiles;
   $('pCreate').onclick = createProfile;
   ['pNewName', 'pNewMass', 'pNewHeight'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') createProfile(); });
   $('lBtnConnect').disabled = $('btnConnect').disabled;
   $('btnSensors').onclick = () => openConnect(false);
-  document.fonts.load('700 34px Inter').then(renderHello, () => {});   // mit der echten Schriftbreite nachmessen
-  window.addEventListener('resize', () => { renderCharts(view()); if (tab === 'hist') renderStatsTab(); });
+  window.addEventListener('resize', () => { if (sheet && sheet !== 'set') drawSheet(); if (tab === 'prog') renderProgress(); if (tab === 'rank') renderRank(); });
   setInterval(() => {
     $('sessTime').textContent = session ? fmtDur(durOf(session)) : '00:00';
     renderRunBar();
     watchdog(); renderSensors();
     if (learnOpen && session) $('lTime').textContent = fmtDur(durOf(session));
     if (dirty) saveCurrent();
-    if (session && !viewed && session.steps.length !== renderAll.lastSteps) {   // neue Schritte -> Kacheln auffrischen
+    if (session && viewed === session && session.steps.length !== renderAll.lastSteps) {   // neue Schritte -> Kacheln auffrischen
       renderAll.lastSteps = session.steps.length; renderStats(session);
     }
   }, 1000);
@@ -3991,11 +3553,10 @@ async function init() {
   } catch (e) {
     toast('Speicher nicht verfügbar: ' + e.message, 6000);
   }
-  renderThemes();
   autoConnect();
   const last = loadLS('vb_activeProfile', null);
   if (profiles.length) { await activateProfile(profiles.some(p => p.id === last) ? last : profiles[0].id); scanOnOpen(); }
   else { applyTheme('onyx'); openOnb(); }
   renderSensors(); renderAll();
 }
-init();
+document.addEventListener('DOMContentLoaded', init);   // erst, wenn auch cards.js und die anderen Dateien geladen sind

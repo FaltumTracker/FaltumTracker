@@ -199,7 +199,7 @@
   function sensorLine() {
     if (wo.mode === 'hand' || wo.mode === 'time') return '';
     const ls = liveSensors();
-    if (!ls.length) return `<p class="labnote">Keine Sensoren verbunden. Verbinde sie im Tab Training, sonst zählst du mit + und −.</p>`;
+    if (!ls.length) return `<p class="labnote">Keine Sensoren verbunden. Verbinde sie oben auf der Übersicht, sonst zählst du mit + und −.</p>`;
     if (wo.mode === 'tilt' && wo.cur && !wo.cur.streamSeen && Date.now() - wo.cur.t0 > NO_STREAM_MS)
       return `<p class="labnote">Die Sensoren schicken keine Lagedaten. Für diese Übung brauchen sie die Firmware v3.6. Zähl bis dahin mit + und −.</p>`;
     return `<div class="pmeta wosens">${ls.length === 1 ? '1 Sensor verbunden' : ls.length + ' Sensoren verbunden'}</div>`;
