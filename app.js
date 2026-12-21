@@ -1676,26 +1676,6 @@ function swipeRow(front, onOpen) {
 
 // v0.32: Liste nur neu bauen, wenn sich ein Training geändert hat. renderAll läuft nach jedem Sprung,
 // und bei 200 gespeicherten Trainings kostete der Neubau auf einem langsamen Handy spürbar Zeit.
-let histKey = null;
-function renderHistory() {
-  const list = $('histList');
-  const key = saved.map(s => { const J = jumpsOf(s); let h = 0; for (const j of J) h += j.h || 0;
-    return s.id + ':' + (s.end || 0) + ':' + J.length + ':' + h.toFixed(2) + (s.demo ? 'd' : ''); }).join('|');
-  if (key === histKey) return;
-  histKey = key;
-  $('histFoot').hidden = !saved.length;
-  if (!saved.length) { list.innerHTML = '<div class="empty">Noch keine Trainings. Nach dem ersten Training steht es hier.</div>'; return; }
-  list.innerHTML = '';
-  saved.forEach(ses => {
-    const h = histLine(ses);
-    const row = document.createElement('div'); row.className = 'swrow';
-    row.innerHTML = `<div class="swdel"><button aria-label="Training löschen">Löschen</button></div>
-      <div class="cell swfront hist" tabindex="0" role="button"><div class="grow"><div class="name">${esc(h.title)}</div><div class="info">${esc(h.sub)}</div></div><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</div>`;
-    swipeRow(row.querySelector('.swfront'), () => openSaved(ses));
-    row.querySelector('.swdel button').onclick = () => deleteSaved(ses);
-    list.appendChild(row);
-  });
-}
 
 // ---------- Tabs ----------
 let tab = 'train';
@@ -2624,7 +2604,6 @@ function weekStreak(list) {
   while (sumRange(list, w, w + 7 * DAY).trainings) { n++; w = startOfWeek(w - DAY); }
   return n;
 }
-const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.5 2-4.5.2 1.6 1 2.6 2 3 .3-3.4 1-6.3 1-9Zm0 20a7 7 0 0 1-7-7h2a5 5 0 0 0 10 0h2a7 7 0 0 1-7 7Z"/></svg>';
 // ======================================================================
 // Statistik: Zeitraum, Trend, Sprungarten
 // ======================================================================
@@ -2736,62 +2715,6 @@ function renderTypes() {
     const x = J.filter(j => typeOf(j) === t).map(j => j.h);
     return x.length ? `<button class="trow" data-t="${t}"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>Ø ${nf(mean(x))}</b><small> cm</small></div>${CHEV}</button>` : '';
   }).join('') || '<div class="empty">In diesem Zeitraum kein Training</div>');
-}
-
-// Serie wie bei Duolingo: Wochen in Folge, Flamme, die sieben Tage dieser Woche
-const dayOf = (t, i) => { const d = new Date(t); d.setDate(d.getDate() + i); return d.getTime(); };
-function renderStreak(list) {
-  const el = $('statStreak'); if (!el) return;
-  const n = weekStreak(list), goal = weekGoal(), w0 = startOfWeek(), today = startOfDay();
-  const trained = new Set(list.map(s => startOfDay(s.start))), cur = sumRange(list, w0).trainings;
-  const dots = [...(LANG === 'en' ? 'MTWTFSS' : 'MDMDFSS')].map((l, i) => { const t = dayOf(w0, i);
-    const on = trained.has(t), g = on ? 'button' : 'div';
-    return `<${g}${on ? ` data-day="${t}" aria-label="${pgWDL(i)}: Training ansehen"` : ''}><span>${l}</span><i class="${on ? 'on' : t > today ? 'fut' : ''}${t === today ? ' today' : ''}">${on ? ICON_CHECK : ''}</i></${g}>`; }).join('');
-  const foot = cur >= goal ? `Wochenziel geschafft: ${cur} von ${goal} Trainings`
-    : cur ? `Diese Woche ${cur} von ${goal} Trainings`
-    : n ? 'Trainier bis Sonntag, dann hält die Serie.' : 'Ein Training diese Woche startet die Serie.';
-  setHTML(el, `<div class="sk-top"><div><div class="sk-n num${n ? '' : ' off'}">${n}</div><div class="sk-l">${n === 1 ? 'Woche' : 'Wochen'} in Folge</div></div>` +
-    `<span class="sk-flame${cur ? '' : ' off'}">${FLAME}</span></div><div class="sk-week">${dots}</div><div class="sk-foot">${foot}</div>`);
-}
-
-// Monatskalender: Trainingstage als volle Kreise, Tage in Folge verbunden. Antippen öffnet das Training.
-let calMonth = null, calDays = new Map();   // angezeigter Monat (null = aktueller), Tag -> Trainings
-function renderCal(list) {
-  const now = new Date(), m = calMonth ? new Date(calMonth) : new Date(now.getFullYear(), now.getMonth(), 1);
-  const y = m.getFullYear(), mo = m.getMonth(), lead = (new Date(y, mo, 1).getDay() + 6) % 7, len = new Date(y, mo + 1, 0).getDate();
-  calDays = new Map();
-  for (const s of [...list].sort((a, b) => a.start - b.start)) { const k = startOfDay(s.start); calDays.has(k) ? calDays.get(k).push(s) : calDays.set(k, [s]); }
-  const today = startOfDay(), first = list.length ? Math.min(...list.map(s => s.start)) : Date.now();
-  let cells = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<span class="wd">${d}</span>`).join('') + '<span></span>'.repeat(lead), days = 0;
-  for (let d = 1; d <= len; d++) {
-    const t = new Date(y, mo, d).getTime(), col = (lead + d - 1) % 7, L = calDays.get(t);
-    if (!L) { cells += `<span class="d${t === today ? ' today' : t > today ? ' fut' : ''}">${d}</span>`; continue; }
-    days++;
-    const jl = col > 0 && d > 1 && calDays.has(new Date(y, mo, d - 1).getTime()), jr = col < 6 && d < len && calDays.has(new Date(y, mo, d + 1).getTime());
-    cells += `<button class="d${jl ? ' jl' : ''}${jr ? ' jr' : ''}" data-t="${t}" aria-label="${d}. ${MONTHS[mo]}: ${L.length} ${L.length === 1 ? 'Training' : 'Trainings'}">${d}</button>`;
-  }
-  const isNow = y === now.getFullYear() && mo === now.getMonth(), f = new Date(first), isFirst = y < f.getFullYear() || (y === f.getFullYear() && mo <= f.getMonth());
-  setHTML($('statCal'), `<div class="mh"><button data-m="-1" aria-label="Voriger Monat"${isFirst ? ' disabled' : ''}>‹</button><b>${MONTHS[mo]} ${y}</b>` +
-    `<button data-m="1" aria-label="Nächster Monat"${isNow ? ' disabled' : ''}>›</button></div><div class="mg">${cells}</div>` +
-    `<div class="mf">${days ? `${days} ${days === 1 ? 'Trainingstag' : 'Trainingstage'} · antippen zum Ansehen` : 'In diesem Monat kein Training'}</div>`);
-}
-const MONTHS = LANG === 'en' ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-  : ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-function onCalTap(e) {
-  const mb = e.target.closest('[data-m]');
-  if (mb) { const now = new Date(), m = calMonth ? new Date(calMonth) : new Date(now.getFullYear(), now.getMonth(), 1);
-    calMonth = new Date(m.getFullYear(), m.getMonth() + +mb.dataset.m, 1).getTime(); haptic('light'); renderCal(realSessions()); return; }
-  const db = e.target.closest('[data-t]'); if (!db) return;
-  openDayOf(+db.dataset.t);
-}
-function openDayOf(t) { const L = realSessions().filter(s => startOfDay(s.start) === t).sort((a, b) => a.start - b.start); if (L.length === 1) openSaved(L[0]); else if (L.length) openDay(L); }
-const histCells = L => L.map(ses => { const h = histLine(ses);
-  return `<button class="cell hist" data-pgses="${ses.id}"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join('');
-// mehrere Trainings an einem Tag: kurze Auswahl
-function openDay(L) {
-  $('infoBody').innerHTML = `<h3>${esc(new Date(L[0].start).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><div class="group">` +
-    histCells(L) + '</div>';
-  $('infoBg').hidden = false;
 }
 
 // ======================================================================
@@ -3434,7 +3357,7 @@ async function init() {
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
-  initCards(); ['inHeight', 'inMass', 'inWeekGoal'].forEach(id => ruler($(id), document.querySelector(`[data-rul="${id}"] b`)));
+  initCards(); initHist(); ['inHeight', 'inMass', 'inWeekGoal'].forEach(id => ruler($(id), document.querySelector(`[data-rul="${id}"] b`)));
   $('btnMe').onclick = () => { haptic('light'); openSheet('set'); };
   $('lastH').parentElement.onclick = () => { if (session && jumpsOf(session).length) openSaved(session, jumpsOf(session).at(-1)); };
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
@@ -3482,7 +3405,7 @@ async function init() {
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
-  $('statCal').addEventListener('click', onCalTap); $('statTrends').addEventListener('click', onTrendTap);
+  $('statTrends').addEventListener('click', onTrendTap);
   $('legalNotice').hidden = !(NATIVE && FaltumNative.training);
   document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { haptic('light'); rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
   // Die ganze Leiter antwortet: Es gilt die Person, die dem Finger am nächsten steht. Du selbst = wieder bis zum Platz davor

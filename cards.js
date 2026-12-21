@@ -57,12 +57,14 @@ function cardDots(lv, mx, N = 6) {
   const easy = k - hard - mid; return lv[0] || !easy ? [easy, mid, hard] : [0, mid + easy, hard];
 }
 
-// Die letzten vier Wochen, Montag bis Sonntag, mit den Trainings je Tag (neuestes zuerst)
-function cardGrid(list = realSessions(), now = Date.now()) {
-  const w = startOfWeek(now), d0 = startOfDay(now);
-  return [...Array(28)].map((_, i) => { const t = startOfDay(w + (i - 21) * DAY + 3 * 3600000);
+// n Tage ab einem Montag mit den Trainings je Tag (neuestes zuerst). Die letzten vier Wochen und die Woche, in der t liegt.
+function cardDays(list, from, n, now) {
+  const d0 = startOfDay(now);
+  return [...Array(n)].map((_, i) => { const t = startOfDay(from + i * DAY + 3 * 3600000);
     return { t, ids: list.filter(s => startOfDay(s.start) === t).sort((a, b) => b.start - a.start).map(s => s.id), today: t === d0, fut: t > d0 }; });
 }
+const cardGrid = (list = realSessions(), now = Date.now()) => cardDays(list, startOfWeek(now) - 21 * DAY, 28, now);
+const cardWeek = (list = realSessions(), t = Date.now(), now = Date.now()) => cardDays(list, startOfWeek(t), 7, now);
 
 // Höchster Sprung einer Sprungart, ohne Art der höchste überhaupt. Bei gleicher Höhe zählt der frühere.
 const cardRecord = (list = realSessions(), type = null) => pgJumps(list).filter(j => !type || typeOf(j) === type).reduce((b, j) => !b || j.h > b.h || j.h === b.h && j.at < b.at ? j : b, null);
@@ -81,8 +83,10 @@ function roll(el, v, d = 1, ms = 350) {
   cancelAnimationFrame(el._run); el._to = el._at = undefined; el.textContent = '–';
 }
 // Säulen: Antippen oder Darüberfahren wählt, senkrecht scrollt die Seite weiter (touch-action). stop kommt, wenn der Finger weg ist.
-function finger(el, n, pick, stop = () => {}) {
-  let x0 = null, on = false; const at = e => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(n() - 1, Math.floor((e.clientX - r.left) / r.width * n()))); };
+// rows > 1: mehrere Reihen übereinander, gezählt wird Reihe für Reihe.
+function finger(el, n, pick, stop = () => {}, rows = 1) {
+  let x0 = null, on = false; const teil = (v, a, len, k) => Math.max(0, Math.min(k - 1, Math.floor((v - a) / len * k)));
+  const at = e => { const r = el.getBoundingClientRect(); return teil(e.clientX, r.left, r.width, n()) + n() * teil(e.clientY, r.top, r.height, rows); };
   el.addEventListener('pointerdown', e => { x0 = e.clientX; on = false; });
   el.addEventListener('pointermove', e => { if (x0 == null || !on && Math.abs(e.clientX - x0) < 6) return; if (!on) { on = true; el.setPointerCapture(e.pointerId); } pick(at(e)); });
   el.addEventListener('click', e => { e.stopPropagation(); pick(at(e)); stop(); });
@@ -93,23 +97,25 @@ function finger(el, n, pick, stop = () => {}) {
 let deck = [], deckAt = 0, deckKey = '';
 const dayLong = t => new Date(t).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }), nTr = n => `${n} ${n === 1 ? 'Training' : 'Trainings'}`;
 function renderToday() {
-  const L = realSessions(), W = cardGrid(L).slice(21);
+  const L = realSessions(), C = cardList(L), wk = k => startOfWeek(C[k].t);
+  let n = Math.max(8, C.filter(k => k.t >= startOfWeek()).length); while (n < C.length && wk(n) === wk(n - 1)) n++;   // die Woche der letzten Karte ganz, sonst fehlt ein Tag in der Leiste
   $('hHello').textContent = greeting();
   renderMotiv(L);
-  deck = cardList(L).slice(0, Math.max(8, W.reduce((a, d) => a + d.ids.length, 0)));
+  deck = C.slice(0, n);
   const key = JSON.stringify([deck, L.length]); if (key !== deckKey) { if (!deckKey || deck[0]?.id !== JSON.parse(deckKey)[0][0]?.id) deckAt = 0; deckKey = key; drawDeck(L.length); }
-  renderWeek(W); renderSums(L); renderNext(); renderArt(L);
+  renderWeek(); renderSums(L); renderNext(); renderArt(L);
   // Ist eine Sicherung fällig: Punkt an den Initialen und ein Wort in der Zeile „Daten und Sicherung“
   const b = backupState(), due = !!(L.length && b.due);
   $('btnMe').dataset.due = due ? '1' : '';
   $('btnMe').setAttribute('aria-label', 'Einstellungen' + (due ? ', Sicherung fällig' : ''));
   $('setDataDue').textContent = due ? (b.last ? 'fällig' : 'noch nie gesichert') : '';
 }
-// Montag bis Sonntag. Voll = Training, weiß = liegt oben im Stapel, Ring = heute
-function renderWeek(W = cardGrid().slice(21)) {
-  const top = deck[deckAt] && startOfDay(deck[deckAt].t), WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+// Montag bis Sonntag der Woche, aus der die oberste Karte ist. Voll = Training, weiß = liegt oben im Stapel, Ring = heute
+function renderWeek() {
+  const k = deck[deckAt], W = cardWeek(realSessions(), k ? k.t : Date.now()), top = k && startOfDay(k.t), was = $('hWeek').dataset.w, dir = Math.sign(W[0].t - was), WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   setHTML($('hWeek'), W.map((d, i) => { const n = d.ids.length, on = n && d.t === top, c = `<small>${WD[i]}</small><b>${new Date(d.t).getDate()}</b>`, k = `${n ? 'has' : ''}${on ? ' on' : ''}${d.today ? ' now' : ''}${d.fut ? ' fut' : ''}`;
     return n ? `<button class="${k}" data-id="${d.ids[0]}" aria-pressed="${!!on}" aria-label="${dayLong(d.t)}, ${nTr(n)}">${c}</button>` : `<span class="${k}" aria-hidden="true">${c}</span>`; }).join(''));
+  $('hWeek').dataset.w = W[0].t; if (was && dir) Nav.step($('hWeek'), dir);
 }
 // Die letzten Trainings als Stapel, ganz hinten der Weg zu allen
 function drawDeck(total) {
@@ -168,8 +174,7 @@ function renderProgress() {
   $('pLoadS').textContent = nJ(b.n);
   setCols($('pLoadD'), b.bars.map(x => { const c = [0, 1, 2].flatMap(k => Array(x.dots[k]).fill('l' + k)); return `<span>${[5, 4, 3, 2, 1, 0].map(k => `<i class="${c[k] || ''}"></i>`).join('')}</span>`; }).join(''));
   $('pLoadD').setAttribute('aria-label', b.bars.filter(x => x.n).map(x => `${x.t}: ${nJ(x.n)}`).join(', '));
-  const G = cardGrid(L); $('pGridS').textContent = nTr(G.reduce((a, d) => a + d.ids.length, 0));
-  setHTML($('pGridD'), G.map(d => `<i class="${d.ids.length ? 'on' : ''}${d.today ? ' now' : ''}${d.fut ? ' fut' : ''}"></i>`).join(''));
+  drawGrid(L);
   drawRec(L); if (cols) Nav.grow($('pCards'));
 }
 const setCols = (el, html) => { const neu = el._html !== html; setHTML(el, html); return neu; };
@@ -178,6 +183,13 @@ function drawAvg() {
   const b = renderProgress.b, x = b.bars[avgAt];
   $('pAvgT').textContent = x ? x.t : 'Schnitt'; roll($('pAvgN'), x ? x.v : b.v); setHTML($('pAvgD'), x ? '' : pgDelta(b.d)); $('pAvgS').textContent = x ? `Bester ${nf(x.best)} cm · ${nJ(x.n)}` : b.sub;
   [...$('pAvgC').children].forEach((c, i) => c.classList.toggle('on', i === (x ? avgAt : b.cur)));
+}
+// Vier Wochen: Der Finger auf einem Tag zeigt, was da war
+let gridAt = null, gridBack;
+function drawGrid(L = realSessions()) {
+  const G = cardGrid(L), d = G[gridAt]; drawGrid.G = G;
+  setHTML($('pGridD'), G.map(d => `<i class="${d.ids.length ? 'on' : ''}${d.today ? ' now' : ''}${d.fut ? ' fut' : ''}"></i>`).join('')); [...$('pGridD').children].forEach((c, i) => c.classList.toggle('at', i === gridAt)); $('pGridD').classList.toggle('sel', !!d);
+  $('pGridS').textContent = !d ? nTr(G.reduce((a, d) => a + d.ids.length, 0)) : `${new Date(d.t).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'numeric' })} · ${d.ids.length ? nJ(L.filter(s => d.ids.includes(s.id)).reduce((a, s) => a + jumpsOf(s).length, 0)) : 'Pause'}`;
 }
 function drawRec(L = realSessions()) {
   const j = cardRecord(L, recType);
@@ -198,10 +210,10 @@ const markRange = () => document.querySelectorAll('.rng button').forEach(b => b.
 let sheet = null, sheetFrom = [], jumpSel = null;
 const SHEETS = {
   ses: { draw: drawSession },
-  list: { t: 'Trainings', draw() { const L = realSessions(); $('statStreak').hidden = $('statCal').hidden = !L.length; renderStreak(L); renderCal(L); renderHistory(); } },
+  list: { t: 'Trainings', draw() { renderHist(); } },
   dev: { t: 'Sprunghöhe', draw() { const L = realSessions(); setHTML($('devSay'), pgSay(L)); renderTrend(); renderTrends(); setHTML($('devMon'), pgMonthTable(L)); } },
   load: { t: 'Belastung', draw() { setHTML($('loadBody'), pgLoadPage(realSessions())); } },
-  rec: { t: 'Rekorde', draw() { setHTML($('recBody'), pgRecPage(realSessions())); renderTypes(); } },
+  rec: { t: 'Rekorde', draw() { renderRec(); } },
   set: { t: 'Einstellungen', draw() { fillSettings(); renderBackupInfo(); } },
   plus: { t: 'JumpersLab Plus', draw: () => labSheet('plus') },
   hint: { t: 'Hinweise', draw: () => labSheet('hint') }
@@ -210,6 +222,7 @@ function drawSheet() { markRange(); if (SHEETS[sheet].t) { $('shT').textContent 
 function openSheet(name, deeper = false) {
   const box = $('shBox');
   if (deeper && sheet) sheetFrom.push({ name: sheet, y: box.scrollTop }); else sheetFrom = [];
+  if (name === 'list') resetHist(); if (name === 'rec') recAt = null;
   if (name === 'load') pgWeekOff = pgJumps(realSessions().filter(s => s.start >= startOfWeek())).length ? 0 : 1;   // ohne Sprung in dieser Woche die letzte, wie auf der Karte
   showSheet(name); box.scrollTop = 0; Nav.grow(box);
 }
@@ -263,6 +276,7 @@ function initCards() {
   $('hNext').onclick = () => { haptic('light'); labOpenNext(); Nav.go(() => switchTab('lab')); };
   $('hArt').onclick = () => { if (!renderArt.n) return; haptic('light'); artAt = (artAt + 1) % renderArt.n; saveLS('ft_kachelArt', artAt); renderArt(); };
   finger($('pAvgC'), () => renderProgress.b.bars.length, i => { clearTimeout(avgBack); if (i === avgAt || renderProgress.b.bars[i].v == null) return; avgAt = i; haptic('light'); drawAvg(); }, () => { clearTimeout(avgBack); avgBack = setTimeout(() => { avgAt = null; drawAvg(); }, 1600); });
+  finger($('pGridD'), () => 7, i => { clearTimeout(gridBack); if (i === gridAt || drawGrid.G[i].fut) return; gridAt = i; haptic('light'); drawGrid(); }, () => { clearTimeout(gridBack); gridBack = setTimeout(() => { gridAt = null; drawGrid(); }, 1600); }, 4);
   $('pRecC').onclick = e => { const b = e.target.closest('button'); if (!b) return; haptic('light'); recType = b.dataset.a || null; drawRec(); };
   const shown = () => jumpsOf(viewed).slice(-80), V = $('vCols');
   finger(V, () => shown().length, i => pickJump(shown()[i]));

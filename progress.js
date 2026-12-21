@@ -109,14 +109,16 @@ function pgMonthTable(list) {
 }
 
 // ---------- Blatt Belastung ----------
+function pgWeekTitle(off) {   // off = Wochen vor dieser
+  const f = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' }), w = startOfWeek() - off * 7 * DAY; return off === 0 ? 'Diese Woche' : off === 1 ? 'Letzte Woche' : `${f(w)} – ${f(w + 6 * DAY)}`;
+}
 function pgLoadPage(list) {
   const best = pgBest(list), w0 = startOfWeek() - pgWeekOff * 7 * DAY, wk = pgWeek(list, w0, best);
   const first = Math.min(...list.map(s => s.start)), canBack = w0 > startOfWeek(first);
   const tot = wk.reduce((a, d) => a + d.n, 0), lv = wk.reduce((a, d) => a.map((x, i) => x + d.lv[i]), [0, 0, 0]);
   const fmt = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
-  const wl = pgWeekOff === 0 ? 'Diese Woche' : pgWeekOff === 1 ? 'Letzte Woche' : `${fmt(w0)} – ${fmt(w0 + 6 * DAY)}`;
   const mx = Math.max(1, ...wk.map(d => d.n));
-  let h = `<div class="pg-wnav"><button data-pg="wk-1"${canBack ? '' : ' disabled'} aria-label="Woche davor">‹</button><b>${wl}</b><button data-pg="wk+1"${pgWeekOff ? '' : ' disabled'} aria-label="Woche danach">›</button></div>`;
+  let h = `<div class="pg-wnav"><button data-pg="wk-1"${canBack ? '' : ' disabled'} aria-label="Woche davor">‹</button><b>${pgWeekTitle(pgWeekOff)}</b><button data-pg="wk+1"${pgWeekOff ? '' : ' disabled'} aria-label="Woche danach">›</button></div>`;
   if (!pgWeekOff) { const v = lastWeekByNow(list); if (v.J.length) h += `<p class="hint mid">Vorwoche bis jetzt ${nJ(v.J.length)} · ${nf(v.ms / 60000, 0)} min</p>`; }
   h += `<div class="group pg-dl">` + wk.map((d, i) => {
     const name = pgWDL(i), date = new Date(d.t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
@@ -147,48 +149,10 @@ function pgLoadPage(list) {
   return h;
 }
 
-// ---------- Blatt Rekorde ----------
-function pgRecPage(list) {
-  if (!pgJumps(list).length) return '<div class="empty">Noch keine Sprünge.</div>';
-  const fmtD = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
-  const recs = [];   // [Titel, Wert, Info, Training]
-  const top = (L, f) => { let b = null, bs = null; for (const s of L) for (const j of jumpsOf(s)) if (f(j) && (!b || j.h > b.h)) { b = j; bs = s; } return [b, bs]; };
-  const [bj, bs] = top(list, () => true);
-  if (bj) recs.push(['Höchster Sprung aller Zeiten', nf(bj.h) + ' cm', fmtD(bj.at) + (typeOf(bj) === '?' ? '' : ' · ' + typeOf(bj)), bs]);
-  const L30 = list.filter(s => s.start > Date.now() - 30 * DAY);
-  const [b30, s30] = top(L30, () => true);
-  if (b30) recs.push(['Höchster Sprung, 30 Tage', nf(b30.h) + ' cm', fmtD(b30.at), s30]);
-  for (const t of TYPES.filter(x => x !== 'Andere')) { const [b, s] = top(list, j => typeOf(j) === t); if (b && b !== bj) recs.push(['Höchster ' + t, nf(b.h) + ' cm', fmtD(b.at), s]); }
-  const withJ = list.filter(s => jumpsOf(s).length), all = pgHs(withJ);
-  recs.push(['Ø Sprunghöhe, alle Trainings', nf(mean(all)) + ' cm', `${all.length.toLocaleString(LOC)} Sprünge`, null]);
-  const ba = withJ.filter(s => jumpsOf(s).length >= 10).map(s => [s, mean(jumpsOf(s).map(j => j.h))]).sort((a, b) => b[1] - a[1])[0];
-  if (ba) recs.push(['Bester Schnitt in einem Training', nf(ba[1]) + ' cm', fmtD(ba[0].start) + ' · ab 10 Sprüngen', ba[0]]);
-  const months = pgMonths(list), bm = [...months].sort((a, b) => b.avg - a.avg)[0];
-  if (bm && months.length >= 2) recs.push(['Bester Monat', 'Ø ' + nf(bm.avg) + ' cm', MONTHS_L()[bm.mo] + ' ' + bm.y, null]);
-  const most = withJ.reduce((m, s) => !m || jumpsOf(s).length > jumpsOf(m).length ? s : m, null);
-  if (most) recs.push(['Meiste Sprünge in einem Training', String(jumpsOf(most).length), fmtD(most.start), most]);
-  const line = pgHardLine(bj && bj.h), mo = withJ.map(s => [s, jumpsOf(s).filter(j => j.h >= line).length]).sort((a, b) => b[1] - a[1])[0];
-  if (mo && mo[1]) recs.push([`Meiste Sprünge über ${line} cm`, String(mo[1]), fmtD(mo[0].start) + ' · in einem Training', mo[0]]);
-  let wBest = null; for (let a = startOfWeek(Math.min(...withJ.map(s => s.start))); a <= startOfWeek(); a = startOfWeek(a + 8 * DAY)) {
-    const n = sumRange(withJ, a, a + 7 * DAY).jumps; if (!wBest || n > wBest[1]) wBest = [a, n]; }
-  if (wBest) recs.push(['Meiste Sprünge in einer Woche', String(wBest[1]), 'Woche ab ' + fmtD(wBest[0]), null]);
-  const n30 = L30.filter(s => jumpsOf(s).length);
-  if (n30.length) recs.push(['Sprünge pro Training', 'Ø ' + Math.round(pgJumps(n30).length / n30.length), 'letzte 30 Tage', null]);
-  const w4 = pgWeekAvg(list);
-  if (w4) recs.push(['Sprünge pro Woche', 'Ø ' + Math.round(w4), 'die 4 Wochen vor dieser', null]);
-  // Summen und Mittelwerte haben kein eigenes Training und bleiben Text
-  recs.push(['Sprünge insgesamt', all.length.toLocaleString(LOC), `${withJ.length} Trainings seit ${fmtD(Math.min(...withJ.map(s => s.start)))}`, null]);
-  pgRecPage.recs = recs;
-  return recs.map(([l, v, i, s], k) =>
-    s ? `<button class="cell rec" data-pgrec="${k}"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span>${CHEV}</button>`
-      : `<div class="cell rec"><span class="grow"><span>${esc(l)}</span><br><span class="info">${esc(i)}</span></span><span class="v">${esc(v)}</span></div>`).join('');
-}
-
 document.addEventListener('click', e => {
   const y = e.target.closest('#statTypes [data-t]'); if (y) { haptic('light'); return pgOpenType(y.dataset.t); }
-  const b = e.target.closest('[data-pg],[data-pgrec],[data-pgses],[data-day]'); if (!b || b.disabled) return; haptic('light');
+  const b = e.target.closest('[data-pg],[data-pgses],[data-day]'); if (!b || b.disabled) return; haptic('light');
   if (b.dataset.day) return openDayOf(+b.dataset.day);
-  if (b.dataset.pgrec) return openSaved(pgRecPage.recs[+b.dataset.pgrec][3]);
   if (b.dataset.pgses) { const s = saved.find(x => String(x.id) === b.dataset.pgses); closeInfo(); if (s) openSaved(s); return; }
   const back = b.dataset.pg === 'wk-1'; pgWeekOff = Math.max(0, pgWeekOff + (back ? 1 : -1)); drawSheet();
   const dl = document.querySelector('#loadBody .pg-dl'); Nav.step(dl, back ? -1 : 1); Nav.grow(dl);
