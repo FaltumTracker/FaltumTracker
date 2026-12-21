@@ -1553,9 +1553,10 @@ function renderTypeTable(ses) {
     if (ns.length) more.push('Anlauf ' + nf(mean(ns), 1) + ' Schr.');
     if (cs.length) more.push('Kontakt ' + nf(mean(cs), 0) + ' ms');
     if (rs.length) more.push('RSI ' + nf(mean(rs), 2));
-    h += `<div class="trow"><span class="dot" style="background:${TYPE_COL[k]}"></span><div class="grow"><div class="name">${k === '?' ? 'unbekannt' : k}</div><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>${nf(mean(hs))}</b><small> cm Schnitt</small></div></div>`;
+    h += `<button class="trow" data-t="${k}"><span class="dot" style="background:${TYPE_COL[k]}"></span><div class="grow"><div class="name">${k === '?' ? 'unbekannt' : k}</div><div class="info">${more.join(' · ')}</div></div><div class="tv"><b>Ø ${nf(mean(hs))}</b><small> cm</small></div>${CHEV}</button>`;
   }
   $('typeTable').innerHTML = h;
+  $('typeTable').querySelectorAll('[data-t]').forEach(b => b.onclick = () => openJump(groups[b.dataset.t].reduce((a, j) => j.h > a.h ? j : a)));
 }
 
 const typeOpts = j => ['', ...TYPES].map(t => `<option value="${t}" ${!j.fake && j.label === t ? 'selected' : ''}>${esc(t || (j.pred ? j.pred + '?' : 'Art wählen'))}</option>`).join('')
@@ -1780,7 +1781,7 @@ async function onbCreate() {
   // Nach „Zurück“ gibt es das Profil aus diesem Einstieg schon: anpassen statt ein zweites anlegen
   if (profile) {
     Object.assign(profile, v); if (!profile.stepMeasured) profile.stepLen = stepFromHeight(v.height);
-    saveProfiles(); fillSettings(); renderProfileChip();
+    saveProfiles(); fillSettings(); renderProfiles();
   } else if (!(await createProfileFrom(v.name, v.mass, v.height))) return;
   onbStep(7);
 }
@@ -1994,16 +1995,27 @@ function renderTrends() {
   const cnt = d => ok.filter(r => r.dir === d).length;
   const sum = !ok.length ? 'Vergleich ab 2 Trainings vor mehr als 4 Wochen'
     : '4 Wochen gegen die 12 davor: ' + [[1, 'höher'], [0, 'gleich'], [-1, 'niedriger']].filter(([d]) => cnt(d)).map(([d, w]) => `${cnt(d)} ${w}`).join(', ');
-  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + trGrid(T));
+  setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + trGrid(T, true));
   // v0.32: kein aria-label mehr, das den sichtbaren Text ersetzt; die Richtung steht als unsichtbarer Text in jeder Kachel
 }
 // Bester Sprung (pre 'Ø') ist der Schnitt der besten Sprünge je Training: ein einzelner Ausreißer kippt den Trend nicht,
 // und 12 Wochen haben nicht automatisch den höheren Höchstwert als 4. Deshalb weicht er von „Bestwerte“ ab.
 // v0.35: jede Messgröße hat ihre Farbkarte (DESIGN.md, Erweiterung 13.12.). Farbe = Kategorie, nie gut oder schlecht.
-const trGrid = T => '<div class="tg">' + T.map(r => `<div class="tc ${trCls(r.dir)}">` +
+const TR_INFO = {
+  best: 'Der höchste Sprung je Training, gemittelt über 4 Wochen. Ein einzelner Ausreißer zählt so wenig. Dein höchster überhaupt steht unter Rekorde.',
+  avg: 'Der Schnitt aller Sprünge der letzten 4 Wochen, egal welche Sprungart.',
+  jw: 'So viele Sprünge machst du pro Woche, gerechnet über die letzten 4 Wochen. Bis 10 % Unterschied gilt als gleich.',
+  tw: 'So oft trainierst du pro Woche, gerechnet über die letzten 4 Wochen. Bis 10 % Unterschied gilt als gleich.'
+};
+function onTrendTap(e) {
+  const b = e.target.closest('[data-tr]'); if (!b) return; haptic('light');
+  const open = b.getAttribute('aria-expanded') === 'true', box = $('statTrends'); box.querySelectorAll('.exp').forEach(x => x.remove()); box.querySelectorAll('[data-tr]').forEach(x => x.setAttribute('aria-expanded', String(x === b && !open)));
+  if (!open) b.parentNode.insertAdjacentHTML('afterend', `<p class="exp" role="status">${esc(TR_INFO[b.dataset.tr])}</p>`);
+}
+const trGrid = (T, tap) => '<div class="tg">' + T.map(r => `<${tap ? `button data-tr="${r.k}" aria-expanded="false"` : 'div'} class="tc ${trCls(r.dir)}">` +
   `<div class="lbl">${trIcon(r.dir)}${esc(r.l)}${r.dir == null ? '' : `<span class="vh">: ${trWord(r.dir)},</span>`}</div>` +
   `<div class="tv">${r.now == null ? '–' : (r.pre || '') + nf(r.now, r.d)}${r.u && r.now != null ? `<small>${r.u}</small>` : ''}</div>` +
-  `<div class="tb">${r.before != null ? trDelta(r) + 'vorher ' + (r.pre || '') + nf(r.before, r.d) : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></div>`).join('') + '</div>';
+  `<div class="tb">${r.before != null ? trDelta(r) + 'vorher ' + (r.pre || '') + nf(r.before, r.d) : r.now == null ? 'noch keine Daten' : 'noch kein Vergleich'}</div></${tap ? 'button' : 'div'}>`).join('') + '</div>';
 // v0.33: Unterschied in Grün oder Rot vor dem alten Wert, z. B. „+3,9 · vorher Ø 46,2“
 const trDelta = r => r.dir == null || r.now == null ? '' : `<span class="dd">${r.now - r.before >= 0 ? '+' : '−'}${nf(Math.abs(r.now - r.before), r.d)}</span> · `;
 
@@ -2412,14 +2424,6 @@ function initSettings() {
     try { localStorage.setItem('ft_look', b.dataset.look); } catch {}
     haptic('light'); applyTheme(); renderAll();
   };
-  // v0.35: Sprache (i18n.js). Neu laden, damit alle Texte und Datumsformate in der neuen Sprache stehen.
-  document.querySelectorAll('#langSeg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.lang === LANG_PREF)));
-  $('langSeg').onclick = e => {
-    const b = e.target.closest('[data-lang]'); if (!b || b.dataset.lang === LANG_PREF) return;
-    if (session) { toast('Beende erst das laufende Training.'); return; }
-    try { localStorage.setItem('ft_lang', b.dataset.lang); } catch {}
-    haptic('light'); location.reload();
-  };
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
   $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
   $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
@@ -2427,7 +2431,10 @@ function initSettings() {
   $('inName').onchange = e => {
     const v = e.target.value.trim();
     if (profiles.some(p => p !== profile && p.name.toLowerCase() === v.toLowerCase())) { toast('Diesen Namen gibt es schon.'); fillSettings(); return; }
-    if (profile && v) { profile.name = v; saveProfiles(); renderProfileChip(); } else fillSettings();
+    if (!profile || !v) return fillSettings();
+    profile.name = v; saveProfiles();
+    // nur den Text tauschen: Neu gebaute Knöpfe würden den Tipp verschlucken, der das Feld gerade verlassen hat
+    const c = $('pList').querySelector('[aria-selected="true"]'); c.lastChild.data = v; c.firstChild.textContent = v.charAt(0).toUpperCase(); $('pList')._html = null;
   };
   $('inMass').onchange = e => { const v = numIn(e.target.value); if (v >= 30 && v <= 200) { settings.mass = v; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
   $('inHeight').onchange = e => {
@@ -2469,12 +2476,6 @@ function applyTheme() {
 }
 applyTheme();   // sofort, damit ein heller Start nicht erst schwarz aufblitzt
 LOOK_MQ.addEventListener('change', () => { if (lookPref() === 'auto') { applyTheme(); if (profile) renderAll(); } });
-
-function renderProfileChip() {
-  if (!profile) return;
-  $('profAv').textContent = profile.name.trim().charAt(0).toUpperCase() || '?';
-  $('profName').textContent = profile.name;
-}
 
 // Trainings eines Profils vorbereiten: Höhenkorrektur nachholen, alte Sprungarten entfernen
 async function prepareSessions(list) {
@@ -2518,7 +2519,7 @@ async function activateProfile(id) {
   try { session = (await dbGetKV(curKey())) || null; } catch {}
   await prepareSessions([...saved, session].filter(Boolean));
   if (session) requestWakeLock();
-  applyTheme(p.theme); fillSettings(); renderProfileChip(); renderAll(); renderProfiles();
+  applyTheme(p.theme); fillSettings(); renderAll(); renderProfiles();
   rankErr = null; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
 }
 
@@ -2526,7 +2527,7 @@ async function createProfile() {
   const name = $('pNewName').value.trim();
   const mass = parseFloat(String($('pNewMass').value).replace(',', '.'));
   const height = parseFloat(String($('pNewHeight').value).replace(',', '.'));
-  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; $('fdNew').open = false; }
+  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; }
 }
 async function createProfileFrom(name, mass, height, fromList = false) {
   if (!name) { toast('Gib einen Namen ein.'); return false; }
@@ -2572,29 +2573,24 @@ async function deleteProfile(p) {
   if (profile === p) {
     profile = null; settings = { mass: 75, stepLen: 0.6, landDrop: 5 };
     if (profiles.length) await activateProfile(profiles[0].id);
-    else { saved = []; session = null; renderProfileChip(); renderAll(); closeSheet(); openOnb(); }
+    else { saved = []; session = null; renderProfiles(); renderAll(); closeSheet(); openOnb(); }
   }
   renderProfiles();
 }
 
-function renderProfiles() {
-  const list = $('pList');
-  if (!profiles.length) { list.innerHTML = '<div class="empty">Noch kein Profil.</div>'; return; }
-  list.innerHTML = '';
-  for (const p of profiles) {
-    const n = allSaved.filter(s => s.profileId === p.id).length;
-    const t = THEMES.onyx;
-    const row = document.createElement('div');
-    row.className = 'prof' + (profile === p ? ' active' : '');
-    row.innerHTML = `<span class="av" style="background:${t.acc};color:${t.ink}">${esc(p.name.charAt(0).toUpperCase())}</span>
-      <div class="grow"><div class="name">${esc(p.name)}</div><div class="info">${n} ${n === 1 ? 'Training' : 'Trainings'} · ${nf(p.mass, 0)} kg${p.height ? ' · ' + p.height + ' cm' : ''}</div></div>
-      ${profile === p ? '' : '<button class="small" data-a="use">Wählen</button>'}
-      <button class="ghost small" data-a="del">Löschen</button>`;
-    const u = row.querySelector('[data-a=use]');
-    if (u) u.onclick = () => activateProfile(p.id);
-    row.querySelector('[data-a=del]').onclick = () => deleteProfile(p);
-    list.appendChild(row);
-  }
+// Namen zum Wechseln, dahinter „Neu“. Darunter steht entweder die Karte des gewählten Profils oder das Formular.
+function renderProfiles(neu = false) {
+  setHTML($('pList'), profiles.map(p => `<button role="tab" data-p="${esc(p.id)}" aria-selected="${p === profile && !neu}"><span class="av" aria-hidden="true">${esc(p.name.trim().charAt(0).toUpperCase() || '?')}</span>${esc(p.name)}</button>`).join('') +
+    `<button role="tab" data-p="" aria-selected="${neu}"><span class="av" aria-hidden="true">+</span>Neu</button>`);
+  $('pNew').hidden = !neu; $('pCard').hidden = neu;
+  const on = $('pList').querySelector('[aria-selected="true"]'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function onProfileTap(e) {
+  const b = e.target.closest('[data-p]'); if (!b) return; haptic('light');
+  if ($('pCard').contains(document.activeElement)) document.activeElement.blur();   // offenes Feld erst beim alten Profil speichern (Safari verlässt es beim Tippen nicht)
+  const id = b.dataset.p;
+  if (!id || id === profile?.id) return renderProfiles(!id && $('pNew').hidden);
+  activateProfile(id);
 }
 
 // ======================================================================
@@ -2735,10 +2731,10 @@ function renderTrend() {
     trendChart(c, T.map(r => r.best ?? null), T.map(r => r.avg ?? null), T.map(r => r.n || 0), S.map(s => new Date(s.start).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' }))); });
 }
 function renderTypes() {
-  const J = pgJumps(statSessions());
+  const J = pgJumps(statSessions());   // Antippen öffnet das Training mit dem höchsten Sprung dieser Art
   setHTML($('statTypes'), [...TYPES, '?'].map(t => {
     const x = J.filter(j => typeOf(j) === t).map(j => j.h);
-    return x.length ? `<div class="trow"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>${nf(mean(x))}</b><small> cm Schnitt</small></div></div>` : '';
+    return x.length ? `<button class="trow" data-t="${t}"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>Ø ${nf(mean(x))}</b><small> cm</small></div>${CHEV}</button>` : '';
   }).join('') || '<div class="empty">In diesem Zeitraum kein Training</div>');
 }
 
@@ -2749,7 +2745,8 @@ function renderStreak(list) {
   const n = weekStreak(list), goal = weekGoal(), w0 = startOfWeek(), today = startOfDay();
   const trained = new Set(list.map(s => startOfDay(s.start))), cur = sumRange(list, w0).trainings;
   const dots = [...(LANG === 'en' ? 'MTWTFSS' : 'MDMDFSS')].map((l, i) => { const t = dayOf(w0, i);
-    return `<div><span>${l}</span><i class="${trained.has(t) ? 'on' : t > today ? 'fut' : ''}${t === today ? ' today' : ''}">${trained.has(t) ? ICON_CHECK : ''}</i></div>`; }).join('');
+    const on = trained.has(t), g = on ? 'button' : 'div';
+    return `<${g}${on ? ` data-day="${t}" aria-label="${pgWDL(i)}: Training ansehen"` : ''}><span>${l}</span><i class="${on ? 'on' : t > today ? 'fut' : ''}${t === today ? ' today' : ''}">${on ? ICON_CHECK : ''}</i></${g}>`; }).join('');
   const foot = cur >= goal ? `Wochenziel geschafft: ${cur} von ${goal} Trainings`
     : cur ? `Diese Woche ${cur} von ${goal} Trainings`
     : n ? 'Trainier bis Sonntag, dann hält die Serie.' : 'Ein Training diese Woche startet die Serie.';
@@ -2785,15 +2782,15 @@ function onCalTap(e) {
   if (mb) { const now = new Date(), m = calMonth ? new Date(calMonth) : new Date(now.getFullYear(), now.getMonth(), 1);
     calMonth = new Date(m.getFullYear(), m.getMonth() + +mb.dataset.m, 1).getTime(); haptic('light'); renderCal(realSessions()); return; }
   const db = e.target.closest('[data-t]'); if (!db) return;
-  const L = calDays.get(+db.dataset.t) || [];
-  if (L.length === 1) openSaved(L[0]); else if (L.length) openDay(L);
+  openDayOf(+db.dataset.t);
 }
+function openDayOf(t) { const L = realSessions().filter(s => startOfDay(s.start) === t).sort((a, b) => a.start - b.start); if (L.length === 1) openSaved(L[0]); else if (L.length) openDay(L); }
+const histCells = L => L.map(ses => { const h = histLine(ses);
+  return `<button class="cell hist" data-pgses="${ses.id}"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join('');
 // mehrere Trainings an einem Tag: kurze Auswahl
 function openDay(L) {
   $('infoBody').innerHTML = `<h3>${esc(new Date(L[0].start).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><div class="group">` +
-    L.map((ses, i) => { const h = histLine(ses);
-      return `<button class="cell hist" data-i="${i}"><span class="grow"><span class="name">${esc(h.title)}</span><br><span class="info">${esc(h.sub)}</span></span><span class="hb">${nf(h.best)}<small> cm</small></span>${CHEV}</button>`; }).join('') + '</div>';
-  $('infoBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { closeInfo(); openSaved(L[+b.dataset.i]); });
+    histCells(L) + '</div>';
   $('infoBg').hidden = false;
 }
 
@@ -3004,12 +3001,13 @@ function rankLadder(list) {
   for (let v = lo; v <= hi; v += step) html += `<div class="sc" style="top:${y(v).toFixed(1)}px">${nf(v, 0)}${M.unit ? ' cm' : ''}</div>`;
   let last = -1e9;
   rows.forEach((r, i) => { let t = y(r[rankMetric]); if (t - last < 30) t = last + 30; last = t;
-    html += `<div class="pin${r.me ? ' me' : ''}${i === 0 ? ' p1' : ''}" style="top:${t.toFixed(1)}px"><span class="bar"></span>` +
-      `<${r.me ? 'span' : `button data-who="${esc(r.name)}" aria-pressed="${r.name === rankWho}"`} class="cn"><b>${i + 1}</b><span>${esc(r.me ? 'Du' : r.name)}</span></${r.me ? 'span' : 'button'}>${r.me ? '' : `<small class="ago">${esc(fmtAgo(r.at))}</small>`}<span class="cv">${nf(r[rankMetric], M.d)}<small> ${M.unit}</small></span></div>`; });
+    html += `<div class="pin${r.me ? ' me' : ''}${i === 0 ? ' p1' : ''}"${r.me ? '' : ` data-who="${esc(r.name)}"`} style="top:${t.toFixed(1)}px"><span class="bar"></span>` +
+      `<${r.me ? 'span' : `button aria-pressed="${r.name === rankWho}"`} class="cn"><b>${i + 1}</b><span>${esc(r.me ? 'Du' : r.name)}</span></${r.me ? 'span' : 'button'}>${r.me ? '' : `<small class="ago">${esc(fmtAgo(r.at))}</small>`}<span class="cv">${nf(r[rankMetric], M.d)}<small> ${M.unit}</small></span></div>`; });
   setHTML(el, html);
   // Wie weit es bis zu einer Person ist, ohne Wahl bis zum Platz direkt davor
   const i = rows.findIndex(r => r.me), me = rows[i], p = me && (rows.find(r => !r.me && r.name === rankWho) || rows[i ? i - 1 : 1]);
   $('rankGap').hidden = !p; if (!p) return;
+  const o = rows.filter(r => !r.me); $('rankGap').dataset.next = o[(o.indexOf(p) - 1 + o.length) % o.length].name;   // die Leiter hinauf, oben geht es unten weiter
   const d = p[rankMetric] - me[rankMetric];
   $('rankGapT').textContent = d > 0 ? `Bis zu ${p.name}` : d < 0 ? `Vorsprung auf ${p.name}` : `Gleichauf mit ${p.name}`;
   roll($('rankGapN'), Math.abs(d), M.d); $('rankGapU').textContent = M.unit || 'Sprünge';
@@ -3484,10 +3482,14 @@ async function init() {
   $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
   $('againYes').onclick = acceptRestart; $('againNo').onclick = declineRestart;
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
-  $('statCal').addEventListener('click', onCalTap);
+  $('statCal').addEventListener('click', onCalTap); $('statTrends').addEventListener('click', onTrendTap);
   $('legalNotice').hidden = !(NATIVE && FaltumNative.training);
   document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { haptic('light'); rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
-  $('rankLadder').onclick = e => { const b = e.target.closest('[data-who]'); if (b) { haptic('light'); rankWho = rankWho === b.dataset.who ? null : b.dataset.who; renderRank(); } };
+  // Die ganze Leiter antwortet: Es gilt die Person, die dem Finger am nächsten steht. Du selbst = wieder bis zum Platz davor
+  $('rankLadder').onclick = e => { const y = e.clientY || e.target.getBoundingClientRect().top, d = p => { const r = p.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - y); };
+    const p = [...$('rankLadder').querySelectorAll('.pin')].reduce((a, b) => !a || d(b) < d(a) ? b : a, null); if (!p) return;
+    haptic('light'); const w = p.dataset.who || null; rankWho = rankWho === w ? null : w; renderRank(); };
+  $('rankGap').onclick = () => { haptic('light'); rankWho = $('rankGap').dataset.next; renderRank(); };
   $('codeClose').onclick = closeMyCode; $('codeCopy').onclick = copyCode; $('codeShare').onclick = shareCode;
   $('rankJoinBtn').onclick = rankJoin; $('rankRestore').onclick = restoreDlg;
   $('btnMyCode').onclick = showFriendCode; $('btnCreateTeam').onclick = createTeamDlg; $('btnJoinTeam').onclick = joinTeamDlg;
@@ -3521,6 +3523,7 @@ async function init() {
   $('exportBg').addEventListener('click', e => { if (e.target === $('exportBg')) closeExport(); });
   $('infoClose').onclick = closeInfo;
   $('infoBg').addEventListener('click', e => { if (e.target === $('infoBg')) closeInfo(); });
+  $('pList').onclick = onProfileTap; $('pDel').onclick = () => deleteProfile(profile);
   $('pCreate').onclick = createProfile;
   ['pNewName', 'pNewMass', 'pNewHeight'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') createProfile(); });
   $('lBtnConnect').disabled = $('btnConnect').disabled;

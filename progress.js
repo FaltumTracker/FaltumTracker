@@ -102,8 +102,8 @@ function pgSay(list) {
 function pgMonthTable(list) {
   const months = pgMonths(list), ML = MONTHS_L(), best = pgBest(list); if (!months.length) return '';
   let h = `<h3>Nach Monaten</h3><div class="group pg-tab"><div class="pg-tr hd"><span>Monat</span><span>Ø</span><span>Bester</span><span>Sprünge</span></div>` +
-    [...months].reverse().map(e => `<div class="pg-tr"><span>${ML[e.mo]}${e.y !== new Date().getFullYear() ? ' ' + e.y : ''}<small>${e.t} ${e.t === 1 ? 'Training' : 'Trainings'}</small></span>` +
-      `<span><b>${nf(e.avg)}</b>${e.prev != null ? pgDelta(e.avg - e.prev) : ''}</span><span>${nf(e.best)}</span><span>${e.n}<small>${e.over} über ${pgHardLine(best)} cm</small></span></div>`).join('') + '</div>';
+    [...months].reverse().map(e => `<details name="mon" class="fd pg-mo"><summary class="pg-tr"><span>${ML[e.mo]}${e.y !== new Date().getFullYear() ? ' ' + e.y : ''}<small>${e.t} ${e.t === 1 ? 'Training' : 'Trainings'}</small></span>` +
+      `<span><b>${nf(e.avg)}</b>${e.prev != null ? pgDelta(e.avg - e.prev) : ''}</span><span>${nf(e.best)}</span><span>${e.n}<small>${e.over} über ${pgHardLine(best)} cm</small></span></summary><div class="fdb">${histCells(list.filter(s => jumpsOf(s).length && new Date(s.start).getFullYear() * 12 + new Date(s.start).getMonth() === e.k))}</div></details>`).join('') + '</div>';
   h += `<p class="hint pg-note">Ø = Schnitt aller Sprünge im Monat in cm. Kleine Zahl unter Ø: Unterschied zum Monat davor. „Über ${pgHardLine(best)}“: Sprünge über 90 % deines Bestwerts (${nf(best)} cm). Der laufende Monat ist noch nicht fertig.</p>`;
   return h;
 }
@@ -123,7 +123,8 @@ function pgLoadPage(list) {
     const ms = list.reduce((a, s) => a + (s.end && startOfDay(s.start) === d.t ? durOf(s) : 0), 0);
     const right = d.fut || (!d.n && d.t === startOfDay()) ? '' : d.n ? `<span>${nJ(d.n)}${ms ? ` · ${nf(Math.max(1, ms / 60000), 0)} min` : ''}</span>` : '<span class="dim">Pause</span>';
     const bar = d.n ? `<span class="pg-hb">${[2, 1, 0].map(k => d.lv[k] ? `<i class="l${k}" style="width:${d.lv[k] / mx * 100}%"></i>` : '').join('')}</span>` : '';
-    return `<div class="pg-dr${d.fut ? ' fut' : ''}"><span class="d">${name}<small>${date}</small></span><span class="r">${right}${bar}</span></div>`;
+    const g = d.trainings ? 'button' : 'div';
+    return `<${g}${d.trainings ? ` data-day="${d.t}"` : ''} class="pg-dr${d.fut ? ' fut' : ''}"><span class="d">${name}<small>${date}</small></span><span class="r">${right}${bar}</span>${d.trainings ? CHEV : ''}</${g}>`;
   }).join('') + '</div>';
   h += `<div class="pg-sum"><span><b>${tot}</b> Sprünge</span><span><b>${lv[2]}</b> hart</span><span><b>${lv[1]}</b> mittel</span><span><b>${lv[0]}</b> leicht</span></div>`;
   h += pgLegend(best);
@@ -131,14 +132,14 @@ function pgLoadPage(list) {
   const W = [...Array(12)].map((_, i) => { const a = startOfWeek() - (11 - i) * 7 * DAY, L = list.filter(s => s.start >= a && s.start < a + 7 * DAY);
     return { a, lv: pgLevels(pgJumps(L), best), n: pgJumps(L).length, fl: L.reduce((x, s) => x + pgFeelLoad(s), 0) }; });
   const mxw = Math.max(1, ...W.map(w => w.n));
-  h += `<h3>Sprünge pro Woche</h3><div class="otile"><div class="pg-12" data-scrub role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${nJ(w.n)}|Woche ab ${fmt(w.a)}${w.lv[2] ? ` · ${w.lv[2]} hart` : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
+  h += `<h3>Sprünge pro Woche</h3><div class="otile"><div class="pg-12" data-scrub data-wk role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${nJ(w.n)}|Woche ab ${fmt(w.a)}${w.lv[2] ? ` · ${w.lv[2]} hart` : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
   // Anstrengung aus dem Bericht
   const F = list.filter(s => s.feel && (s.feel.mood || s.feel.rpe)).slice(0, 8);
   h += `<h3>Wie waren deine Trainings?</h3>`;
   if (!F.length) h += `<div class="otile"><div class="hint">Am Ende des Trainingsberichts fragt die App, wie das Training war und wie anstrengend es war. Deine Antworten stehen dann hier.</div></div>`;
   else {
     const mxf = Math.max(1, ...W.map(w => w.fl));
-    if (W.some(w => w.fl)) h += `<div class="otile"><div class="lbl">Anstrengung × Minuten pro Woche</div><div class="pg-12 sm">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}"><span class="col"><span class="pgs" style="height:${w.fl ? Math.max(2, Math.round(w.fl / mxf * 60)) : 0}px"><i class="l1" style="flex:1"></i></span></span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div>
+    if (W.some(w => w.fl)) h += `<div class="otile"><div class="lbl">Anstrengung × Minuten pro Woche</div><div class="pg-12 sm" data-scrub data-wk>${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${w.fl ? nf(w.fl, 0) : 'keine Angabe'}|Woche ab ${fmt(w.a)}"><span class="col"><span class="pgs" style="height:${w.fl ? Math.max(2, Math.round(w.fl / mxf * 60)) : 0}px"><i class="l1" style="flex:1"></i></span></span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div>
       <div class="hint" style="margin-top:6px">Nur Trainings, bei denen du die Anstrengung angegeben hast. Mehr ist nicht automatisch besser.</div></div>`;
     h += `<div class="group pg-fl">` + F.map(s => `<button class="cell pg-fr" data-pgses="${s.id}">${s.feel.mood ? pgFace(s.feel.mood - 1, 'm' + s.feel.mood) : '<span class="pgf"></span>'}<span class="grow">${esc(new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }))}<br><span class="info">${s.feel.mood ? PG.MOODS[s.feel.mood - 1] : ''}${s.feel.mood && s.feel.rpe ? ' · ' : ''}${s.feel.rpe ? `Anstrengung ${s.feel.rpe}/10` : ''}</span></span><span class="v">${jumpsOf(s).length}<small> Sprünge</small></span>${CHEV}</button>`).join('') + '</div>';
   }
@@ -175,6 +176,7 @@ function pgRecPage(list) {
   if (n30.length) recs.push(['Sprünge pro Training', 'Ø ' + Math.round(pgJumps(n30).length / n30.length), 'letzte 30 Tage', null]);
   const w4 = pgWeekAvg(list);
   if (w4) recs.push(['Sprünge pro Woche', 'Ø ' + Math.round(w4), 'die 4 Wochen vor dieser', null]);
+  // Summen und Mittelwerte haben kein eigenes Training und bleiben Text
   recs.push(['Sprünge insgesamt', all.length.toLocaleString(LOC), `${withJ.length} Trainings seit ${fmtD(Math.min(...withJ.map(s => s.start)))}`, null]);
   pgRecPage.recs = recs;
   return recs.map(([l, v, i, s], k) =>
@@ -183,12 +185,26 @@ function pgRecPage(list) {
 }
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-pg],[data-pgrec],[data-pgses]'); if (!b || b.disabled) return; haptic('light');
+  const y = e.target.closest('#statTypes [data-t]'); if (y) { haptic('light'); return pgOpenType(y.dataset.t); }
+  const b = e.target.closest('[data-pg],[data-pgrec],[data-pgses],[data-day]'); if (!b || b.disabled) return; haptic('light');
+  if (b.dataset.day) return openDayOf(+b.dataset.day);
   if (b.dataset.pgrec) return openSaved(pgRecPage.recs[+b.dataset.pgrec][3]);
-  if (b.dataset.pgses) { const s = saved.find(x => String(x.id) === b.dataset.pgses); if (s) openSaved(s); return; }
+  if (b.dataset.pgses) { const s = saved.find(x => String(x.id) === b.dataset.pgses); closeInfo(); if (s) openSaved(s); return; }
   const back = b.dataset.pg === 'wk-1'; pgWeekOff = Math.max(0, pgWeekOff + (back ? 1 : -1)); drawSheet();
   const dl = document.querySelector('#loadBody .pg-dl'); Nav.step(dl, back ? -1 : 1); Nav.grow(dl);
 });
+
+// Säule angetippt: oben steht dann diese Woche. Vor dem ersten Training gibt es nichts zu zeigen.
+function pgShowWeek(box, x) {
+  const i = [...box.children].findIndex(c => x < c.getBoundingClientRect().right), off = 11 - (i < 0 ? 11 : i);
+  if (startOfWeek() - off * 7 * DAY < startOfWeek(Math.min(...realSessions().map(s => s.start))) - DAY) return false;
+  haptic('light'); pgWeekOff = off; drawSheet(); $('shBox').scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' }); Nav.grow(document.querySelector('#loadBody .pg-dl'));
+  return true;
+}
+function pgOpenType(t) {
+  let b = null, bs = null; for (const s of statSessions()) for (const j of jumpsOf(s)) if (typeOf(j) === t && (!b || j.h > b.h)) { b = j; bs = s; }
+  if (b) openSaved(bs, b);
+}
 
 // ---------- Fragen nach dem Training (letzte Seite im Bericht) ----------
 // Antworten liegen am Training: ses.feel = { mood: 1–5, rpe: 1–10, at }.

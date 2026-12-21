@@ -58,16 +58,34 @@ const Nav = (() => {
         settle(el, el.style.transform, ok ? 'translateX(100%)' : 'none', v, () => { if (ok) { haptic('light'); handleBack(); } el.style.transform = ''; void el.offsetWidth; el.classList.remove('nomv'); }); } };
   });
 
-  // Blätter lassen sich herunterziehen und schließen wie beim Antippen der Fläche dahinter
+  // Blätter lassen sich herunterziehen und schließen wie beim Antippen der Fläche dahinter. Lange Blätter: nur oben anfassen
+  const pulls = (s, t) => s.scrollTop <= 0 && (s.scrollHeight <= s.clientHeight + 1 || t.clientY - s.getBoundingClientRect().top <= 72);
   document.querySelectorAll('.sheetbg').forEach(bg => drag(bg, (e, t) => {
     const s = e.target.closest('.sheet, .asheet'); if (!s || e.target.closest('input, textarea, select, canvas')) return null;
-    if (s.scrollTop > 0 || (s.scrollHeight > s.clientHeight + 1 && t.clientY - s.getBoundingClientRect().top > 72)) return null;   // lange Blätter: nur oben anfassen
+    if (!pulls(s, t)) return null;
     return { axis: 'y', sign: 1, start: () => bg.classList.add('nomv'), move: d => { s.style.transform = `translateY(${d}px)`; bg.style.backgroundColor = `color-mix(in srgb, var(--scrim) ${Math.round(100 - Math.min(90, d / s.offsetHeight * 100))}%, transparent)`; },
       end(d, v) { const ok = d > Math.min(140, s.offsetHeight * .4) || (v > .6 && d > 24);
         settle(s, s.style.transform, ok ? 'translateY(100%)' : 'none', v, () => {
           if (ok) bg.click();
           s.style.transform = bg.style.backgroundColor = ''; void bg.offsetWidth; bg.classList.remove('nomv'); }); } };
   }));
+
+  // ---------- Nachgeben am Rand ----------
+  // Passt alles auf den Bildschirm oder ist man am Ende angekommen, dehnt sich die Seite vom Rand aus und federt zurück, wie auf Android.
+  // So antwortet jede Seite auf den Finger, auch wenn es nichts zu scrollen gibt.
+  drag(document, (e, t) => {
+    if (RM.matches || e.target.closest('.ruler, .tabbar, .runbar') || e.target === document.activeElement && e.target.matches('input, textarea')) return null;
+    const box = e.target.closest('.sheet, .asheet, .full, .rp-story'); if (!box && e.target.closest('.sheetbg')) return null;
+    const el = !box ? page() : box.matches('.sheet.big') ? box.querySelector(':scope > section:not([hidden])') : box; if (!el) return null;
+    const sc = box || document.scrollingElement, down = !(box && (box.matches('.rp-story') || box.closest('.sheetbg') && pulls(box, t)));   // dort schließt Herunterziehen
+    const edge = s => s > 0 ? down && sc.scrollTop <= 0 : sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1;
+    let on = 0, from = 0, last = 0;
+    return { axis: 'y', move(d) {
+        const s = Math.sign(d - last); if (!on && s && edge(s)) { on = s; from = last; el.style.transformOrigin = s > 0 ? '50% 0' : '50% 100%'; }
+        last = d; const x = (d - from) * on; if (x <= 0) on = 0;
+        el.style.transform = on ? `scaleY(${(1 + .08 * (1 - Math.exp(-x / 260))).toFixed(4)})` : ''; },
+      end() { const a = el.style.transform; if (!a) return; el.style.transform = ''; el.animate([{ transform: a }, { transform: 'none' }], { duration: 420, easing: EASE }); } };
+  });
 
   // Finger auf einem Diagramm: seitlich ziehen zeigt den Wert je Balken, senkrecht scrollt weiter
   let tip = null, on = null, last = -1;
@@ -91,7 +109,7 @@ const Nav = (() => {
 
   // Ganze Karte antippbar, wenn sie einen Pfeil hat. Der Pfeil bleibt der Knopf für Vorlesefunktion und Tastatur.
   document.addEventListener('click', e => {
-    const d = e.target.closest('[data-scrub]'); if (d) { scrub(d, e.clientX); hideTip(1800); return; }   // Antippen zeigt den Wert
+    const d = e.target.closest('[data-scrub]'); if (d) { if (d.dataset.wk == null || !pgShowWeek(d, e.clientX)) { scrub(d, e.clientX); hideTip(1800); } return; }   // Antippen zeigt den Wert, bei den Wochen gleich die ganze Woche
     const c = e.target.closest('.otile'); if (!c || e.target.closest('button, a, input, select, summary')) return;
     const a = c.querySelector(':scope > .ohead > .oarrow'); if (a) a.click();
   });

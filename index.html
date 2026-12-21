@@ -114,14 +114,14 @@
   .group + .group { margin-top: 16px; }
   .cell { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 12px 20px; background: transparent; color: var(--text);
     border: 0; border-radius: 0; font: 16px var(--font); text-align: left; box-shadow: none; position: relative; }
-  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .prof + .prof::before, .sensor + .sensor::before {
+  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .sensor + .sensor::before {
     content: ""; position: absolute; top: 0; left: 20px; right: 0; height: 1px; background: var(--line); z-index: 3; }
-  .swrow, .rk, .prof, .sensor { position: relative; }
+  .swrow, .rk, .sensor { position: relative; }
   .cell.tint { color: var(--tint); font-weight: 500; }
   a.cell { text-decoration: none; }
   .cell.destr { color: var(--bad); font-weight: 500; }
   .cell .grow { flex: 1; min-width: 0; }
-  .cell .chev { width: 8px; height: 14px; flex: none; stroke: var(--dim); }
+  .cell .chev, .trow .chev, .pg-dr .chev { width: 8px; height: 14px; flex: none; stroke: var(--dim); }
   .cell .val2 { color: var(--dim); }
   .cell:active { background: var(--card2); opacity: 1; transform: none; }
   /* Knöpfe: Pillen wie auf der Website, beim Drücken federnd */
@@ -350,13 +350,7 @@
   #learn .grid button:disabled { opacity: .35; }
   #learn .start { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; text-align: center; }
   /* Profile */
-  .prof { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: transparent; }
-  .prof .info { font: 13px/1.45 var(--font); }
   .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--acc2); color: var(--bg); font: var(--num-st) var(--num-w) 17px var(--font); flex: none; }
-  .prof .name { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-  .prof.active .name::after { content: ""; width: 16px; height: 16px; flex: none; background: var(--acc2);
-    -webkit-mask: var(--ic-check) center / contain no-repeat; mask: var(--ic-check) center / contain no-repeat; }
-  .prof button.small { min-height: 32px; }
   /* Segment-Umschalter mit gleitender Markierung */
   .seg { display: flex; background: var(--card); box-shadow: var(--hi), 0 0 0 1px var(--edge); border-radius: 999px; padding: 4px; margin: 0 0 12px; }
   .seg.sm { background: none; box-shadow: none; padding: 0; gap: 6px; justify-content: flex-start; }
@@ -503,7 +497,7 @@
   .group { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
   .group + .group { margin-top: 22px; }
   .cell { padding: 12px 0; min-height: 52px; }
-  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .prof + .prof::before { left: 0; }
+  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before { left: 0; }
   .cell:active { background: var(--s1); }
   .swfront { background: var(--c1); }   /* v0.33: gleiche Fläche wie die runde Gruppe */
   .tiles { gap: 14px; }
@@ -956,7 +950,7 @@
   @media (max-width: 359px) { .heronum .num.xl, #live .heronum .num.xl { font-size: 120px; } .v2 { font-size: 40px; } .ladder { height: 220px; } .ladder.tall { height: 240px; } }
   @media (prefers-reduced-motion: reduce) { .ladder i { transition: none; } .ldot, .sd i.wait { animation: none; } }
   /* Tippflächen mindestens 44 hoch (Apple 44 pt, Android 48 dp). Wo das Aussehen gleich bleiben soll, wächst nur die unsichtbare Fläche. */
-  button.small, .prof button.small, .seg button, .seg.sm button, button.link, .mcal .mh button { min-height: 44px; }
+  button.small, .seg button, .seg.sm button, button.link, .mcal .mh button { min-height: 44px; }
   .trow select, td select { min-height: 44px; padding-top: 0; padding-bottom: 0; }
   .mcal .d { height: 40px; }
   .mcal button.d::before { top: 5px; bottom: 5px; }
@@ -1083,7 +1077,7 @@
   .pg-tab .pg-tr.hd { font-size: 12px; color: var(--t3); padding-bottom: 6px; }
   .pg-tab .pg-tr span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .pg-tab .pg-tr small { font-size: 11.5px; color: var(--t3); white-space: nowrap; }
-  .pg-tab .pg-tr .pg-d { font-size: 11px; padding: 1px 6px; }
+  .pg-tab .pg-tr .pg-d { font-size: 11px; padding: 1px 6px; align-self: flex-start; }
   .pg-wnav { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 10px; }
   .pg-wnav button { background: none; color: var(--tint); font-size: 26px; min-width: 44px; min-height: 44px; border: 0; }
   .pg-wnav button:disabled { color: var(--t3); opacity: .4; }
@@ -1187,8 +1181,8 @@
   .ohead .lbl { font: 600 15px var(--font) !important; white-space: nowrap; } #pAvgT { font-size: 15px; }
   .seg.rng { margin: 0; flex: none; } .seg.sm.rng button { min-height: 36px; padding: 0 10px; text-decoration: none; border-radius: 12px; color: var(--t2); } .seg.sm.rng button[aria-selected="true"] { background: var(--c2); color: var(--fg); text-decoration: none; }
   /* Das Blatt */
-  #sh { z-index: 4; } .sheet.big { height: calc(100dvh - 12px - var(--sat, env(safe-area-inset-top))); max-height: none; padding-top: 0; border-radius: 26px 26px 0 0; background: var(--pg); overflow-x: hidden; overscroll-behavior: contain; }
-  :root:not(.light) .sheet.big { background: #0c0c0d; }
+  #sh { z-index: 4; } .sheet.big { height: calc(100dvh - 12px - var(--sat, env(safe-area-inset-top))); max-height: none; padding-top: 0; border-radius: 26px 26px 0 0; --sb: var(--pg); background: var(--sb); overflow-x: hidden; overscroll-behavior: contain; }
+  :root:not(.light) .sheet.big { --sb: #0c0c0d; }
   .sheet.big::before { display: none; } .sheet.big > section { padding-bottom: 12px; } .sheet.big > section > .hint:last-child { margin-bottom: 0; } [data-sh="set"] { margin-bottom: -10px; }
   .shbar { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 0 -16px 6px; padding: 12px 16px 8px; background: inherit; }
   .shbar::before { content: ""; position: absolute; left: 50%; top: 5px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--c3); }
@@ -1211,7 +1205,20 @@
   .fd > summary b { display: block; font-weight: 600; } .fd > summary small { color: var(--t2); font-size: 13px; }
   .srow { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 16px; min-height: 48px; font-size: 16px; } .srow .seg { margin: 0; border: 0; background: var(--c2); border-radius: 12px; padding: 2px; } .srow .seg button { min-height: 34px; padding: 0 11px; font-size: 13px; border: 0; border-radius: 10px; } .srow .seg button[aria-selected="true"] { background: var(--c3); color: var(--fg); border: 0; }
   #setVals .cmn b { font: 300 26px/1.2 var(--font); } #setVals .cmn small { font-size: 12px; } #setVals [aria-expanded="true"] { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } .ver { font-variant-numeric: tabular-nums; }
+  /* Profil: Namen zum Wechseln, das Formular nimmt den Platz der Karte ein */
+  #pList { margin: 0 0 10px; } #pList button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 6px; border-radius: 22px; background: var(--c1); font-size: 15px; } #pList button[aria-selected="true"] { background: var(--fg); }
+  #pList .av { width: 32px; height: 32px; font: 600 14px var(--font); background: var(--c2); color: var(--fg); } #pList [aria-selected="true"] .av { background: var(--ink); }
+  #pList [data-p=""] { position: sticky; right: 0; box-shadow: 0 0 0 8px var(--sb); }   /* „Neu“ bleibt zu sehen, wenn die Namen scrollen */
+  #pNew { padding: 0 16px 4px; } #pNew button { margin: 14px 0 10px; } #pDel { padding: 0; }
+  /* Zeilen, die ihr Training öffnen */
+  button.trow { width: 100%; text-align: left; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; } button.trow + .trow { border-top: 1px solid var(--line); }
+  .pg-tab .pg-tr { grid-template-columns: 1.3fr 1fr .75fr 1.3fr 10px; padding-left: 0; padding-right: 0; } .pg-mo > summary.pg-tr { min-height: 0; font-size: 15px; } .pg-mo > summary::after { align-self: center; } .pg-mo > .fdb { padding: 0 0 6px; } .pg-mo + .pg-mo { border-top: 1px solid var(--hair); }
+  .pg-dl .pg-dr { grid-template-columns: 1fr 1.4fr 8px; gap: 0 12px; padding-left: 0; padding-right: 0; } button.pg-dr { width: 100%; text-align: left; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; } .sk-week button { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; }
+  button.tc { border: 0; text-align: left; color: inherit; font: inherit; display: block; min-height: 0; } button.tc[aria-expanded="true"] { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } .tg + .exp { margin-top: 12px; }
+  /* Die Dehnung am Rand macht motion.js, sonst käme die vom Browser dazu */
+  @media (pointer: coarse) { html, .sheet, .asheet, .full { overscroll-behavior-y: none !important; } }
   /* Ladder */
+  button.gap { width: 100%; text-align: left; border: 0; color: inherit; font: inherit; } .rlad .pin[data-who]:active { opacity: .6; }
   .gap { display: flex; align-items: center; gap: 12px; } .gap b { display: block; font-size: 16px; font-weight: 600; } .gap small { color: var(--t2); font-size: 13px; } .gap .num { font-size: 40px; }
   #rankLadder { height: clamp(280px, calc(var(--free) - 380px), 520px); margin-bottom: 10px; } button.cn { border: 0; min-height: 0; position: relative; } button.cn::after { content: ""; position: absolute; inset: -9px -4px; } .rlad button.cn[aria-pressed="true"] { outline: 1.5px solid var(--fg); } .rlad .ago { color: var(--t2); font-size: 11px; white-space: nowrap; } .rlad .cv small { font-size: 12px; color: var(--t2); } .rlad .pin.me { z-index: 1; }
   /* JumpersLab */
@@ -1322,7 +1329,7 @@
     </div>
     <p id="rankHint" class="foot"></p>
     <div id="rankLadder" class="otile rlad"></div>
-    <section id="rankGap" class="otile gap" aria-live="polite" hidden><span class="grow"><b id="rankGapT"></b><small>Tippe auf einen Namen</small></span><span class="cmn"><span id="rankGapN" class="num"></span><small id="rankGapU"></small></span></section>
+    <button id="rankGap" class="otile gap" aria-live="polite" hidden><span class="grow"><b id="rankGapT"></b><small>Antippen: nächste Person</small></span><span class="cmn"><span id="rankGapN" class="num"></span><small id="rankGapU"></small></span></button>
     <div class="demohide"><h2>Freunde</h2>
     <div id="rankList" class="group"></div></div>
     <p id="rankFoot" class="foot"></p>
@@ -1424,18 +1431,15 @@
 
     <!-- Einstellungen: zu passt alles auf einen Bildschirm, aufgeklappt ist immer nur eine Zeile -->
     <section data-sh="set" hidden>
-      <div class="group fds">
-<details name="set" id="fdProf" class="fd"><summary><span id="profAv" class="av" aria-hidden="true"></span><span class="grow"><b id="profName"></b><small>Profil wechseln oder neu anlegen</small></span></summary><div class="fdb">
-<label class="field"><span>Name</span><input id="inName" class="wide" type="text" maxlength="30"></label>
-<div id="pList"></div>
-<details id="fdNew" class="fd"><summary>Neues Profil</summary><div class="fdb">
+      <div id="pList" class="chips" role="tablist" aria-label="Profil"></div>
+      <div id="pNew" class="group" hidden>
 <label class="field"><span>Name</span><input id="pNewName" class="wide" type="text" maxlength="30" autocomplete="off"></label>
 <label class="field"><span>Körpergewicht</span><input id="pNewMass" type="number" min="30" max="200" step="0.5" inputmode="decimal"><span class="unit">kg</span></label>
 <label class="field"><span>Körpergröße</span><input id="pNewHeight" type="number" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
-<button id="pCreate" class="cell tint">Profil anlegen</button></div></details>
+<button id="pCreate" class="wide">Profil anlegen</button>
 <p class="hint">Jedes Profil hat eigene Trainings, eigene Einstellungen und eine eigene Sprungerkennung. Nichts wird zwischen Profilen gemischt.</p>
-</div></details>
       </div>
+      <div id="pCard">
       <div id="setVals" class="row3">
         <button class="tl" data-rul="inHeight" aria-expanded="false"><span class="tlb">Größe</span><span class="cmn"><b id="vHeight"></b><small>cm</small></span></button>
         <button class="tl" data-rul="inMass" aria-expanded="false"><span class="tlb">Gewicht</span><span class="cmn"><b id="vMass"></b><small>kg</small></span></button>
@@ -1443,13 +1447,21 @@
       </div>
       <div id="setRul" class="otile" hidden><div class="ruler" hidden><input id="inHeight" type="range" min="120" max="230" aria-label="Körpergröße"></div><div class="ruler" hidden><input id="inMass" type="range" min="30" max="200" aria-label="Körpergewicht"></div><div class="ruler" hidden><input id="inWeekGoal" type="range" min="1" max="14" aria-label="Wochenziel"></div><p id="setRulH" class="hint"></p></div>
       <div class="group fds">
-<div class="srow"><span class="grow">Aussehen</span><div id="lookSeg" class="seg" role="tablist" aria-label="Aussehen"><button data-look="auto" role="tab" aria-label="Automatisch">Auto</button><button data-look="light" role="tab">Hell</button><button data-look="dark" role="tab">Dunkel</button></div></div>
-<div class="srow"><span class="grow">Sprache</span><div id="langSeg" class="seg" role="tablist" aria-label="Sprache"><button data-lang="auto" role="tab" aria-label="Automatisch">Auto</button><button data-lang="de" role="tab" lang="de">Deutsch</button><button data-lang="en" role="tab" lang="en">English</button></div></div>
-<div class="srow"><span class="grow">Bericht</span><div id="reportSeg" class="seg" role="tablist" aria-label="Bericht"><button data-rep="story" role="tab">Story</button><button data-rep="page" role="tab">Seite</button></div></div>
+<details name="set" id="fdProf" class="fd"><summary><span class="grow">Name, Position, Ziel</span></summary><div class="fdb">
+<label class="field"><span>Name</span><input id="inName" class="wide" type="text" maxlength="30"></label>
+<label class="field"><span>Position</span>
+<select id="inPos"><option value="">keine Angabe</option><option>Außenangriff</option><option>Diagonal</option><option>Mittelblock</option><option>Zuspiel</option><option>Libero</option></select></label>
+<label class="field"><span>Ziel</span><textarea id="inGoal" rows="2" maxlength="300" placeholder="z. B. höher springen"></textarea></label>
+<label class="field"><span>Trainingstage</span><input id="inDays" class="wide" type="text" maxlength="80" placeholder="z. B. Mo, Mi, Sa Spiel"></label>
+<p class="hint">Position, Ziel und Trainingstage stehen im Text von „Daten für KI teilen“. Die App schickt nichts weg.</p>
+<button id="pDel" class="cell destr">Profil löschen</button>
+</div></details>
       </div>
+      </div>
+      <h3>Messen</h3>
       <div class="group fds">
 <button id="btnSensors" class="cell"><span class="grow">Sensoren</span><span id="sensSum" class="val2"></span></button>
-<details name="set" id="fdMeas" class="fd"><summary><span class="grow">Messung</span></summary><div class="fdb">
+<details name="set" id="fdMeas" class="fd"><summary><span class="grow">Kalibrieren, Schrittlänge</span></summary><div class="fdb">
 <button id="btnCalSensors" class="cell tint">Sensoren kalibrieren</button>
 <p id="calFoot" class="hint">Einmal stampfen, still stehen, mit jeder Fußspitze hinter dir auftippen. Braucht Firmware v3.5.</p>
 <label class="field"><span>Schrittlänge</span><input id="inStep" type="text" inputmode="decimal" autocomplete="off"><span class="unit">m</span></label>
@@ -1458,13 +1470,11 @@
 <label class="field"><span>Landung tiefer als Absprung</span><input id="inDrop" type="text" inputmode="decimal" autocomplete="off"><span class="unit">cm</span></label>
 <p class="hint">Ausgleich für die Landung mit gebeugten Beinen. 5 cm ist der Mittelwert aus einer Studie mit 27 Personen (Yamashita u. a. 2020), 0 schaltet ihn aus.</p>
 </div></details>
-<details name="set" id="fdAI" class="fd"><summary><span class="grow">Angaben für die KI</span></summary><div class="fdb">
-<label class="field"><span>Position</span>
-<select id="inPos"><option value="">keine Angabe</option><option>Außenangriff</option><option>Diagonal</option><option>Mittelblock</option><option>Zuspiel</option><option>Libero</option></select></label>
-<label class="field"><span>Ziel</span><textarea id="inGoal" rows="2" maxlength="300" placeholder="z. B. höher springen"></textarea></label>
-<label class="field"><span>Trainingstage</span><input id="inDays" class="wide" type="text" maxlength="80" placeholder="z. B. Mo, Mi, Sa Spiel"></label>
-<p class="hint">Stehen im Text von „Daten für KI teilen“. Die App schickt nichts weg.</p>
-</div></details>
+      </div>
+      <h3>App</h3>
+      <div class="group fds">
+<div class="srow"><span class="grow">Aussehen</span><div id="lookSeg" class="seg" role="tablist" aria-label="Aussehen"><button data-look="auto" role="tab" aria-label="Automatisch">Auto</button><button data-look="light" role="tab">Hell</button><button data-look="dark" role="tab">Dunkel</button></div></div>
+<div class="srow"><span class="grow">Bericht</span><div id="reportSeg" class="seg" role="tablist" aria-label="Bericht"><button data-rep="story" role="tab">Story</button><button data-rep="page" role="tab">Seite</button></div></div>
 <details name="set" id="fdData" class="fd"><summary><span class="grow">Daten und Sicherung</span><span id="setDataDue" class="val2"></span></summary><div class="fdb">
 <button id="btnExport" class="cell tint">Daten für KI teilen</button>
 <p class="hint">Deine Trainings der letzten 4 Wochen als Text mit fertigem Prompt, für die KI deiner Wahl.</p>
@@ -1505,9 +1515,9 @@
   <div id="onb1" class="ostep">
     <div class="mid">
       <div class="brandmark"><svg viewBox="-2863 -855 6485 1178" aria-label="Faltum" role="img"><g transform="translate(-3083.6,-834.8) scale(17.223)"><path d="M62,0 L154,0 L138,19 L64,19 C48,19 35,21 19.65,37.01 Q14.79,37.64 16.35,32.99 C21,20 32,0 62,0 Z"/><path d="M60,29 L120,29 L104,48 L62,48 C46,48 33,50 17.65,66.01 Q12.79,66.64 14.35,61.99 C19,49 30,29 60,29 Z"/></g><path d="M519 -702V-565H233V-417H447V-284H233V0H62V-702ZM821 -566Q880 -566 924.5 -542.0Q969 -518 993 -479V-558H1164V0H993V-79Q968 -40 923.5 -16.0Q879 8 820 8Q752 8 696.0 -27.5Q640 -63 607.5 -128.5Q575 -194 575 -280Q575 -366 607.5 -431.0Q640 -496 696.0 -531.0Q752 -566 821 -566ZM871 -417Q820 -417 784.5 -380.5Q749 -344 749 -280Q749 -216 784.5 -178.5Q820 -141 871 -141Q922 -141 957.5 -178.0Q993 -215 993 -279Q993 -343 957.5 -380.0Q922 -417 871 -417ZM1459 -740V0H1288V-740ZM1894 -145V0H1807Q1714 0 1662.0 -45.5Q1610 -91 1610 -194V-416H1542V-558H1610V-694H1781V-558H1893V-416H1781V-192Q1781 -167 1793.0 -156.0Q1805 -145 1833 -145ZM2540 -558V0H2369V-76Q2343 -39 2298.5 -16.5Q2254 6 2200 6Q2136 6 2087.0 -22.5Q2038 -51 2011.0 -105.0Q1984 -159 1984 -232V-558H2154V-255Q2154 -199 2183.0 -168.0Q2212 -137 2261 -137Q2311 -137 2340.0 -168.0Q2369 -199 2369 -255V-558ZM3602 -326V0H3432V-303Q3432 -357 3403.5 -386.5Q3375 -416 3325 -416Q3275 -416 3246.5 -386.5Q3218 -357 3218 -303V0H3048V-303Q3048 -357 3019.5 -386.5Q2991 -416 2941 -416Q2891 -416 2862.5 -386.5Q2834 -357 2834 -303V0H2663V-558H2834V-488Q2860 -523 2902.0 -543.5Q2944 -564 2997 -564Q3060 -564 3109.5 -537.0Q3159 -510 3187 -460Q3216 -506 3266.0 -535.0Q3316 -564 3375 -564Q3479 -564 3540.5 -501.0Q3602 -438 3602 -326Z"/></svg></div>
-      <h1 class="hero-q">How high do you really jump?</h1>
+      <h1 class="hero-q">Wie hoch springst du wirklich?</h1>
     </div>
-    <div class="bottom"><button id="oGo1" class="wide">Find out</button></div>
+    <div class="bottom"><button id="oGo1" class="wide">Herausfinden</button></div>
   </div>
 
   <div id="onb2" class="ostep" hidden>
@@ -1743,16 +1753,16 @@
 <div id="toast"></div>
 
 
-<script src="i18n-en.js?v=0.41"></script>
-<script src="i18n.js?v=0.41"></script>
+<script src="i18n-en.js?v=0.41b"></script>
+<script src="i18n.js?v=0.41b"></script>
 <script src="variant.js"></script>
 <script src="native.js"></script>
-<script src="lab.js?v=0.41"></script>
-<script src="motion.js?v=0.41"></script>
-<script src="app.js?v=0.41"></script>
-<script src="workout.js?v=0.41"></script>
-<script src="progress.js?v=0.41"></script>
-<script src="cards.js?v=0.41"></script>
-<script src="report.js?v=0.41"></script>
+<script src="lab.js?v=0.41b"></script>
+<script src="motion.js?v=0.41b"></script>
+<script src="app.js?v=0.41b"></script>
+<script src="workout.js?v=0.41b"></script>
+<script src="progress.js?v=0.41b"></script>
+<script src="cards.js?v=0.41b"></script>
+<script src="report.js?v=0.41b"></script>
 </body>
 </html>

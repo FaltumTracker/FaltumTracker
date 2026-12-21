@@ -3,10 +3,13 @@
 // Die App schreibt ihre Texte weiter auf Deutsch. Ist Englisch gewählt, übersetzt diese Datei jeden Text,
 // der auf dem Bildschirm landet (Textknoten, aria-label, placeholder, title, alt, Dialoge, Canvas),
 // über die Tabelle in i18n-en.js. So bleibt der übrige Code unverändert.
+// Seit 21.12.2026 ist die App nur Deutsch (Max): Englisch war noch halb fertig. ENGLISCH = true holt die Wahl zurück, dann fehlt noch
+// die Zeile „Sprache“ in den Einstellungen. Neue Texte weiter in i18n-en.js eintragen, die Swift-Tests prüfen das.
 // Wahl: localStorage 'ft_lang' = 'auto' | 'de' | 'en'. Auto: Handy auf Deutsch -> Deutsch, sonst Englisch.
 // Ein Text ohne Eintrag bleibt Deutsch. Fehlende Einträge findet scripts/i18n-check (siehe BESCHREIBUNG.txt).
 const LANG_PREF = (() => { try { return localStorage.getItem('ft_lang') || 'auto'; } catch { return 'auto'; } })();
-const LANG = LANG_PREF === 'de' || LANG_PREF === 'en' ? LANG_PREF
+const ENGLISCH = false;
+const LANG = !ENGLISCH ? 'de' : LANG_PREF === 'de' || LANG_PREF === 'en' ? LANG_PREF
   : (navigator.languages && navigator.languages[0] || navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
 const LOC = LANG === 'en' ? 'en-GB' : 'de-DE';
 document.documentElement.lang = LANG;
