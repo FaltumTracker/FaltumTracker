@@ -3023,7 +3023,7 @@ function leaveTeam() {
 // ---------- Blatt „Freunde und Teams“ ----------
 function drawRankPlus() {
   const b = rankBoard(); $('rCode').textContent = b ? fmtCode(b.me.friendCode) : '…';
-  if (document.activeElement !== $('rNameIn')) $('rNameIn').value = profile.rank ? profile.rank.name || profile.name : '';
+  if (document.activeElement !== $('rNameIn') && $('rNameF').querySelector('.ferr').hidden) $('rNameIn').value = profile.rank ? profile.rank.name || profile.name : '';
 }
 function openRankPlus() {
   haptic('light'); document.querySelectorAll('[data-sh="rplus"] details').forEach(d => { d.open = false; }); document.querySelectorAll('[data-sh="rplus"] .ferr').forEach(x => { x.hidden = true; });
@@ -3067,7 +3067,7 @@ function rankForm(id, run) {
   i.addEventListener('input', () => { err.hidden = true; });
   f.onsubmit = async e => {
     e.preventDefault(); if (b.disabled) return; haptic('light'); b.disabled = true; err.hidden = true;
-    try { await run(i.value.trim()); i.value = ''; i.blur(); if (sheet) drawSheet(); } catch (x) { err.textContent = x.message; err.hidden = false; }
+    try { await run(i.value.trim()); i.value = ''; i.blur(); if (sheet) drawSheet(); } catch (x) { err.textContent = x.message; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
     b.disabled = false;
   };
 }
@@ -3441,7 +3441,8 @@ async function init() {
   ['pNewName', 'pNewMass', 'pNewHeight'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') createProfile(); });
   $('lBtnConnect').disabled = $('btnConnect').disabled;
   $('btnSensors').onclick = () => openConnect(false);
-  window.addEventListener('resize', () => { if (sheet && sheet !== 'set') drawSheet(); if (tab === 'prog') renderProgress(); if (tab === 'rank') renderRank(); });
+  window.addEventListener('resize', () => { if (sheet && sheet !== 'set') drawSheet(); if (tab === 'prog') renderProgress(); if (tab === 'rank') renderRank();
+    const a = document.activeElement; if (a?.matches('input, textarea')) (a.closest('form') || a).scrollIntoView({ block: 'nearest' }); });   // Tastatur auf: das Feld samt Knopf bleibt darüber
   setInterval(() => {
     $('sessTime').textContent = session ? fmtDur(durOf(session)) : '00:00';
     renderRunBar();
