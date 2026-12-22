@@ -30,7 +30,11 @@ Die Demo lässt sich zum Startbildschirm hinzufügen und läuft dann auch ohne I
 
 ## Datenschutz
 
-Kein Konto, keine Cloud: Die Demo fragt nicht nach deinem Namen und speichert Trainings nur in deinem Browser. Mehr dazu in der [Datenschutzerklärung](https://faltumtracker.de/#datenschutz).
+Kein Konto, keine Cloud: Die Demo fragt nicht nach deinem Namen und speichert Trainings nur in deinem Browser. Mehr dazu in der [Datenschutzerklärung](https://faltumtracker.de/datenschutz) und im [Impressum](https://faltumtracker.de/impressum). Sicherheitslücken bitte wie in [SECURITY.md](SECURITY.md) melden.
+
+## Rechte
+
+© 2026 FaltumTracker. Der Code liegt offen, damit GitHub Pages ihn ausliefern kann. Er steht unter keiner freien Lizenz. Die Schrift Inter gehört The Inter Project Authors und steht unter der [SIL Open Font License 1.1](fonts/Inter-OFL.txt).
 
 ## Repos
 
