@@ -1130,7 +1130,6 @@ function markSvg() {
     `<path class="${markCls('L')}" d="${MARK_D[0]}"/><path class="${markCls('R')}" d="${MARK_D[1]}"/></svg>`;
 }
 const ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-const ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
 // Verbunden, aber stumm: Verbindung neu aufbauen
 function watchdog() {
@@ -1265,10 +1264,14 @@ function problemText() {
     `Faltum ${document.querySelector('.ver').textContent}, ${NATIVE ? 'App' : 'Web-App'}`, 'Gerät: ' + navigator.userAgent, `Bildschirm: ${innerWidth} × ${innerHeight}`,
     'Sensor links: ' + s('L'), 'Sensor rechts: ' + s('R'), 'Training: ' + (session ? `läuft seit ${fmtDur(durOf(session))}, ${nJ(jumpsOf(session).length)}` : 'keins'), 'Zeit: ' + new Date().toLocaleString('de-DE')].join('\n');
 }
-function openExport(problem = false) {
-  $('exportText').value = problem ? problemText() : T.lines(buildExport());
-  $('expT').textContent = problem ? 'Problem melden' : 'Daten für deine KI'; $('exportText').setAttribute('aria-label', problem ? 'Text zum Problem' : 'Text für die KI');
-  $('expKi').hidden = problem; $('expPr').hidden = !problem;
+// was: 'ki', 'problem' oder 'meldung' (Person aus der Ladder, Text kommt mit)
+function openExport(was = 'ki', text) {
+  const t = { ki: ['Daten für deine KI', 'Text für die KI'], problem: ['Problem melden', 'Text zum Problem'], meldung: ['Melden', 'Text zur Meldung'] }[was];
+  $('exportText').value = text || (was === 'problem' ? problemText() : T.lines(buildExport()));
+  $('expT').textContent = t[0]; $('exportText').setAttribute('aria-label', t[1]);
+  $('expKi').hidden = was !== 'ki'; $('expPr').hidden = was === 'ki'; $('expRegeln').hidden = was !== 'meldung';
+  $('expPr').textContent = was === 'meldung' ? 'Schreib dazu, was nicht in Ordnung ist, und schick den Text an info@faltumtracker.de. Wir prüfen jede Meldung. Die App schickt nichts von selbst.'
+    : 'Schreib in den Text, was passiert ist, und schick ihn an info@faltumtracker.de. Name und Trainings stehen nicht drin. Die App schickt nichts von selbst.';
   $('exportShare').hidden = !(NATIVE || navigator.share);
   $('exportBg').hidden = false;
 }
@@ -1398,7 +1401,7 @@ const INFO = {
           'Blocksprung, gleiche Studie: 49,1 cm (erste Liga), 46,9 cm (zweite Liga).',
           'Frauen, erste portugiesische Liga (beste Gruppe): Angriffssprung 43 cm, Blocksprung 36 cm.',
           'Profis im Maximaltest mit Anlauf, gemessen mit VERT an der Hüfte: Männer 92,5 cm, Frauen 70,4 cm.'],
-    note: 'Die Studien messen mit verschiedenen Methoden. VERT lag in einer Prüfung im Schnitt 5,5 cm daneben. Die Zahlen sind deshalb nur grob mit deinen vergleichbar.',
+    note: 'Die Studien messen mit verschiedenen Methoden. In einer Prüfung lag ein anderer Sprungsensor im Schnitt 5,5 cm daneben. Die Zahlen sind deshalb nur grob mit deinen vergleichbar.',
     src: 'Sattler u. a. (zitiert in Pawlik & Mroczek 2023, Scientific Reports); Studie zu Spielerinnen in Portugal (PMC7052714); Biology of Sport 43/2026; Skazalski u. a. 2018' },
   avg: { t: 'Schnitt der Sprunghöhe', get: r => r.avg, fmt: v => nf(v) + ' cm',
     what: 'Durchschnitt aller Sprünge in diesem Training, egal ob Angriff, Block oder Aufschlag. Berechnet wie der beste Sprung, absolut also noch nicht geprüft.',
@@ -2509,7 +2512,7 @@ async function activateProfile(id) {
   }
   if (session) requestWakeLock();
   applyTheme(p.theme); fillSettings(); renderAll(); renderProfiles();
-  rankErr = null; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
+  rankErr = rankView = rankWho = null; rankTry = false; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
 }
 
 async function createProfile() {
@@ -2549,15 +2552,15 @@ async function deleteProfile(p) {
     (token ? ' Sein Ranglisten-Konto wird auf dem Server mitgelöscht.' : '') + ' Das lässt sich nicht rückgängig machen.')) return;
   // Ranglisten-Konto zuerst auf dem Server löschen. Sonst bliebe es dort, bis es nach 12 Monaten ohne Nutzung verfällt.
   if (token) {
-    try { await api('deleteAccount', { token }, false); }
+    try { await api('deleteAccount', { token }); }
     catch (e) {
-      if (e.code !== 'auth' && !confirm(apiMsg(e) + ' Profil trotzdem löschen? Das Ranglisten-Konto bleibt dann auf dem Server, bis es nach 12 Monaten ohne Nutzung von selbst gelöscht wird.')) return;
+      if (e.code !== 'auth' && !confirm(e.message + ' Profil trotzdem löschen? Das Ranglisten-Konto bleibt dann auf dem Server, bis es nach 12 Monaten ohne Nutzung von selbst gelöscht wird.')) return;
     }
   }
   for (const s of mine) { try { await dbDelSession(s.id); } catch {} }
   try { await dbSetKV('current:' + p.id, null); } catch {}
   allSaved = allSaved.filter(s => s.profileId !== p.id);
-  profiles = profiles.filter(x => x !== p); saveProfiles();
+  profiles = profiles.filter(x => x !== p); saveProfiles(); localStorage.removeItem('ft_board:' + p.id);
   if (profile === p) {
     profile = null; settings = { mass: 75, stepLen: 0.6, landDrop: 5 };
     if (profiles.length) await activateProfile(profiles[0].id);
@@ -2791,17 +2794,19 @@ async function importBackup(file) {
 }
 
 // ======================================================================
-// Rangliste über den Faltum-Server: Freunde und Teams, gleicht sich selbst ab
-// Hochgeladen werden nur Name, Farbschema, Rekord, Top 5 (30 Tage) und Sprünge (7 Tage).
+// Ladder über den Faltum-Server: Freunde und Teams, gleicht sich selbst ab
+// Hochgeladen werden nur Name, Bestwert, Top 5 (30 Tage) und Sprünge (7 Tage).
 // Jedes Profil hat sein eigenes Konto (geheimer Schlüssel in profile.rank.token).
 // ======================================================================
 const API_URL = 'https://faltumtracker.de/api/index.php';
+const RANK_LIVE = NATIVE;   // Die Web-App bleibt eine Vorschau und lädt nichts hoch
 let rankMetric = loadLS('ft_rankMetric', 'best');
-let rankBusy = false, rankLastSync = 0, rankErr = null;
+let rankBusy = null, rankLastSync = 0, rankErr = null;   // rankBusy: das Profil, das gerade abgleicht
+let rankView = null, rankWho = null, rankOpen = null, rankTry = false;   // Team (null = Freunde), Person im Vergleich, offene Zeile der Liste, „Mitmachen“ in der Demo
 const METRIC = {
-  best: { unit: 'cm', d: 1, hint: 'Höchster Sprung, den der Sensor gemessen hat.' },
-  top5: { unit: 'cm', d: 1, hint: 'Schnitt der fünf höchsten Sprünge in 30 Tagen.' },
-  j7:   { unit: '', d: 0, hint: 'Sprünge in den letzten 7 Tagen.' }
+  best: { t: 'Bestwert', unit: 'cm', d: 1, hint: 'Höchster Sprung, den der Sensor gemessen hat.' },
+  top5: { t: 'Top 5', unit: 'cm', d: 1, hint: 'Schnitt der fünf höchsten Sprünge in 30 Tagen.' },
+  j7:   { t: 'Sprünge', unit: '', d: 0, hint: 'Sprünge in den letzten 7 Tagen.' }
 };
 const API_ERR = {
   rate_limited: 'Zu viele Versuche. Probier es in einer Stunde nochmal.',
@@ -2809,15 +2814,16 @@ const API_ERR = {
   self: 'Das ist dein eigener Code.',
   full: 'Du hast das Limit erreicht (200 Freunde, 10 Teams).',
   team_full: 'Das Team ist voll (100 Leute).',
+  lead: 'Nur wer das Team leitet, kann jemanden herausnehmen.',
   code: 'Ein Code hat 8 Zeichen, z. B. K7Q2-M9XD.',
   name: 'Bitte einen Namen eingeben (höchstens 30 Zeichen, bei Teams 40).',
-  auth: 'Dein Ranglisten-Konto gibt es auf dem Server nicht mehr.',
-  network: 'Keine Internetverbindung. Die Rangliste gleicht sich ab, sobald du wieder online bist.'
+  blocked: 'Diesen Namen nehmen wir nicht an. Such dir bitte einen anderen aus.',
+  auth: 'Dein Ladder-Konto gibt es auf dem Server nicht mehr.',
+  network: 'Keine Internetverbindung.'
 };
 // Kommt keine Antwort, obwohl das Handy online ist, liegt es am Server (z. B. Wartung), nicht an der Verbindung.
-const apiMsg = e => e && e.code === 'network' && navigator.onLine !== false
-  ? 'Der Ranglisten-Server ist gerade nicht erreichbar. Probier es später nochmal.'
-  : API_ERR[e && e.code] || 'Der Server hat gerade ein Problem. Probier es später nochmal.';
+const apiErr = code => Object.assign(new Error(code === 'network' && navigator.onLine !== false ? 'Der Server ist gerade nicht erreichbar. Probier es später nochmal.'
+  : API_ERR[code] || 'Der Server hat gerade ein Problem. Probier es später nochmal.'), { code });
 
 function myRankStats(src) {
   const all = src || rankSessions(), now = Date.now();
@@ -2829,60 +2835,74 @@ function myRankStats(src) {
 }
 
 const rankToken = () => profile && profile.rank && profile.rank.token || null;
-const boardKey = () => 'ft_board:' + (profile ? profile.id : 'none');
+const rankBoard = () => profile && loadLS('ft_board:' + profile.id, null);
+const rankPreview = () => !RANK_LIVE || DEMO && !rankToken();
+const rankTeam = b => b && b.teams.find(t => t.id === rankView) || null;
+const isBoard = b => !!b.me && Array.isArray(b.friends) && Array.isArray(b.teams);
+// Der Name gilt, wie er auf dem Server steht: Wir ändern ihn dort nach einer Meldung, oder ein zweites Handy hat ihn geändert
+function keepBoard(p, b) {
+  saveLS('ft_board:' + p.id, { me: b.me, friends: b.friends, teams: b.teams, fetched: Date.now() });
+  if (p.rank && p.rank.name !== b.me.name) { p.rank.name = b.me.name; saveProfiles(); }
+}
 
-async function api(action, data = {}, withToken = true) {
-  const body = { action, ...data };
-  if (withToken) { const t = rankToken(); if (!t) { const e = new Error('auth'); e.code = 'auth'; throw e; } body.token = t; }
+async function api(action, data = {}) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
   let res, json;
   try {
-    res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal, cache: 'no-store', credentials: 'omit' });
+    res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...data }), signal: ctl.signal, cache: 'no-store', credentials: 'omit' });
     json = await res.json();
-  } catch { const e = new Error('network'); e.code = 'network'; throw e; }
+  } catch { throw apiErr('network'); }
   finally { clearTimeout(timer); }
-  if (!res.ok || json.ok === false) { const e = new Error(json && json.error || 'server'); e.code = json && json.error || 'server'; throw e; }
+  if (!res.ok || !json || json.ok !== true) throw apiErr(json && json.error || 'server');
   return json;
 }
-
-function applyBoard(b) {
-  if (!b || !b.me) return;
-  saveLS(boardKey(), { ...b, fetched: Date.now() });
-  rankErr = null;
+// Alles, was ein Konto braucht. Die Antwort gehört dem Profil, das gefragt hat, auch wenn inzwischen ein anderes offen ist.
+async function rankCall(action, data = {}) {
+  const p = profile, token = rankToken(), mine = () => p.rank && p.rank.token === token;
+  try {
+    const b = await api(action, { ...data, token });
+    if (!isBoard(b)) throw apiErr('server');
+    if (mine()) keepBoard(p, b);
+    if (profile === p) rankErr = null;
+    return b;
+  } catch (e) {
+    if (e.code === 'auth' && mine()) dropRank(p);   // Konto wurde gelöscht oder Schlüssel ungültig
+    if (profile === p && ['auth', 'network', 'server', 'rate_limited'].includes(e.code)) rankErr = e;
+    throw e;
+  } finally { if (profile === p) rankDraw(); }
 }
-function onApiError(e) {
-  if (e.code === 'auth' && profile && profile.rank) {   // Konto wurde gelöscht oder Schlüssel ungültig
-    delete profile.rank; saveProfiles(); localStorage.removeItem(boardKey());
-  }
-  rankErr = e;
+function dropRank(p) {
+  delete p.rank; saveProfiles(); localStorage.removeItem('ft_board:' + p.id);
+  if (profile === p) { rankView = rankWho = null; rankTry = true; if (sheet === 'rplus' || sheet === 'rlist') closeSheet(); }
 }
+function rankDraw() { if (tab === 'rank') renderRank(); if (sheet === 'rplus' || sheet === 'rlist') drawSheet(); }
 
-// Werte hochladen und Rangliste holen. Ohne force höchstens einmal pro Minute.
+// Werte hochladen und Stand holen. Ohne force höchstens einmal pro Minute.
 async function rankSync(force = false) {
-  return;   // v0.34: Rangliste ist vorerst nur eine Vorschau, kein Abgleich mit dem Server
-  if (!rankToken() || rankBusy) return;
-  if (!force && Date.now() - rankLastSync < 60000) return;
-  rankBusy = true; rankLastSync = Date.now();
-  if (tab === 'rank') renderRank();
-  try {
-    const m = myRankStats();
-    applyBoard(await api('sync', { name: profile.name, theme: profile.theme || 'onyx', best: m.best, top5: m.top5, j7: m.j7 }));
-  } catch (e) { onApiError(e); }
-  rankBusy = false;
-  if (tab === 'rank') renderRank();
+  const p = profile;
+  if (!RANK_LIVE || !rankToken() || rankBusy === p || !force && Date.now() - rankLastSync < 60000) return;
+  rankBusy = p; rankLastSync = Date.now();
+  try { await rankCall('sync', myRankStats()); } catch {}   // rankCall merkt sich den Fehler
+  if (rankBusy === p) rankBusy = null;
 }
-
-async function rankJoin() {
-  if (!profile || rankBusy) return;
-  rankBusy = true; renderRank();
-  try {
-    const b = await api('register', { name: profile.name, theme: profile.theme || 'onyx' }, false);
-    profile.rank = { token: b.token, since: Date.now() }; saveProfiles();
-    applyBoard(b);
-    rankBusy = false;
-    await rankSync(true);
-  } catch (e) { rankBusy = false; toast(apiMsg(e), 5000); }
-  renderRank();
+function rankEnter(p, token, b) {
+  p.rank = { token, name: b.me.name, since: Date.now() }; saveProfiles(); keepBoard(p, b);
+  if (profile !== p) return;
+  rankErr = null; rankTry = false; haptic('success'); rankDraw(); rankSync(true);
+}
+async function rankJoin(name) {
+  const p = profile; if (!name) throw apiErr('name');
+  const b = await api('register', { name });
+  if (!/^[0-9a-f]{64}$/.test(b.token) || !isBoard(b)) throw apiErr('server');
+  rankEnter(p, b.token, b);
+}
+async function rankRestore(text) {
+  const p = profile, m = text.toLowerCase().replace(/[\s-]/g, '').match(/[0-9a-f]{64}$/);
+  if (!m) throw new Error('Der Code hat 64 Zeichen (Ziffern und a bis f).');
+  let b; try { b = await api('board', { token: m[0] }); if (!isBoard(b)) throw apiErr('server'); }
+  catch (e) { throw e.code === 'auth' ? new Error('Zu diesem Code gibt es kein Konto. Prüf ihn noch einmal.') : e; }
+  if (profile === p) closeSheet();
+  rankEnter(p, m[0], b); toast('Willkommen zurück, ' + b.me.name + '.');
 }
 
 const fmtCode = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
@@ -2893,204 +2913,180 @@ const fmtAgo = t => {
   const d = Math.floor(h / 24); return d === 1 ? 'gestern' : 'vor ' + d + ' Tagen';
 };
 
-function rankRows(list, removable) {
-  const M = METRIC[rankMetric];
-  const rows = [...list].sort((a, b) => (b[rankMetric] ?? -1) - (a[rankMetric] ?? -1));
-  let pos = 0, lastV;
-  return rows.map((r, i) => {
-    const v = r[rankMetric];
-    if (v !== lastV) pos = i + 1; lastV = v;
-    const t = { body: '#000', logo: '#fff' };
-    const sub = r.me ? 'Du' : fmtAgo(r.at);
-    return `<div class="rk${r.me ? ' me' : ''}${v != null && pos <= 3 ? ' p' + pos : ''}">
-      <span class="pos">${v == null ? '–' : pos}</span>
-      <span class="av" style="background:${t.body};color:${t.logo};box-shadow:0 0 0 1px var(--line2)">${esc((r.name || '?').charAt(0).toUpperCase())}</span>
-      <span class="grow" style="min-width:0"><div class="name">${esc(r.name)}</div><div class="info">${esc(sub)}</div></span>
-      <span class="v">${v == null ? '–' : nf(v, M.d) + (M.unit ? '<small> ' + M.unit + '</small>' : '')}</span>
-      ${removable && !r.me ? `<button class="del" data-id="${esc(r.id)}" data-name="${esc(r.name)}" aria-label="${esc(r.name)} entfernen">${ICON_X}</button>` : '<span class="del" aria-hidden="true"></span>'}
-    </div>`;
-  }).join('');
+// Die Personen der gewählten Gruppe. Eigene Werte immer frisch vom Gerät
+function rankPeople() {
+  if (rankPreview()) return [{ ...myRankStats(realSessions()), name: profile.name, me: true }, ...RANK_DEMO];   // Vorschau: auch Demo-Trainings zählen
+  const b = rankBoard(), mine = { ...myRankStats(), name: profile.rank.name || profile.name, me: true }, t = rankTeam(b);
+  return t ? t.members.map(m => m.me ? { ...m, ...mine } : m) : [mine, ...(b ? b.friends : [])];
 }
-
-// v0.34: Beispielfreunde für die Web-Demo (ausgedacht)
+// Sortiert, mit Platz. Gleiche Werte teilen sich einen Platz, ohne Wert gibt es keinen
+function rankPlaces(list) {
+  const L = [...list].sort((a, b) => (b[rankMetric] ?? -1) - (a[rankMetric] ?? -1));
+  return L.map(r => ({ ...r, pos: r[rankMetric] == null ? null : 1 + L.findIndex(x => x[rankMetric] === r[rankMetric]) }));
+}
+// Ausgedachte Freunde für die Vorschau
 const RANK_DEMO = [
-  { name: 'Lena', best: 61.2, top5: 56.8, j7: 240, at: Date.now() - 3 * 3600e3 },
-  { name: 'Jonas', best: 58.9, top5: 55.1, j7: 310, at: Date.now() - 26 * 3600e3 },
-  { name: 'Mia', best: 54.3, top5: 51.0, j7: 180, at: Date.now() - 50 * 3600e3 },
-  { name: 'Tom', best: 63.5, top5: 59.4, j7: 150, at: Date.now() - 5 * 3600e3 },
-  { name: 'Ben', best: 49.7, top5: 46.2, j7: 95, at: Date.now() - 4 * 86400e3 }
+  { id: 'Lena', name: 'Lena', best: 61.2, top5: 56.8, j7: 240, at: Date.now() - 3 * 3600e3 },
+  { id: 'Jonas', name: 'Jonas', best: 58.9, top5: 55.1, j7: 310, at: Date.now() - 26 * 3600e3 },
+  { id: 'Mia', name: 'Mia', best: 54.3, top5: 51.0, j7: 180, at: Date.now() - 50 * 3600e3 },
+  { id: 'Tom', name: 'Tom', best: 63.5, top5: 59.4, j7: 150, at: Date.now() - 5 * 3600e3 },
+  { id: 'Ben', name: 'Ben', best: 49.7, top5: 46.2, j7: 95, at: Date.now() - 4 * 86400e3 }
 ];
-// v0.34: Rangliste als Höhenleiter. Jede Person steht auf ihrer Höhe, Namen rutschen bei engen Werten auseinander.
-let rankWho = null;   // angetippter Name
-function rankLadder(list) {
-  const el = $('rankLadder'); if (!el) return;
-  const M = METRIC[rankMetric], rows = list.filter(r => r[rankMetric] != null).sort((a, b) => b[rankMetric] - a[rankMetric]).slice(0, 6);
-  if (!rows.length) { el.hidden = true; return; } el.hidden = false;
-  const vs = rows.map(r => r[rankMetric]), step = M.unit ? 5 : 50;
-  const lo = Math.max(0, Math.floor((Math.min(...vs) - step * .6) / step) * step), hi = Math.ceil((Math.max(...vs) + step * .3) / step) * step;
-  const H = el.clientHeight || 280, T = 26, B = 26, y = v => T + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - T - B);
-  let html = '<div class="rail"></div>';
-  for (let v = lo; v <= hi; v += step / (M.unit ? 5 : 5)) html += `<div class="rg" style="top:${y(v).toFixed(1)}px"></div>`;
-  for (let v = lo; v <= hi; v += step) html += `<div class="sc" style="top:${y(v).toFixed(1)}px">${nf(v, 0)}${M.unit ? ' cm' : ''}</div>`;
-  let last = -1e9;
-  rows.forEach((r, i) => { let t = y(r[rankMetric]); if (t - last < 30) t = last + 30; last = t;
-    html += `<div class="pin${r.me ? ' me' : ''}${i === 0 ? ' p1' : ''}"${r.me ? '' : ` data-who="${esc(r.name)}"`} style="top:${t.toFixed(1)}px"><span class="bar"></span>` +
-      `<${r.me ? 'span' : `button aria-pressed="${r.name === rankWho}"`} class="cn"><b>${i + 1}</b><span>${esc(r.me ? 'Du' : r.name)}</span></${r.me ? 'span' : 'button'}>${r.me ? '' : `<small class="ago">${esc(fmtAgo(r.at))}</small>`}<span class="cv">${nf(r[rankMetric], M.d)}<small> ${M.unit}</small></span></div>`; });
-  setHTML(el, html);
+// Höchstens sechs auf der Leiter: Platz 1 und die Leute um dich herum
+function rankWindow(rows) {
+  const i = rows.findIndex(r => r.me); if (rows.length <= 6 || i < 6) return rows.slice(0, 6);
+  const s = Math.min(i - 3, rows.length - 5); return [rows[0], ...rows.slice(s, s + 5)];
+}
+// Lage der Namen: möglichst auf ihrer Höhe, bei engen Werten weichen sie nach oben und unten aus. Der Strich bleibt, wo er hingehört
+function rankSpread(ys, lo, hi) {
+  const Y = [...ys], n = Y.length, min = Math.min(33, (hi - lo) / Math.max(1, n - 1));
+  for (let k = 0; k < 400; k++) {
+    for (let i = 1; i < n; i++) { const f = min - (Y[i] - Y[i - 1]); if (f > 0) { Y[i] += f / 2; Y[i - 1] -= f / 2; } }
+    Y[0] = Math.max(Y[0], lo); Y[n - 1] = Math.min(Y[n - 1], hi);
+  }
+  return Y;
+}
+function rankLadder(all) {
+  const el = $('rankLadder'), M = METRIC[rankMetric], rows = rankWindow(all.filter(r => r.pos)), me = rows.find(r => r.me), gap = $('rankGap');
+  if (rows.length) {
+    const vs = rows.map(r => r[rankMetric]), max = Math.max(...vs), min = Math.min(...vs);
+    let step = M.unit ? 5 : 50; while ((max - min) / step > 6) step *= 2;
+    const lo = Math.max(0, Math.floor((min - step * .6) / step) * step), hi = Math.ceil((max + step * .3) / step) * step;
+    const H = el.clientHeight || 280, y = v => 20 + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - 40), Y = rankSpread(vs.map(y), 20, H - 20);
+    let html = '<div class="rail"></div>';
+    for (let k = 0; k <= Math.round((hi - lo) / step) * 5; k++) html += `<div class="rg" style="top:${y(lo + k * step / 5).toFixed(1)}px"></div>`;
+    for (let v = lo; v <= hi; v += step) html += `<div class="sc" style="top:${y(v).toFixed(1)}px">${nf(v, 0)}${M.unit ? ' cm' : ''}</div>`;
+    rows.forEach((r, i) => { const tag = r.me ? 'span' : 'button';
+      html += `<div class="pin${r.me ? ' me' : ''}${r.pos === 1 ? ' p1' : ''}"${r.me ? '' : ` data-who="${esc(r.id)}"`} style="top:${Y[i].toFixed(1)}px"><span class="bar" style="transform:translateY(${(y(vs[i]) - Y[i]).toFixed(1)}px)"></span>` +
+        `<span class="cw"><${tag}${r.me ? '' : ` aria-pressed="${r.id === rankWho}"`} class="cn"><b>${r.pos}</b><span>${esc(r.me ? 'Du' : r.name)}</span></${tag}>${r.me ? '' : `<small class="ago">${esc(fmtAgo(r.at))}</small>`}</span><span class="cv">${nf(vs[i], M.d)}<small> ${M.unit}</small></span></div>`; });
+    setHTML(el, html);
+  } else setHTML(el, '<p class="rempty">Noch keine Werte. Nach dem ersten Training mit den Sensoren steht ihr hier.</p>');
   // Wie weit es bis zu einer Person ist, ohne Wahl bis zum Platz direkt davor
-  const i = rows.findIndex(r => r.me), me = rows[i], p = me && (rows.find(r => !r.me && r.name === rankWho) || rows[i ? i - 1 : 1]);
-  $('rankGap').hidden = !p; if (!p) return;
-  const o = rows.filter(r => !r.me); $('rankGap').dataset.next = o[(o.indexOf(p) - 1 + o.length) % o.length].name;   // die Leiter hinauf, oben geht es unten weiter
+  const i = rows.indexOf(me), o = rows.filter(r => !r.me), p = me && (o.find(r => r.id === rankWho) || rows[i ? i - 1 : 1]);
+  $('rankGapV').hidden = !p; $('rankGapS').textContent = p ? 'Antippen: nächste Person' : all.length < 2 ? 'Teil den Team-Code. Antippen: Code zeigen' : 'Mach ein Training mit den Sensoren.';
+  gap.dataset.next = p ? o[(o.indexOf(p) - 1 + o.length) % o.length].id : '';   // die Leiter hinauf, oben geht es unten weiter
+  if (!p) { $('rankGapT').textContent = all.length < 2 ? 'Noch bist du allein im Team' : me ? 'Noch niemand sonst mit Werten' : 'Noch kein Wert von dir'; if (me && all.length > 1) $('rankGapS').textContent = 'Sobald die anderen trainieren, siehst du den Abstand.'; return; }
   const d = p[rankMetric] - me[rankMetric];
   $('rankGapT').textContent = d > 0 ? `Bis zu ${p.name}` : d < 0 ? `Vorsprung auf ${p.name}` : `Gleichauf mit ${p.name}`;
   roll($('rankGapN'), Math.abs(d), M.d); $('rankGapU').textContent = M.unit || 'Sprünge';
 }
 function renderRank() {
-  if (!$('rankList') || !profile) return;
-  // Web-Demo: Demo-Trainings zählen nicht, und ohne Namen gibt es keine Rangliste
-  // v0.34: vorerst überall nur eine Vorschau mit Beispielfreunden. Die echte Rangliste (Server, Anmeldung mit Sensorpaar) kommt später.
-  const RANK_PREVIEW = true;
-  $('rankWeb').hidden = !RANK_PREVIEW;
-  $('rankMain').classList.toggle('demo', RANK_PREVIEW);
-  if (RANK_PREVIEW) {
-    $('rankJoin').hidden = true; $('rankMain').hidden = false;
-    document.querySelectorAll('#rankMetric button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.m === rankMetric)));
-    $('rankHint').textContent = METRIC[rankMetric].hint;
-    const L = [{ ...myRankStats(realSessions()), name: profile.name, me: true }, ...RANK_DEMO];   // Vorschau: auch Demo-Trainings zählen
-    $('rankList').innerHTML = rankRows(L, false); rankLadder(L);
-    $('rankTeams').innerHTML = ''; $('rankFoot').textContent = ''; $('rankStatus').textContent = '';
+  if (!profile) return;
+  const demo = rankPreview(), join = demo ? DEMO && RANK_LIVE && rankTry : !rankToken(), b = demo || join ? null : rankBoard();
+  if (rankView && !rankTeam(b)) rankView = rankWho = null;   // Team verlassen oder herausgenommen
+  const L = join ? [] : rankPlaces(rankPeople()), alone = !join && !demo && !rankView && L.length < 2;
+  $('rankWeb').hidden = !demo || join; $('rankTry').hidden = !RANK_LIVE;
+  $('rankWebT').textContent = RANK_LIVE ? 'Vorschau mit Beispielfreunden' : 'Vorschau mit Beispieldaten. Freunde und Teams gibt es in der App.';
+  $('rankJoin').hidden = !join; $('rankBackTry').hidden = !DEMO; $('rankPills').hidden = demo || join; $('rankAlone').hidden = !alone; $('rankMain').hidden = join || alone;
+  if (join) {
+    if ($('rankName').dataset.p !== profile.id) { $('rankName').dataset.p = profile.id; $('rankName').value = profile.name === 'Ich' ? '' : profile.name; }   // ohne Angabe heißt man „Ich“, das sagt anderen nichts
+    if (rankErr && rankErr.code === 'auth') { const f = $('rankJoinF').querySelector('.ferr'); f.textContent = rankErr.message + ' Du kannst neu mitmachen.'; f.hidden = false; rankErr = null; }
     return;
   }
-  const joined = !!rankToken();
-  $('rankJoin').hidden = joined; $('rankMain').hidden = !joined;
-  $('rankJoinBtn').disabled = rankBusy;
-  $('rankJoinBtn').textContent = rankBusy && !joined ? 'Verbinde …' : 'Mitmachen';
-  if (!joined) { $('rankJoinErr').textContent = rankErr && rankErr.code === 'auth' ? apiMsg(rankErr) + ' Du kannst neu mitmachen.' : ''; return; }
-
-  document.querySelectorAll('#rankMetric button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.m === rankMetric)));
-  $('rankHint').textContent = METRIC[rankMetric].hint;
-  const b = loadLS(boardKey(), null);
-  // eigene Werte immer frisch vom Gerät anzeigen
-  const meLocal = { ...(b && b.me || {}), ...myRankStats(), name: profile.name, theme: profile.theme || 'onyx', me: true };
-
-  $('rankList').innerHTML = rankRows([meLocal, ...(b ? b.friends : [])], true);
-  rankLadder([meLocal, ...(b ? b.friends : [])]);
-  $('rankFoot').textContent = b && b.friends.length ? '' : 'Noch keine Freunde. Teil deinen Freundescode oder füg den Code eines Freundes ein.';
-  $('rankList').querySelectorAll('button.del').forEach(x => x.onclick = () => removeFriend(x.dataset.id, x.dataset.name));
-
-  $('rankTeams').innerHTML = (b ? b.teams : []).map(t => `
-    <h2 class="teamh"><span>${esc(t.name)}</span><span class="teamact"><button class="link" data-share="${esc(t.id)}">Code ${esc(fmtCode(t.code))}</button><button class="link destr" data-leave="${esc(t.id)}">Verlassen</button></span></h2>
-    <div class="group">${rankRows(t.members.map(m => m.me ? { ...m, ...meLocal } : m), false)}</div>`).join('');
-  $('rankTeams').querySelectorAll('[data-share]').forEach(x => x.onclick = () => { const t = b.teams.find(y => y.id === x.dataset.share); if (t) showCode('Team „' + t.name + '“', 'Wer diesen Code in der App unter Rangliste → Team beitreten eingibt, ist im Team.', fmtCode(t.code), `Komm in unser Team „${t.name}“ in der Faltum-App. Code: ${fmtCode(t.code)}`); });
-  $('rankTeams').querySelectorAll('[data-leave]').forEach(x => x.onclick = () => leaveTeam(x.dataset.leave));
-
-  $('myFriendCode').textContent = b && b.me ? fmtCode(b.me.friendCode) : '…';
-  $('rankStatus').textContent = rankBusy ? 'Gleiche ab …'
-    : rankErr ? apiMsg(rankErr) + (b ? ' Angezeigt wird der Stand von ' + fmtAgo(b.fetched) + '.' : '')
-    : b ? 'Aktualisiert ' + fmtAgo(b.fetched) + '. Zum Aktualisieren hier tippen.' : '';
+  if (!demo) setHTML($('rankPills'), [{ id: '', name: 'Freunde' }, ...(b ? b.teams : [])].map(t => `<button data-view="${esc(t.id)}" aria-pressed="${t.id === (rankView || '')}">${esc(t.name)}</button>`).join('') + '<button data-plus aria-label="Freund oder Team hinzufügen">＋</button>');
+  if (!demo && $('rankPills').dataset.v !== String(rankView)) { $('rankPills').dataset.v = rankView; $('rankPills').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' }); }   // langer Teamname: der gewählte Knopf ist zu sehen
+  if (alone) { $('rankAloneCode').textContent = b ? fmtCode(b.me.friendCode) : '…'; return; }
+  document.querySelectorAll('#rankMetric button').forEach(x => x.setAttribute('aria-selected', String(x.dataset.m === rankMetric)));
+  $('rankHint').textContent = rankErr && !demo ? rankErr.message + (b ? ' Stand: ' + fmtAgo(b.fetched) + '.' : '') : METRIC[rankMetric].hint;
+  $('rankAllN').textContent = L.length + ' ›';
+  rankLadder(L);
 }
 
-async function rankAction(action, data) {
-  try { const b = await api(action, data); applyBoard(b); renderRank(); return b; }
-  catch (e) { if (e.code === 'auth' || e.code === 'network') onApiError(e); renderRank(); throw new Error(apiMsg(e)); }
+// ---------- Blatt „Ganze Liste“ ----------
+function drawRankList() {
+  const demo = rankPreview(), t = demo ? null : rankTeam(rankBoard()), L = rankPlaces(rankPeople()), M = METRIC[rankMetric], leite = L.some(r => r.me && r.lead);
+  $('shT').textContent = t ? t.name : 'Freunde'; $('shS').textContent = M.t;
+  $('rTeam').hidden = $('rLeave').hidden = !t; if (t) $('rTeamCode').textContent = fmtCode(t.code);
+  setHTML($('rankList'), L.map(r => { const tag = r.me || demo ? 'div' : 'button', auf = r.id === rankOpen && tag === 'button';
+    return `<div class="rkw"><${tag} class="rk${r.me ? ' me' : ''}"${tag === 'button' ? ` data-id="${esc(r.id)}" aria-expanded="${auf}"` : ''}><span class="pos">${r.pos || '–'}</span>` +
+      `<span class="grow"><span class="name">${esc(r.name)}</span><br><span class="info">${r.me ? (r.lead ? 'Das bist du, du leitest das Team' : 'Das bist du') : (r.lead ? 'leitet das Team · ' : '') + esc(fmtAgo(r.at))}</span></span>` +
+      `<span class="v">${nf(r[rankMetric], M.d)}${r.pos && M.unit ? `<small> ${M.unit}</small>` : ''}</span></${tag}>` +
+      (auf ? `<div class="rkm">${!t || leite ? `<button class="link destr" data-del>${t ? 'Aus dem Team nehmen' : 'Entfernen'}</button>` : ''}<button class="link" data-report>Melden</button></div>` : '') + '</div>'; }).join(''));
 }
-function removeFriend(id, name) {
-  if (!confirm(name + ' aus deiner Freundesliste entfernen? Du verschwindest dann auch aus ' + name + 's Liste.')) return;
-  rankAction('removeFriend', { id }).catch(e => toast(e.message, 5000));
+function onRankList(e) {
+  const b = e.target.closest('button'); if (!b) return; haptic('light');
+  if (b.dataset.id) { rankOpen = rankOpen === b.dataset.id ? null : b.dataset.id; return drawSheet(); }
+  const t = rankTeam(rankBoard()), r = rankPeople().find(x => x.id === rankOpen); if (!r) return;
+  if ('report' in b.dataset) return openExport('meldung', reportText(r, t));
+  if (!confirm(t ? `${r.name} aus dem Team „${t.name}“ nehmen? Danach gilt ein neuer Team-Code.` : `${r.name} entfernen? Ihr seht euch dann nicht mehr. Danach gilt ein neuer Freundescode.`)) return;
+  rankDo(t ? 'removeMember' : 'removeFriend', t ? { team: t.id, id: r.id } : { id: r.id }, `${r.name} ist raus. Der alte Code gilt nicht mehr.`);
 }
-function leaveTeam(id) {
-  const b = loadLS(boardKey(), null), t = b && b.teams.find(x => x.id === id);
-  if (!t || !confirm('Team „' + t.name + '“ verlassen?')) return;
-  rankAction('leaveTeam', { id }).catch(e => toast(e.message, 5000));
+// Knöpfe ohne eigenes Feld für Fehler: Meldung unten
+const rankDo = (action, data, text) => rankCall(action, data).then(() => toast(text), e => toast(e.message, 5000));
+const reportText = (r, t) => ['MELDUNG ZUR LADDER', '', 'WAS IST NICHT IN ORDNUNG?', '', '', 'WEN ES BETRIFFT', 'Name: ' + r.name, 'Kennung: ' + r.id, ...(t ? [`Team: ${t.name} (Kennung ${t.id})`] : []),
+  'Zeit: ' + new Date().toLocaleString('de-DE'), '', 'DEIN NAME UND DEINE E-MAIL', '', '', 'Ich bin nach bestem Wissen überzeugt, dass diese Angaben stimmen.'].join('\n');
+function leaveTeam() {
+  const t = rankTeam(rankBoard()); if (!t || !confirm(`Team „${t.name}“ verlassen?`)) return;
+  rankCall('leaveTeam', { id: t.id }).then(() => { closeSheet(); toast(`Du bist nicht mehr im Team „${t.name}“.`); }, e => toast(e.message, 5000));
+}
+
+// ---------- Blatt „Freunde und Teams“ ----------
+function drawRankPlus() {
+  const b = rankBoard(); $('rCode').textContent = b ? fmtCode(b.me.friendCode) : '…';
+  if (document.activeElement !== $('rNameIn')) $('rNameIn').value = profile.rank ? profile.rank.name || profile.name : '';
+}
+function openRankPlus() {
+  haptic('light'); document.querySelectorAll('[data-sh="rplus"] details').forEach(d => { d.open = false; }); document.querySelectorAll('[data-sh="rplus"] .ferr').forEach(x => { x.hidden = true; });
+  $('rSecretBox').hidden = true; $('rSecretBtn').setAttribute('aria-expanded', 'false'); $('rSecret').textContent = ''; openSheet('rplus');
+}
+function openRankList() { haptic('light'); rankOpen = null; openSheet('rlist'); }
+// Code aus einer ganzen Nachricht fischen („… Mein Freundescode: K7Q2-M9XD“). Er steht am Ende
+const pickCode = v => { const m = [...String(v).toUpperCase().matchAll(/(?<![A-Z0-9ÄÖÜ])([2-9A-HJKMNP-Z]{4})[\s-]?([2-9A-HJKMNP-Z]{4})(?![A-Z0-9ÄÖÜ])/g)].at(-1); return m ? m[1] + m[2] : String(v); };
+async function useCode(text) {
+  const p = profile, code = pickCode(text), b = await rankCall('useCode', { code }); if (profile !== p) return;
+  const t = b.joined && b.teams.find(x => x.code === code); rankView = t ? t.id : null; rankWho = null;
+  haptic('success'); closeSheet(); renderRank(); toast(b.joined ? `Du bist jetzt im Team „${b.joined}“.` : `${b.added} und du seht euch jetzt gegenseitig.`);
+}
+async function createTeam(name) {
+  const p = profile, alt = new Set((rankBoard() || { teams: [] }).teams.map(t => t.id)); if (!name) throw apiErr('name');
+  const b = await rankCall('createTeam', { name }); if (profile !== p) return;
+  rankView = (b.teams.find(t => !alt.has(t.id)) || b.teams.at(-1)).id; rankWho = null;
+  haptic('success'); renderRank(); openRankList(); toast('Team gegründet. Teil jetzt den Code.');
+}
+async function renameRank(name) {
+  if (!name) throw apiErr('name');
+  const b = await rankCall('sync', { name, ...myRankStats() }); toast('So sehen dich jetzt alle: ' + b.me.name);
 }
 async function leaveRank() {
-  if (!confirm('Aus der Rangliste austreten? Dein Konto auf dem Server wird gelöscht, mit allen Freunden und Teams. Deine Trainings auf dem Handy bleiben.')) return;
-  try { await api('deleteAccount'); } catch (e) { if (e.code !== 'auth') { toast(apiMsg(e), 5000); return; } }
-  delete profile.rank; saveProfiles(); localStorage.removeItem(boardKey()); rankErr = null;
-  renderRank();
+  if (!confirm('Aus der Ladder austreten? Dein Konto auf dem Server wird gelöscht, mit allen Freunden und Teams. Deine Trainings auf dem Handy bleiben.')) return;
+  const p = profile, token = rankToken();
+  try { await api('deleteAccount', { token }); } catch (e) { if (e.code !== 'auth') return toast(e.message, 5000); }
+  dropRank(p); if (profile === p) rankTry = false; rankDraw(); toast('Dein Konto auf dem Server ist gelöscht.');
 }
+function shareText(text) {
+  haptic('light');
+  if (NATIVE) FaltumNative.shareText(text, 'Faltum').catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000));
+  else if (navigator.share) navigator.share({ text }).catch(() => {});
+}
+const shareFriend = () => { const b = rankBoard(); if (b) shareText('Vergleich deine Sprünge mit mir in der Faltum-App. Mein Freundescode: ' + fmtCode(b.me.friendCode)); };
+const shareTeam = () => { const t = rankTeam(rankBoard()); if (t) shareText(`Komm in unser Team „${t.name}“ in der Faltum-App. Team-Code: ${fmtCode(t.code)}`); };
 
-// ---------- Fenster: Code zeigen ----------
-let showShareText = '';
-function showCode(title, text, code, shareText) {
-  $('codeHead').textContent = title; $('codeCard').innerHTML = `<p class="foot" style="margin:0">${esc(text)}</p>`;
-  $('codeText').value = code; showShareText = shareText || code;
-  $('codeText').classList.toggle('big', code.length <= 12);
-  $('codeBg').hidden = false;
+// Formular im Blatt: sperrt den Knopf, solange es läuft, und zeigt Fehler darunter
+function rankForm(id, run) {
+  const f = $(id), i = f.querySelector('input'), b = f.querySelector('button:not([type="button"])'), err = f.querySelector('.ferr');
+  i.addEventListener('input', () => { err.hidden = true; });
+  f.onsubmit = async e => {
+    e.preventDefault(); if (b.disabled) return; haptic('light'); b.disabled = true; err.hidden = true;
+    try { await run(i.value.trim()); i.value = ''; i.blur(); if (sheet) drawSheet(); } catch (x) { err.textContent = x.message; err.hidden = false; }
+    b.disabled = false;
+  };
 }
-function closeMyCode() { $('codeBg').hidden = true; }
-async function copyCode() {
-  const t = $('codeText').value;
-  try { await navigator.clipboard.writeText(t); }
-  catch { $('codeText').select(); document.execCommand && document.execCommand('copy'); toast('Markiert. Falls nötig, lange drücken und kopieren.'); }
-}
-function shareCode() {
-  if (NATIVE) FaltumNative.shareText(showShareText, 'Faltum').catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000));
-  else if (navigator.share) navigator.share({ text: showShareText }).catch(() => {});
-  else copyCode();
-}
-
-// ---------- Fenster: Code oder Namen eingeben ----------
-let inputSubmit = null;
-function openInput(title, text, placeholder, button, onSubmit, opts = {}) {
-  $('friendHead').textContent = title; $('friendIntro').textContent = text;
-  $('friendText').value = ''; $('friendText').placeholder = placeholder; $('friendText').maxLength = opts.max || 80;
-  $('friendText').classList.toggle('one', !opts.multi); $('friendPaste').hidden = !!opts.noPaste;
-  $('friendAdd').textContent = button; $('friendErr').hidden = true; inputSubmit = onSubmit;
-  $('friendBg').hidden = false;
-  setTimeout(() => $('friendText').focus(), 50);
-}
-function closeAddFriend() { $('friendBg').hidden = true; inputSubmit = null; }
-async function pasteFriend() {
-  try { const t = await navigator.clipboard.readText(); if (t) $('friendText').value = t.trim(); }
-  catch { toast('Lange in das Feld drücken und „Einfügen“ wählen.'); $('friendText').focus(); }
-}
-async function submitInput() {
-  if (!inputSubmit) return;
-  const btn = $('friendAdd'); btn.disabled = true;
-  try { await inputSubmit($('friendText').value.trim()); closeAddFriend(); }
-  catch (e) { $('friendErr').textContent = e.message; $('friendErr').hidden = false; }
-  btn.disabled = false;
-}
-// Codes aus geteilten Texten herausfischen ("Code: K7Q2-M9XD")
-const pickCode = v => { const m = String(v).toUpperCase().match(/\b([2-9A-HJKMNP-Z]{4})[\s-]?([2-9A-HJKMNP-Z]{4})\b/); return m ? m[1] + m[2] : String(v); };
-
-function addFriendDlg() {
-  openInput('Freund hinzufügen', 'Gib den Freundescode ein, den dir dein Freund geschickt hat. Ihr seht euch danach gegenseitig.', 'z. B. K7Q2-M9XD', 'Hinzufügen',
-    v => rankAction('addFriend', { code: pickCode(v) }));
-}
-function joinTeamDlg() {
-  openInput('Team beitreten', 'Gib den Team-Code ein. Alle im Team sehen sich gegenseitig in der Rangliste.', 'z. B. 96RG-EX5S', 'Beitreten',
-    v => rankAction('joinTeam', { code: pickCode(v) }));
-}
-function createTeamDlg() {
-  openInput('Team erstellen', 'Wie heißt dein Team? Danach bekommst du einen Code, den du an dein Team schickst.', 'z. B. SVN Herren 1', 'Erstellen',
-    async v => { if (!v) throw new Error('Bitte einen Namen eingeben.'); await rankAction('createTeam', { name: v.slice(0, 40) }); },
-    { noPaste: true, max: 40 });
-}
-function showFriendCode() {
-  const b = loadLS(boardKey(), null);
-  if (!b || !b.me) return;
-  const c = fmtCode(b.me.friendCode);
-  showCode('Dein Freundescode', 'Wer diesen Code in der App unter Rangliste → Freund hinzufügen eingibt, sieht deine Werte und du seine.', c,
-    `Vergleich deine Sprünge mit mir in der Faltum-App. Mein Freundescode: ${c}`);
-}
-function showRecovery() {
-  const t = rankToken(); if (!t) return;
-  showCode('Wiederherstellungscode', 'Mit diesem Code holst du dein Ranglisten-Konto auf ein neues Handy. Er ist geheim wie ein Passwort: nicht weitergeben.',
-    t.match(/.{1,8}/g).join(' '), 'Faltum-Wiederherstellungscode: ' + t);
-}
-function restoreDlg() {
-  openInput('Konto wiederherstellen', 'Füg deinen Wiederherstellungscode ein (64 Zeichen). Er steht auf deinem alten Handy unter Rangliste.', '', 'Wiederherstellen',
-    async v => {
-      const t = v.toLowerCase().replace(/[^a-f0-9]/g, '');
-      if (t.length !== 64) throw new Error('Der Code hat 64 Zeichen (Ziffern und a–f).');
-      const old = profile.rank;
-      profile.rank = { token: t, since: Date.now() };
-      try { const b = await api('board'); applyBoard(b); saveProfiles(); await rankSync(true); }
-      catch (e) { profile.rank = old; throw new Error(apiMsg(e)); }
-      renderRank();
-    }, { multi: true });
+function initRank() {
+  document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { haptic('light'); rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
+  // Die ganze Leiter antwortet: Es gilt die Person, die dem Finger am nächsten steht. Du selbst = wieder bis zum Platz davor
+  $('rankLadder').onclick = e => { const y = e.clientY || e.target.getBoundingClientRect().top, d = p => { const r = p.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - y); };
+    const p = [...$('rankLadder').querySelectorAll('.pin')].reduce((a, b) => !a || d(b) < d(a) ? b : a, null); if (!p) return;
+    haptic('light'); const w = p.dataset.who || null; rankWho = rankWho === w ? null : w; renderRank(); };
+  $('rankGap').onclick = () => { const w = $('rankGap').dataset.next; if (!w) return openRankList(); haptic('light'); rankWho = w; renderRank(); };
+  $('rankHint').onclick = () => { haptic('light'); rankSync(true); };
+  $('rankPills').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('plus' in b.dataset) return openRankPlus(); haptic('light'); rankView = b.dataset.view || null; rankWho = null; renderRank(); };
+  $('rankTry').onclick = $('rankBackTry').onclick = () => { haptic('light'); rankTry = !rankTry; renderRank(); };
+  $('rankAll').onclick = openRankList; $('rankAloneMore').onclick = openRankPlus; $('rankRestore').onclick = () => { haptic('light'); openSheet('rback'); };
+  $('rankAloneShare').onclick = $('rShare').onclick = shareFriend; $('rTeamShare').onclick = shareTeam;
+  $('rankList').onclick = onRankList; $('rLeave').onclick = () => { haptic('light'); leaveTeam(); }; $('rOut').onclick = () => { haptic('light'); leaveRank(); };
+  $('rSecretBtn').onclick = () => { haptic('light'); const auf = $('rSecretBox').hidden; $('rSecretBox').hidden = !auf; $('rSecretBtn').setAttribute('aria-expanded', String(auf)); $('rSecret').textContent = auf && rankToken() ? rankToken().match(/.{1,8}/g).join(' ') : ''; };
+  $('rSecretCopy').onclick = () => { haptic('light'); navigator.clipboard.writeText(rankToken()).then(() => toast('Kopiert. Heb den Code sicher auf.'), () => toast('Lange auf den Code drücken und kopieren.')); };
+  rankForm('rankJoinF', rankJoin); rankForm('rBackF', rankRestore); rankForm('rCodeF', useCode); rankForm('rTeamF', createTeam); rankForm('rNameF', renameRank);
 }
 
 // ======================================================================
@@ -3264,8 +3260,6 @@ function handleBack() {
   const open = id => $(id) && !$(id).hidden;
   if (open('infoBg')) return closeInfo();
   if (open('exportBg')) return closeExport();
-  if (open('codeBg')) return closeMyCode();
-  if (open('friendBg')) return closeAddFriend();
   if (open('endBg')) { $('endBg').hidden = true; return; }
   if (open('againBg')) return declineRestart();
   if (open('detBg')) { $('detBg').hidden = true; return; }
@@ -3304,7 +3298,7 @@ function measureTextZoom() {
 // Öffnet sich ein Blatt oder eine Vollbild-Seite, springt der Fokus hinein (sonst liest VoiceOver/TalkBack
 // weiter die Seite darunter vor). Beim Schließen kommt er dorthin zurück, wo er vorher war.
 // Escape schließt wie die Android-Zurück-Taste (handleBack), aber nur Blätter und Unterseiten, nie die App.
-const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'rstory', 'rpage', 'learn', 'calib', 'connect', 'onb', 'sh'];
+const OVERLAYS = ['infoBg', 'exportBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'rstory', 'rpage', 'learn', 'calib', 'connect', 'onb', 'sh'];
 function initOverlayFocus() {
   const prev = new Map();
   const focusable = el => [...el.querySelectorAll('button, [href]')]   // keine Eingabefelder: sonst springt die Tastatur auf
@@ -3361,10 +3355,10 @@ function checkSupport() {
 
 async function init() {
   measureTextZoom(); checkSupport(); initSettings(); initOverlayFocus();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') measureTextZoom(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { measureTextZoom(); if (tab === 'rank') rankSync(); } });
   $('btnConnect').onclick = connectNew;
-  for (const id of ['btnDemo', 'lBtnDemo', 'oDemo', 'legalRank']) $(id).hidden = !DEMO;
-  if (!DEMO) { document.querySelector('.tabbar [data-tab="rank"]').remove(); document.querySelector('.tabbar .in').style.setProperty('grid-template-columns', 'repeat(3, 1fr)', 'important'); }   // Ladder ist nur eine Vorschau
+  for (const id of ['btnDemo', 'lBtnDemo', 'oDemo']) $(id).hidden = !DEMO;
+  $('legalRank').hidden = !RANK_LIVE; $('legalRankWeb').hidden = RANK_LIVE;
   $('vProto').textContent = ZUM_STEMPEL;
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
@@ -3418,22 +3412,7 @@ async function init() {
   $('againBg').addEventListener('click', e => { if (e.target === $('againBg')) declineRestart(); });
   $('statTrends').addEventListener('click', onTrendTap);
   $('legalNotice').hidden = !(NATIVE && FaltumNative.training);
-  document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { haptic('light'); rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
-  // Die ganze Leiter antwortet: Es gilt die Person, die dem Finger am nächsten steht. Du selbst = wieder bis zum Platz davor
-  $('rankLadder').onclick = e => { const y = e.clientY || e.target.getBoundingClientRect().top, d = p => { const r = p.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - y); };
-    const p = [...$('rankLadder').querySelectorAll('.pin')].reduce((a, b) => !a || d(b) < d(a) ? b : a, null); if (!p) return;
-    haptic('light'); const w = p.dataset.who || null; rankWho = rankWho === w ? null : w; renderRank(); };
-  $('rankGap').onclick = () => { haptic('light'); rankWho = $('rankGap').dataset.next; renderRank(); };
-  $('codeClose').onclick = closeMyCode; $('codeCopy').onclick = copyCode; $('codeShare').onclick = shareCode;
-  $('rankJoinBtn').onclick = rankJoin; $('rankRestore').onclick = restoreDlg;
-  $('btnMyCode').onclick = showFriendCode; $('btnCreateTeam').onclick = createTeamDlg; $('btnJoinTeam').onclick = joinTeamDlg;
-  $('btnRecovery').onclick = showRecovery; $('btnLeaveRank').onclick = leaveRank;
-  $('rankStatus').onclick = () => rankSync(true);
-  $('rankStatus').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rankSync(true); } };
-  $('codeBg').addEventListener('click', e => { if (e.target === $('codeBg')) closeMyCode(); });
-  $('btnAddFriend').onclick = addFriendDlg; $('friendClose').onclick = closeAddFriend; $('friendPaste').onclick = pasteFriend; $('friendAdd').onclick = submitInput;
-  $('friendText').onkeydown = e => { if (e.key === 'Enter' && $('friendText').classList.contains('one')) { e.preventDefault(); submitInput(); } };
-  $('friendBg').addEventListener('click', e => { if (e.target === $('friendBg')) closeAddFriend(); });
+  initRank();
   if (NATIVE) {
     FaltumNative.onBack(handleBack);
     $('oBtHow').textContent = FaltumNative.ios
@@ -3450,7 +3429,7 @@ async function init() {
   $('lUndo').onclick = learnUndoLast;
   $('cGo').onclick = closeConnect;
   $('pillL').onclick = () => { haptic('light'); openConnect(false); };
-  $('btnExport').onclick = () => openExport(); $('btnProblem').onclick = () => openExport(true);
+  $('btnExport').onclick = () => openExport(); $('btnProblem').onclick = () => openExport('problem');
   $('exportClose').onclick = closeExport;
   $('exportCopy').onclick = copyExport;
   $('exportShare').onclick = () => NATIVE ? FaltumNative.shareText($('exportText').value, $('expT').textContent).catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)) : navigator.share({ text: $('exportText').value }).catch(() => {});

@@ -70,7 +70,7 @@
   :focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
   ::placeholder { color: var(--dim); opacity: 1; }
   /* große Zahlen: kursiv, kräftig, gleich breite Ziffern */
-  .num, .tile .val, .slot .big, .rk .v, .sheet .mine b, .wk .v, #learn .card .num, .ringbox .rlbl {
+  .num, .tile .val, .slot .big, .rk .v, .wk .v, #learn .card .num, .ringbox .rlbl {
     font-family: var(--font); font-style: var(--num-st); font-weight: var(--num-w); font-stretch: var(--num-s); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
   h2, .tile .lbl, .wk .l {
     font: 600 11px/1.3 var(--font); letter-spacing: .09em; text-transform: uppercase; }
@@ -114,9 +114,9 @@
   .group + .group { margin-top: 16px; }
   .cell { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 12px 20px; background: transparent; color: var(--text);
     border: 0; border-radius: 0; font: 16px var(--font); text-align: left; box-shadow: none; position: relative; }
-  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before, .sensor + .sensor::before {
+  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .sensor + .sensor::before {
     content: ""; position: absolute; top: 0; left: 20px; right: 0; height: 1px; background: var(--line); z-index: 3; }
-  .swrow, .rk, .sensor { position: relative; }
+  .swrow, .sensor { position: relative; }
   .cell.tint { color: var(--tint); font-weight: 500; }
   a.cell { text-decoration: none; }
   .cell.destr { color: var(--bad); font-weight: 500; }
@@ -287,15 +287,13 @@
   .sheet { position: relative; background: var(--card); border-radius: 28px 28px 0 0; width: 100%; max-width: 700px; max-height: 88vh; overflow-y: auto;
     padding: 8px 16px calc(20px + var(--sab, env(safe-area-inset-bottom))); animation: sheetUp .42s var(--ease); }
   @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
-  .sheet .group, .sheet .cell, .sheet .sensor, .sheet .mine, .sheet textarea.export { background: var(--card2); }
+  .sheet .group, .sheet .cell, .sheet .sensor, .sheet textarea.export { background: var(--card2); }
   .sheet::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--line2); margin: 0 auto 12px; }
   .sheet .shead { display: flex; align-items: center; min-height: 44px; margin-bottom: 8px; }
   .sheet .shead h3 { flex: 1; margin: 0; font: 700 16px var(--font); text-align: center; }
   .sheet .shead .navbtn { position: absolute; right: 12px; }
   .sheet h3 { margin: 0 0 8px; font: var(--title-w) 24px/1.2 var(--font); font-stretch: var(--title-s); }
   .sheet p { margin: 0 0 12px; line-height: 1.5; } .sheet .group + p, .sheet #histFoot { margin-top: 10px; }
-  .sheet .mine { border-radius: var(--r2); padding: 14px 16px; margin-bottom: 12px; }
-  .sheet .mine b { display: block; font-size: 30px; line-height: 1.2; margin: 4px 0 2px; }
   .sheet ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.5; } .sheet li { margin-bottom: 8px; }
   .sheet .src { color: var(--dim); font: 13px/1.45 var(--font); }
   .asheet { width: 100%; max-width: 700px; padding: 0 8px calc(8px + var(--sab, env(safe-area-inset-bottom))); animation: sheetUp .42s var(--ease); }
@@ -372,27 +370,7 @@
   .trow .tv small { color: var(--dim); font-size: 12px; }
   .trow select { font: 600 13px var(--font); background: var(--card2); color: var(--text); border: 0; border-radius: 8px; padding: 5px 8px; margin: 4px 6px 0 0; max-width: 150px; }
   .trow.fake { opacity: .45; }
-  /* Rangliste */
-  .rk { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: transparent; min-height: 68px; }
-  .rk .pos { width: 28px; height: 28px; display: grid; place-items: center; font: var(--num-st) var(--num-w) 15px var(--font); color: var(--dim); flex: none; border-radius: 50%; }
-  .rk.p1 .pos { background: var(--acc2); color: #1a1408; }
-  .rk.p2 .pos { background: #c9c1b5; color: #1a1714; }
-  .rk.p3 .pos { background: #b0805a; color: #1a1408; }
-  .rk .name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rk .info { font: 13px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rk span.del { display: inline-block; width: 44px; flex: none; }
-  .rk .v { font-size: 22px; white-space: nowrap; }
-  .rk .v small { font: 600 13px var(--font); color: var(--dim); letter-spacing: 0; }
-  .rk.me { background: color-mix(in srgb, var(--acc2) 9%, transparent); }
-  .rk .del { min-height: 44px; min-width: 44px; padding: 0; background: none; color: var(--dim); display: grid; place-items: center; border-radius: 22px; }
-  .rk .del svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
-  textarea.code { height: 96px; word-break: break-all; resize: none; }
-  textarea.code.one { height: 56px; font-size: 22px; letter-spacing: .08em; text-transform: uppercase; }
-  textarea.code.big { height: 72px; font-size: 32px; font-weight: 600; letter-spacing: .1em; text-align: center; padding-top: 16px; }
   .mono { font-variant-numeric: tabular-nums; letter-spacing: .06em; font-weight: 700; }
-  h2.teamh { display: flex; align-items: center; gap: 8px; }
-  h2.teamh > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .teamact { display: flex; gap: 4px; }
   button.link { background: none; color: var(--tint); min-height: 36px; padding: 0 8px; font-size: 12px; font-weight: 700; border-radius: 8px; letter-spacing: 0; text-transform: none; }
   button.link.destr { color: var(--bad); }
   #rankStatus { cursor: pointer; }
@@ -436,7 +414,7 @@
   .nav:empty { min-height: 20px; }   /* 13.12.: leere Kopfzeile (Training, Ladder) nimmt keinen Platz weg */
   :focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
   /* Schrift: Zahlen immer dünn, Beschriftungen als einzige in Versalien */
-  .num, .tile .val, .slot .big, .sheet .mine b, .wk .v, #learn .card .num, .v2 {
+  .num, .tile .val, .slot .big, .wk .v, #learn .card .num, .v2 {
     font-family: var(--font); font-weight: 200; font-stretch: normal; font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
   .rk .v, .hb, .trow .tv b { font: 500 20px var(--font); font-variant-numeric: tabular-nums; letter-spacing: 0; }
   h2, .lbl, .tile .lbl, .wk .l, .tabbar button[data-tab] {
@@ -450,7 +428,7 @@
   .group { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
   .group + .group { margin-top: 22px; }
   .cell { padding: 12px 0; min-height: 52px; }
-  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before, .rk + .rk::before { left: 0; }
+  .cell + .cell::before, label.field + label.field::before, .cell + label.field::before, label.field + .cell::before, .swrow + .swrow::before { left: 0; }
   .cell:active { background: var(--s1); }
   .swfront { background: var(--c1); }   /* v0.33: gleiche Fläche wie die runde Gruppe */
   .tiles { gap: 14px; }
@@ -588,23 +566,16 @@
   .page.withrun { padding-bottom: 170px; }
   /* v0.34: Fortschritt mit Beleg unter der Begrüßung */   /* 13.12.: Zeile unter der Begrüßung statt Karte (weniger Scrollen) */
   /* v0.34: Rangliste als Höhenleiter: jede Person steht auf ihrer Höhe */
-  #rankMain.demo .demohide { display: none; }
-  .group .rk { padding: 10px 0; gap: 10px; min-height: 60px; }
-  .group .rk span.del { width: 4px; }
-  .group .rk .del { margin-right: -10px; }
-  .group .rk.me { background: none; }
-  .group .rk.me .name { color: var(--fg); }
-  .group .rk .grow { flex: 1; }
-  .rlad { position: relative; height: 280px; padding: 0; margin: 4px 0 18px; overflow: hidden; }
-  .rlad .rail { position: absolute; top: 16px; bottom: 16px; left: 58px; width: 34px; border-left: 3px solid var(--c3); border-right: 3px solid var(--c3); }
+  .rlad { position: relative; overflow: hidden; }
+  .rlad .rail { position: absolute; top: 10px; bottom: 10px; left: 58px; width: 34px; border-left: 3px solid var(--c3); border-right: 3px solid var(--c3); }
   .rlad .rg { position: absolute; left: 58px; width: 34px; height: 3px; background: var(--c2); }
-  .rlad .sc { position: absolute; left: 12px; width: 40px; text-align: right; font: 500 11px var(--font); color: var(--t2); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+  .rlad .sc { position: absolute; left: 8px; width: 44px; white-space: nowrap; text-align: right; font: 500 11px var(--font); color: var(--t2); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
   .rlad .pin { position: absolute; left: 61px; right: 14px; display: flex; align-items: center; gap: 10px; transform: translateY(-50%); }
   .rlad .pin .bar { width: 28px; height: 4px; border-radius: 2px; background: #8e8e93; flex: none; }
   .rlad .pin .cn { display: flex; align-items: center; gap: 8px; min-width: 0; background: var(--c2); border-radius: 12px; padding: 3px 10px 3px 3px; font: 600 13px var(--font); color: var(--fg); }
   .rlad .pin .cn b { width: 20px; height: 20px; border-radius: 10px; background: var(--ink); display: grid; place-items: center; font: 700 11px var(--font); flex: none; }
   .rlad .pin .cn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rlad .pin .cv { margin-left: auto; font: 300 18px var(--font); color: var(--fg); font-variant-numeric: tabular-nums; }
+  .rlad .pin .cv { margin-left: auto; flex: none; font: 300 18px var(--font); color: var(--fg); font-variant-numeric: tabular-nums; }
   .rlad .pin.me .bar { background: var(--fg); } .rlad .pin.me .cn { background: var(--fg); color: var(--ink); } .rlad .pin.me .cn b { background: var(--ink); color: var(--fg); }
   .rlad .pin.p1 .cv { font-weight: 500; }
   /* v0.34: JumpersLab, gemacht zum Haben-Wollen: Als Nächstes, Sprossen sammeln, Wochen in Folge */
@@ -888,7 +859,6 @@
   :root.light .tabbar button[data-tab] { color: #1c1c1e; }
   :root.light .paylinks .link { color: #6e6e73; }
   :root.light .cell:active { background: #e5e5ea; }
-  :root.light .rk.p1 .pos { color: var(--ink); }
   :root.light .dp.pb { color: #fff; }
   :root.light .runbar { background: rgba(214,243,222,.96); box-shadow: 0 0 0 1px rgba(36,138,61,.35), 0 8px 24px rgba(0,0,0,.12); }
   :root.light .runbar.paused { background: rgba(229,229,234,.96); box-shadow: 0 0 0 1px var(--line2), 0 8px 24px rgba(0,0,0,.12); }
@@ -1184,7 +1154,17 @@
   /* Ladder */
   button.gap { width: 100%; text-align: left; border: 0; color: inherit; font: inherit; } .rlad .pin[data-who]:active { opacity: .6; }
   .gap { display: flex; align-items: center; gap: 12px; } .gap b { display: block; font-size: 16px; font-weight: 600; } .gap small { color: var(--t2); font-size: 13px; } .gap .num { font-size: 40px; }
-  #rankLadder { height: clamp(280px, calc(var(--free) - 380px), 520px); margin-bottom: 10px; } button.cn { border: 0; min-height: 0; position: relative; } button.cn::after { content: ""; position: absolute; inset: -9px -4px; } .rlad button.cn[aria-pressed="true"] { outline: 1.5px solid var(--fg); } .rlad .ago { color: var(--t2); font-size: 11px; white-space: nowrap; } .rlad .cv small { font-size: 12px; color: var(--t2); } .rlad .pin.me { z-index: 1; }
+  #rankLadder { height: clamp(230px, calc(var(--free) - 440px), 480px); } button.cn { border: 0; min-height: 0; position: relative; } button.cn::after { content: ""; position: absolute; inset: -9px -4px; } .rlad button.cn[aria-pressed="true"] { outline: 1.5px solid var(--fg); } .rlad .ago { color: var(--t2); font-size: 11px; white-space: nowrap; } .rlad .cv small { font-size: 12px; color: var(--t2); } .rlad .pin.me { z-index: 1; }
+  .rlad .cw { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; height: 26px; overflow: hidden; } .rlad .cw .cn { max-width: 100%; } .rlad .cw .ago { line-height: 26px; } .rlad .pin .cn b { width: auto; min-width: 20px; padding: 0 4px; }   /* passt die Zeit nicht mehr hin, rutscht sie aus dem Bild */
+  .rladbox { padding: 0; margin: 0 0 10px; overflow: hidden; } #rankAll { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border: 0; border-top: 1px solid var(--hair); border-radius: 0; background: none; color: inherit; font: 600 14px var(--font); } #rankAll span { color: var(--t2); font-weight: 400; }
+  .rempty { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 40px; margin: 0; text-align: center; color: var(--t2); font-size: 14px; line-height: 1.45; }
+  #rankPills { margin: 0 0 10px; gap: 8px; } #rankPills button { min-height: 44px; border-radius: 22px; padding: 0 16px; font: 600 15px var(--font); background: var(--c1); max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #rankPills [aria-pressed="true"] { background: var(--fg); color: var(--ink); }
+  #rankHint { display: block; width: 100%; min-height: 34px; padding: 4px; border: 0; background: none; text-align: left; color: var(--t2); font: 400 13px/1.35 var(--font); } .rnote { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .rnote button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--fg); color: var(--ink); font: 600 14px var(--font); }
+  .rcard { padding: 16px; margin: 0 0 10px; } .rcard > b:first-child { display: block; font: 600 20px/1.25 var(--font); margin-bottom: 14px; } .rcard small, .rcard label { display: block; color: var(--t2); font: 400 13px/1.4 var(--font); } .rcard small + button, .rcard .rcode + button { margin-top: 10px; } .rcard .ferr { margin: 8px 2px 0; padding: 0; } .rcard button.wide { min-height: 50px; border-radius: 25px; } .rcard button.tinted { background: var(--c2); } #tabRank .hint a { color: var(--fg); } .rcard button.wide + small, .rcard button.wide + button.wide { margin-top: 10px; }
+  .rcard input { width: 100%; min-width: 0; height: 48px; margin: 6px 0 0; border: 0; border-radius: 14px; background: var(--c2); color: var(--fg); padding: 0 14px; font: 500 17px var(--font); } .rcard input::placeholder { color: var(--t2); opacity: 1; font-weight: 400; } #rankJoinF button { margin-top: 12px; }
+  .rone { display: flex; gap: 8px; margin-top: 6px; } .rone input { margin: 0; flex: 1; } .rone button { flex: none; border-radius: 24px; padding: 0 18px; } .rcode { display: block; font: 600 30px/1.2 var(--font); letter-spacing: .05em; font-variant-numeric: tabular-nums; margin: 2px 0 0; } .rcode.sm { font-size: 20px; } #rSecret { font: 500 15px/1.6 ui-monospace, monospace; word-break: break-all; letter-spacing: 0; }
+  .rcard.in { padding: 0; margin: 0 0 6px; background: none; } #rTeam { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; } #rTeam button { border-radius: 24px; padding: 0 20px; }
+  .rkw + .rkw { border-top: 1px solid var(--hair); } .rk { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; font: inherit; } .rk .pos { min-width: 22px; color: var(--t2); font: 600 15px var(--font); font-variant-numeric: tabular-nums; } .rk .grow { flex: 1; min-width: 0; } .rk .name { font: 500 16px/1.3 var(--font); overflow-wrap: anywhere; } .rk.me .name { font-weight: 700; } .rk .info { color: var(--t2); font: 400 13px/1.35 var(--font); } .rk .v { white-space: nowrap; } .rk .v small { font: 400 12px var(--font); color: var(--t2); } .rkm { display: flex; gap: 22px; padding: 0 0 4px 32px; } .rkm .link, #rLeave { font: 600 14px var(--font); color: var(--fg); min-height: 44px; } .rkm .destr, #rLeave { color: var(--bad); }
   /* JumpersLab */
   #labNav small { color: var(--t2); font-size: 13px; } .lcard { display: flex; flex-direction: column; min-height: clamp(360px, calc(var(--free) - 356px), 520px); padding-bottom: 14px; } .lcard > .grow { flex: 1; } .lt { display: flex; gap: 14px; align-items: flex-start; } .lt small { display: block; color: var(--t2); font-size: 13px; } .lt b { display: block; font: 600 24px/1.2 var(--font); margin: 2px 0; letter-spacing: -.01em; } .lt .rgs { width: 34px; } .lt .wobars { width: 92px; height: 44px; margin: 0; gap: 4px; align-items: flex-end; } .lt .wobars i { flex: 1; border-radius: 3px; background: var(--c3); } .lt .wobars i.on { background: var(--fg); }
   .car { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; margin: 12px -16px 0; padding: 0 16px; } .car > * { scroll-snap-align: start; scroll-margin-left: 16px; } .car::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
@@ -1276,46 +1256,33 @@
 
 <div id="tabRank" class="page" role="main" hidden>
   <div class="nav"><h1 class="large">Ladder</h1></div>
-  <p id="rankWeb" class="labnote" hidden>Vorschau mit Beispieldaten. Die echte Rangliste mit Freunden und Team kommt später.</p>
+  <div id="rankWeb" class="labnote rnote" hidden><span id="rankWebT"></span><button id="rankTry" hidden>Mitmachen</button></div>
   <div id="rankJoin" hidden>
-    <div class="group hero">
-      <p class="info">Vergleich deine Sprünge mit Freunden und deinem Team. Die Rangliste gleicht sich von selbst ab.</p>
-      <div class="stack"><button id="rankJoinBtn" class="wide">Mitmachen</button></div>
-    </div>
-    <p id="rankJoinErr" class="foot" style="color:var(--orange)"></p>
-    <p class="foot">Hochgeladen werden nur Name, Farbschema, Bestwert, Top 5 und die Sprünge der Woche. Unter 16: frag vorher deine Eltern. <button class="link" data-sub="subLegal">Mehr zum Datenschutz</button></p>
-    <div class="group" style="margin-top:20px"><button id="rankRestore" class="cell tint">Ich habe einen Wiederherstellungscode</button></div>
+    <form id="rankJoinF" class="otile rcard">
+      <b>Vergleich deine Sprünge mit Freunden und deinem Team</b>
+      <label for="rankName">So sehen dich andere, ein Spitzname reicht</label>
+      <input id="rankName" type="text" maxlength="30" autocomplete="off" enterkeyhint="done">
+      <p class="ferr" role="alert" hidden></p>
+      <button class="wide">Mitmachen</button>
+      <button id="rankRestore" type="button" class="wide tinted">Ich war schon dabei</button>
+    </form>
+    <p class="hint">Auf unseren Server gehen nur dieser Name, dein Bestwert, deine Top 5 und die Sprünge der Woche. Sehen können das nur deine Freunde und deine Teams. Keine E-Mail, keine Trainings. <a href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</a> · <a href="https://faltumtracker.de/regeln" target="_blank" rel="noopener noreferrer">Regeln</a></p>
+    <p class="hint">Unter 16? Frag vorher deine Eltern. Bitte keine beleidigenden Namen und keine fremden Namen ohne Erlaubnis, wir löschen sie sonst.</p>
+    <button id="rankBackTry" class="link" hidden>Zurück zum Beispiel</button>
   </div>
 
+  <div id="rankPills" class="chips" role="group" aria-label="Freunde und Teams" hidden></div>
+  <div id="rankAlone" hidden>
+    <div class="otile rcard"><small>Dein Freundescode</small><span id="rankAloneCode" class="rcode selectable"></span><button id="rankAloneShare" class="wide">Teilen</button><small>Schick ihn einem Freund. Gibt er ihn ein, seht ihr euch gegenseitig.</small></div>
+    <button id="rankAloneMore" class="wide tinted">Code eingeben oder Team gründen</button>
+  </div>
   <div id="rankMain" hidden>
     <div id="rankMetric" class="seg" role="tablist" aria-label="Wertung">
       <button data-m="best" role="tab">Bestwert</button><button data-m="top5" role="tab">Top 5</button><button data-m="j7" role="tab">Sprünge</button>
     </div>
-    <p id="rankHint" class="foot"></p>
-    <div id="rankLadder" class="otile rlad"></div>
-    <button id="rankGap" class="otile gap" aria-live="polite" hidden><span class="grow"><b id="rankGapT"></b><small>Antippen: nächste Person</small></span><span class="cmn"><span id="rankGapN" class="num"></span><small id="rankGapU"></small></span></button>
-    <div class="demohide"><h2>Freunde</h2>
-    <div id="rankList" class="group"></div></div>
-    <p id="rankFoot" class="foot"></p>
-    <div id="rankTeams"></div>
-    <p id="rankStatus" class="foot" role="button" tabindex="0" style="margin-top:12px"></p>
-
-    <div class="demohide">
-    <h2>Freunde und Teams</h2>
-    <div class="group">
-      <button id="btnMyCode" class="cell"><span class="grow">Mein Freundescode</span><span id="myFriendCode" class="val2 mono"></span></button>
-      <button id="btnAddFriend" class="cell tint">Freund hinzufügen</button>
-      <button id="btnJoinTeam" class="cell tint">Team beitreten</button>
-      <button id="btnCreateTeam" class="cell tint">Team erstellen</button>
-    </div>
-
-    <h2>Konto</h2>
-    <div class="group">
-      <button id="btnRecovery" class="cell tint">Wiederherstellungscode anzeigen</button>
-      <button id="btnLeaveRank" class="cell destr">Aus der Rangliste austreten</button>
-    </div>
-    <p class="foot">Brauchst du beim Handywechsel, sonst ist das Ranglisten-Konto weg.</p>
-    </div>
+    <button id="rankHint" aria-live="polite"></button>
+    <div class="otile rladbox"><div id="rankLadder" class="rlad"></div><button id="rankAll">Ganze Liste <span id="rankAllN"></span></button></div>
+    <button id="rankGap" class="otile gap" aria-live="polite"><span class="grow"><b id="rankGapT"></b><small id="rankGapS">Antippen: nächste Person</small></span><span id="rankGapV" class="cmn"><span id="rankGapN" class="num"></span><small id="rankGapU"></small></span></button>
   </div>
 </div>
 
@@ -1426,7 +1393,7 @@
 <select id="inPos"><option value="">keine Angabe</option><option>Außenangriff</option><option>Diagonal</option><option>Mittelblock</option><option>Zuspiel</option><option>Libero</option></select></label>
 <label class="field"><span>Ziel</span><textarea id="inGoal" rows="1" maxlength="300" placeholder="z. B. höher springen"></textarea></label>
 <label class="field"><span>Trainingstage</span><input id="inDays" class="wide" type="text" maxlength="80" placeholder="z. B. Mo, Mi, Sa Spiel"></label>
-<p class="hint">Position, Ziel und Trainingstage stehen im Text von „Daten für KI teilen“. Die App schickt nichts weg.</p>
+<p class="hint">Position, Ziel und Trainingstage stehen im Text von „Daten für KI teilen“. An unseren Server gehen sie nie.</p>
 <button id="pDel" class="cell destr">Profil löschen</button>
 </div></details>
       </div>
@@ -1463,12 +1430,15 @@
 <a class="cell tint" href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
 <a class="cell tint" href="https://faltumtracker.de/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
 <h4>Auf diesem Gerät</h4>
-<p>Profile, Trainings und Einstellungen bleiben auf diesem Gerät. Die App schickt uns nichts, es gibt keine Werbung und kein Tracking.</p>
+<p>Profile, Trainings und Einstellungen bleiben auf diesem Gerät. Es gibt keine Werbung und kein Tracking.</p>
 <p>Wer die App löscht (im Browser: die Websitedaten), löscht auch die Trainings. Sichern kannst du sie unter „Daten und Sicherung“.</p>
 <p>Auf einem geteilten Gerät, z. B. einem Team-Tablet, sieht jeder alle Profile.</p>
 <p id="legalNotice" hidden>Im Training zeigt Android Zeit, Sprünge und Höhe auf dem Sperrbildschirm. Abschalten kannst du das in den Android-Einstellungen unter Benachrichtigungen.</p>
-<div id="legalRank"><h4>Rangliste</h4>
-<p>Die Ladder zeigt im Moment nur Beispieldaten. Es wird nichts hochgeladen.</p></div>
+<h4>Ladder</h4>
+<p id="legalRankWeb">Die Ladder zeigt hier nur Beispieldaten. Es wird nichts hochgeladen.</p>
+<div id="legalRank">
+<p>Nur wenn du mitmachst, gehen dein Name in der Ladder, dein Bestwert, deine Top 5 und die Sprünge der letzten 7 Tage an unseren Server. Sehen können das nur deine Freunde und deine Teams. Unter 16 brauchst du das OK deiner Eltern.</p>
+<p>Austreten löscht dein Konto dort sofort. Nutzt du es 12 Monate nicht, löschen wir es von selbst. Beides betrifft deine Trainings nicht.</p></div>
 <h4>KI</h4>
 <p>„Daten für KI teilen“ erzeugt nur Text. Was du in eine KI einfügst, geht an deren Anbieter und gilt nach dessen Regeln.</p>
 <h4>Messung</h4>
@@ -1483,6 +1453,33 @@
     </section>
 
     <section data-sh="plus" hidden><div id="plusBody"></div></section>
+
+    <!-- Ladder: Codes, Team gründen, Konto -->
+    <section data-sh="rplus" hidden>
+      <div class="otile rcard"><small>Dein Freundescode</small><span id="rCode" class="rcode selectable"></span><button id="rShare" class="wide">Teilen</button></div>
+      <form id="rCodeF" class="otile rcard"><label for="rCodeIn">Code von einem Freund oder Team</label><div class="rone"><input id="rCodeIn" type="text" placeholder="z. B. K7Q2-M9XD" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><button>OK</button></div><p class="ferr" role="alert" hidden></p></form>
+      <div class="group fds" style="padding:0">
+<details name="rplus" id="rTeamD" class="fd"><summary><span class="grow">Team gründen</span></summary><div class="fdb">
+<form id="rTeamF" class="rcard in"><label for="rTeamIn">Wie heißt dein Team?</label><div class="rone"><input id="rTeamIn" type="text" placeholder="z. B. SVN Herren 1" maxlength="40" autocomplete="off" enterkeyhint="done"><button>Gründen</button></div><p class="ferr" role="alert" hidden></p></form>
+<p>Danach bekommst du einen Code für dein Team. Alle im Team sehen sich gegenseitig. Bitte keine beleidigenden Namen.</p>
+</div></details>
+<details name="rplus" id="rKontoD" class="fd"><summary><span class="grow">Konto</span></summary><div class="fdb">
+<form id="rNameF" class="rcard in"><label for="rNameIn">Dein Name in der Ladder</label><div class="rone"><input id="rNameIn" type="text" maxlength="30" autocomplete="off" enterkeyhint="done"><button>Ändern</button></div><p class="ferr" role="alert" hidden></p></form>
+<button id="rSecretBtn" class="cell tint" aria-expanded="false">Code für ein neues Handy</button>
+<div id="rSecretBox" class="rcard in" hidden><p>Mit diesem Code holst du dein Konto auf ein neues Handy. Er ist geheim wie ein Passwort. Ohne ihn ist das Konto weg, wenn du das Handy verlierst.</p><span id="rSecret" class="rcode selectable"></span><button id="rSecretCopy" class="wide tinted">Kopieren</button></div>
+<button id="rOut" class="cell destr">Austreten und Konto löschen</button>
+</div></details>
+      </div>
+    </section>
+    <section data-sh="rlist" hidden>
+      <div id="rTeam" class="otile rcard" hidden><span><small>Team-Code</small><span id="rTeamCode" class="rcode sm selectable"></span></span><button id="rTeamShare" class="tinted">Teilen</button></div>
+      <div id="rankList" class="group"></div>
+      <button id="rLeave" class="link" hidden>Team verlassen</button>
+    </section>
+    <section data-sh="rback" hidden>
+      <form id="rBackF" class="otile rcard"><label for="rBackIn">Dein geheimer Code vom alten Handy</label><input id="rBackIn" type="text" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><p class="ferr" role="alert" hidden></p><button class="wide" style="margin-top:12px">Wiederherstellen</button></form>
+      <p class="hint">Er steht auf dem alten Handy in der Ladder unter ＋ → Konto. Deine Werte kommen aus den Trainings auf diesem Handy. Übertrag sie mit „Daten und Sicherung“ in den Einstellungen.</p>
+    </section>
     <section data-sh="hint" hidden><div id="hintBody"></div></section>
   </div>
 </div>
@@ -1686,7 +1683,8 @@
 <div id="exportBg" class="sheetbg" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expT">
     <div class="shead"><h3 id="expT" aria-level="2"></h3></div>
-    <p id="expPr" class="foot" style="margin:0 0 10px">Schreib in den Text, was passiert ist, und schick ihn an info@faltumtracker.de. Name und Trainings stehen nicht drin. Die App schickt nichts von selbst.</p>
+    <p id="expPr" class="foot" style="margin:0 0 10px"></p>
+    <p id="expRegeln" class="foot" style="margin:0 0 10px"><a href="https://faltumtracker.de/regeln" target="_blank" rel="noopener noreferrer">Regeln für die Ladder</a></p>
     <div id="expKi">
     <p class="foot" style="margin:0 0 10px">Kopier den Text in einen Chat mit einer KI deiner Wahl. Den Prompt am Anfang kannst du anpassen.</p>
     <p class="foot" style="margin:0 0 10px">Der Text geht an den Anbieter der KI. Dein Name steht nicht drin, Gewicht, Größe, Position und Ziel schon (vorher löschbar).</p>
@@ -1696,31 +1694,6 @@
       <button id="exportShare" style="flex:1" hidden>Teilen</button>
       <button id="exportCopy" class="tinted" style="flex:1">Kopieren</button>
       <button id="exportClose" class="tinted">Schließen</button>
-    </div>
-  </div>
-</div>
-
-<div id="codeBg" class="sheetbg" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="codeHead">
-    <div class="shead"><h3 aria-level="2" id="codeHead">Dein Code</h3><button id="codeClose" class="navbtn" style="font-weight:600">Fertig</button></div>
-    <div id="codeCard" class="mine"></div>
-    <textarea id="codeText" class="export code" readonly spellcheck="false"></textarea>
-    <div class="row" style="margin-top:10px">
-      <button id="codeShare" style="flex:1">Teilen</button>
-      <button id="codeCopy" class="tinted" style="flex:1">Kopieren</button>
-    </div>
-  </div>
-</div>
-
-<div id="friendBg" class="sheetbg" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="friendHead">
-    <div class="shead"><h3 aria-level="2" id="friendHead">Freund hinzufügen</h3><button id="friendClose" class="navbtn">Abbrechen</button></div>
-    <p id="friendIntro" class="foot" style="margin:0 0 10px"></p>
-    <textarea id="friendText" class="export code" spellcheck="false" autocapitalize="characters" autocomplete="off"></textarea>
-    <div id="friendErr" class="ferr" style="background:none;padding:6px 4px 0" hidden></div>
-    <div class="row" style="margin-top:10px">
-      <button id="friendPaste" class="tinted" style="flex:1">Einfügen</button>
-      <button id="friendAdd" style="flex:1">Hinzufügen</button>
     </div>
   </div>
 </div>
@@ -1736,17 +1709,17 @@
 <div id="toast"></div>
 
 
-<script src="i18n-en.js?v=0.41f"></script>
-<script src="i18n.js?v=0.41f"></script>
+<script src="i18n-en.js?v=0.41g"></script>
+<script src="i18n.js?v=0.41g"></script>
 <script src="variant.js"></script>
 <script src="native.js"></script>
-<script src="lab.js?v=0.41f"></script>
-<script src="motion.js?v=0.41f"></script>
-<script src="app.js?v=0.41f"></script>
-<script src="workout.js?v=0.41f"></script>
-<script src="progress.js?v=0.41f"></script>
-<script src="cards.js?v=0.41f"></script>
-<script src="history.js?v=0.41f"></script>
-<script src="report.js?v=0.41f"></script>
+<script src="lab.js?v=0.41g"></script>
+<script src="motion.js?v=0.41g"></script>
+<script src="app.js?v=0.41g"></script>
+<script src="workout.js?v=0.41g"></script>
+<script src="progress.js?v=0.41g"></script>
+<script src="cards.js?v=0.41g"></script>
+<script src="history.js?v=0.41g"></script>
+<script src="report.js?v=0.41g"></script>
 </body>
 </html>

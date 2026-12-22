@@ -218,7 +218,10 @@ const SHEETS = {
   rec: { t: 'Rekorde', draw() { renderRec(); } },
   set: { t: 'Einstellungen', draw() { fillSettings(); renderBackupInfo(); } },
   plus: { t: 'JumpersLab Plus', draw: () => labSheet('plus') },
-  hint: { t: 'Hinweise', draw: () => labSheet('hint') }
+  hint: { t: 'Hinweise', draw: () => labSheet('hint') },
+  rplus: { t: 'Freunde und Teams', draw: () => drawRankPlus() },
+  rlist: { draw: () => drawRankList() },
+  rback: { t: 'Ich war schon dabei', draw() {} }
 };
 function drawSheet() { markRange(); if (SHEETS[sheet].t) { $('shT').textContent = SHEETS[sheet].t; $('shS').textContent = ''; } SHEETS[sheet].draw(); }
 function openSheet(name, deeper = false) {
