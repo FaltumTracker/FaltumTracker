@@ -240,6 +240,8 @@
   .ostep { display: flex; flex-direction: column; flex: 1; animation: pageIn .35s var(--ease); }
   .ostep .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
   .ostep h1.large { text-align: left; }
+  .ostep .olegal { display: flex; justify-content: center; gap: 24px; margin: 0; } .olegal a { color: var(--text2); font-size: 14px; line-height: 44px; }
+  #lizenzText { margin: 0; padding: 0 16px 14px; font: 11px/1.45 ui-monospace, monospace; color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .ostep p { margin: 0 0 12px; color: var(--text2); font-size: 16px; line-height: 1.5; }
   .brandmark svg { height: 28px; width: auto; fill: var(--text); }
   #onb1 .mid { align-items: center; text-align: center; }
@@ -1471,6 +1473,9 @@
 <p>„Daten für KI teilen“ erzeugt nur Text. Was du in eine KI einfügst, geht an deren Anbieter und gilt nach dessen Regeln.</p>
 <h4>Messung</h4>
 <p>Faltum ist eine Sport-App und kein Medizinprodukt. Die Höhe ist aus der Flugzeit berechnet und nicht mit einer Referenzmessung geprüft.</p>
+<h4>Schrift und Lizenzen</h4>
+<p>Die App nutzt die Schrift Inter. Copyright 2016-2023 The Inter Project Authors, SIL Open Font License 1.1.</p>
+<details id="fdLizenz" class="fd" hidden><summary>Lizenzen ansehen</summary><pre id="lizenzText" lang="en"></pre></details>
 </div></details>
 <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span></button>
       </div>
@@ -1489,7 +1494,8 @@
       <div class="brandmark"><svg viewBox="-2863 -855 6485 1178" aria-label="Faltum" role="img"><g transform="translate(-3083.6,-834.8) scale(17.223)"><path d="M62,0 L154,0 L138,19 L64,19 C48,19 35,21 19.65,37.01 Q14.79,37.64 16.35,32.99 C21,20 32,0 62,0 Z"/><path d="M60,29 L120,29 L104,48 L62,48 C46,48 33,50 17.65,66.01 Q12.79,66.64 14.35,61.99 C19,49 30,29 60,29 Z"/></g><path d="M519 -702V-565H233V-417H447V-284H233V0H62V-702ZM821 -566Q880 -566 924.5 -542.0Q969 -518 993 -479V-558H1164V0H993V-79Q968 -40 923.5 -16.0Q879 8 820 8Q752 8 696.0 -27.5Q640 -63 607.5 -128.5Q575 -194 575 -280Q575 -366 607.5 -431.0Q640 -496 696.0 -531.0Q752 -566 821 -566ZM871 -417Q820 -417 784.5 -380.5Q749 -344 749 -280Q749 -216 784.5 -178.5Q820 -141 871 -141Q922 -141 957.5 -178.0Q993 -215 993 -279Q993 -343 957.5 -380.0Q922 -417 871 -417ZM1459 -740V0H1288V-740ZM1894 -145V0H1807Q1714 0 1662.0 -45.5Q1610 -91 1610 -194V-416H1542V-558H1610V-694H1781V-558H1893V-416H1781V-192Q1781 -167 1793.0 -156.0Q1805 -145 1833 -145ZM2540 -558V0H2369V-76Q2343 -39 2298.5 -16.5Q2254 6 2200 6Q2136 6 2087.0 -22.5Q2038 -51 2011.0 -105.0Q1984 -159 1984 -232V-558H2154V-255Q2154 -199 2183.0 -168.0Q2212 -137 2261 -137Q2311 -137 2340.0 -168.0Q2369 -199 2369 -255V-558ZM3602 -326V0H3432V-303Q3432 -357 3403.5 -386.5Q3375 -416 3325 -416Q3275 -416 3246.5 -386.5Q3218 -357 3218 -303V0H3048V-303Q3048 -357 3019.5 -386.5Q2991 -416 2941 -416Q2891 -416 2862.5 -386.5Q2834 -357 2834 -303V0H2663V-558H2834V-488Q2860 -523 2902.0 -543.5Q2944 -564 2997 -564Q3060 -564 3109.5 -537.0Q3159 -510 3187 -460Q3216 -506 3266.0 -535.0Q3316 -564 3375 -564Q3479 -564 3540.5 -501.0Q3602 -438 3602 -326Z"/></svg></div>
       <h1 class="hero-q">Wie hoch springst du wirklich?</h1>
     </div>
-    <div class="bottom"><button id="oGo1" class="wide">Herausfinden</button></div>
+    <div class="bottom"><button id="oGo1" class="wide">Herausfinden</button>
+      <p class="olegal"><a href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a><a href="https://faltumtracker.de/impressum" target="_blank" rel="noopener noreferrer">Impressum</a></p></div>
   </div>
 
   <div id="onb2" class="ostep" hidden>

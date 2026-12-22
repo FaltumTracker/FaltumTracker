@@ -43,6 +43,11 @@
       return window.capacitorCommunityBluetoothLe.BleClient;
     });
   N.ready.catch(e => console.error(e));
+
+  // Lizenztexte der mitgelieferten Pakete (scripts/copy-vendor.mjs), erst beim Aufklappen geladen
+  const liz = document.getElementById('fdLizenz');
+  liz.hidden = false;
+  liz.addEventListener('toggle', () => loadScript('vendor/lizenzen.js'), { once: true });
   // v0.35 Android: Abstände der System-Leisten als CSS-Variablen (Rand zu Rand, siehe FaltumScreenPlugin)
   if (!IOS) N.ready.then(() => N.plugins.Screen.insets()).then(r => {
     const st = document.documentElement.style;

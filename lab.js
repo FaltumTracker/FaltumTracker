@@ -1,5 +1,5 @@
 // JumpersLab (v0.34): Sprungtraining mit Programmen, Einheiten und Übungen.
-// Alle Inhalte sind Beispiele (Platzhalter). Das richtige Programm entsteht später mit Physiotherapeuten.
+// Alle Inhalte sind Beispiele (Platzhalter). Mit Fachleuten wirbt die App erst, wenn wirklich jemand die Übungen geprüft hat (§ 5 UWG).
 // Regeln: keine Ergebnis- oder Gesundheitsversprechen, Funktion statt Ergebnis. Die Messung bleibt ohne Abo,
 // nur JumpersLab Plus ist ein Abo. Die Paywall ist eine Demo: Es fließt kein Geld, „Freischalten“ setzt nur einen Merker.
 // 22.12.2026: In der veröffentlichten App (Variante 'release') gibt es nur die offenen Programme und kein Plus, wie auf dem iPhone.
@@ -145,7 +145,7 @@
     const opt = (k, t, pr, sub) => `<button class="plan${pl === k ? ' sel' : ''}" data-plan="${k}" aria-pressed="${pl === k}"><span class="grow"><span class="exname">${t}</span><span class="pmeta">${sub}</span></span><span class="pprice">${pr}</span></button>`;
     return `<p class="labt">Trainiere nach Plan, Einheit für Einheit.</p>` +
       `<section class="otile"><div class="feat">` +
-      `<div class="fi">Alle Programme, auch Reaktiv und Stabilität</div><div class="fi">Neue Programme, die wir mit Physiotherapeuten erstellen</div>` +
+      `<div class="fi">Alle Programme, auch Reaktiv und Stabilität</div>` +
       `<div class="fi">Fortschritt je Programm</div><div class="fi">Später: Sprungübungen mit den Sensoren mitzählen</div></div>` +
       `<p class="pmeta">Die Messung deiner Sprünge bleibt ohne Abo.</p></section>` +
       opt('year', 'Jährlich', '29,99 €', '12 Monate · 2,50 € pro Monat') + opt('month', 'Monatlich', '4,99 €', '1 Monat') +
@@ -155,7 +155,7 @@
       `<div class="lsmall"><span>Preise inklusive Mehrwertsteuer. Das Abo verlängert sich automatisch um die gewählte Laufzeit, wenn du es nicht vor Ablauf kündigst.</span> ` +
       `<span>Abgerechnet und gekündigt wird über dein App-Store- oder Google-Play-Konto, jederzeit in dessen Abo-Einstellungen.</span> ` +
       `<span>Du hast ein Widerrufsrecht von 14 Tagen. Unter 18 brauchst du die Zustimmung deiner Eltern. Plus ist ein Trainingsplan und ersetzt keine ärztliche oder physiotherapeutische Beratung.</span></div>` +
-      `<div class="paylinks"><button class="link" data-act="restore">Käufe wiederherstellen</button><button class="link" data-sub="subLegal">Nutzungsbedingungen und Datenschutz</button></div>`;
+      `<div class="paylinks"><button class="link" data-act="restore">Käufe wiederherstellen</button><button class="link" data-sub="subLegal">Datenschutz und Impressum</button></div>`;
   }
 
   function notes() {
