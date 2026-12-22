@@ -249,7 +249,7 @@ function drawSession() {
   $('shT').textContent = new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }); $('shS').textContent = hhmm(s.start) + (s.end ? ' – ' + hhmm(s.end) : '') + (s.demo ? ' · Demo' : '');
   roll($('jdNum'), j ? j.h : null, 1, 300); drawLadder($('vLadder'), j ? j.h : null, top ? top.h : null, true);
   $('vSub').textContent = !j ? 'Keine Sprünge' : jumpSel ? `Sprung ${J.indexOf(j) + 1} von ${J.length}${t === '?' ? '' : ' · ' + t}` : `Bester Sprung · ${nJ(J.length)}`;
-  $('vCard').hidden = !J.length; $('vJump').hidden = !jumpSel; $('vShare').hidden = !j; $('vProto').hidden = !PROTOTYP || !j;
+  $('vCard').hidden = !J.length; $('vJump').hidden = !jumpSel; $('vShare').hidden = !j; $('vProto').hidden = !j;
   $('vColT').textContent = jumpSel ? `${nf(j.flight, 0)} ms in der Luft` : 'Alle Sprünge'; $('vColH').hidden = !!jumpSel;
   const c = $('vCols'), k = B.indexOf(jumpSel);
   setHTML(c, B.map(x => `<div><span><i style="height:${(x.h / mx * 100).toFixed(1)}%;background:${TYPE_COL[typeOf(x)]}"></i></span></div>`).join('')); c.classList.toggle('has', k >= 0); c.classList.toggle('dense', B.length > 40);

@@ -2,7 +2,7 @@
 // Alle Inhalte sind Beispiele (Platzhalter). Das richtige Programm entsteht später mit Physiotherapeuten.
 // Regeln: keine Ergebnis- oder Gesundheitsversprechen, Funktion statt Ergebnis. Die Messung bleibt ohne Abo,
 // nur JumpersLab Plus ist ein Abo. Die Paywall ist eine Demo: Es fließt kein Geld, „Freischalten“ setzt nur einen Merker.
-// Nachgebessert 13.12.: In der veröffentlichten App (Variante 'release') gibt es kein Demo-Abo, dort steht nur „kommt später“.
+// 22.12.2026: In der veröffentlichten App (Variante 'release') gibt es nur die offenen Programme und kein Plus, wie auf dem iPhone.
 // v0.36 (14.12.2026): Workout. Jede Übung mit Sätzen hat einen Start-Knopf, die Sensoren zählen mit (workout.js).
 // Merker m je Übung: jump = Sprünge zählen, tilt = Fuß kippt (Firmware v3.6), hand = von Hand eintragen.
 // Dazu „Freies Workout“ ohne Programm und die Belastung der Woche. JumpersLab bleibt auf Sprunghöhe ausgerichtet (Poldi, 14.12.).
@@ -112,16 +112,16 @@
     const card = (id, on, t, sub, foot, icon, lock) => `<button class="pc${on ? ' on' : ''}" ${id === 'plus' ? 'data-open="plus"' : `data-prog="${id}" aria-pressed="${on}"`}><span class="pi">${icon}${lock ? LOCK + '<span class="vh">gesperrt</span>' : ''}</span><b>${esc(t)}</b><small>${sub}</small><small>${foot}</small></button>`;
     return `<section class="otile lcard">${p ? unitCard(p) : freeCard()}</section>` +
       (plus() ? '<div class="otile plusrow"><span class="grow"><b>Plus aktiv</b><small>In der Demo wird nichts abgerechnet.</small></span><button class="tinted small" data-act="unplus">Beenden</button></div>' : '') +
-      `<h3>Programme</h3><div class="car pcs">` + PROG.map(x => { const n = total(x), d = Math.min(doneN(x), n), k = Math.max(1, Math.min(4, n)), zu = locked(x);
-        return card(x.id, p === x, x.t, x.w ? `${x.w} Wochen` : `${x.s[0].min} min`, n && !zu ? `${d} von ${n}` : x.free ? 'frei' : 'Plus', rungs(n ? Math.ceil(d * k / n) : 0, k), zu); }).join('') +
-      card('frei', !p, 'Freies Workout', 'eine Übung', 'frei', rungs(0, 1)) + (plus() ? '' : card('plus', false, 'JumpersLab Plus', 'Alle Programme', 'Messen bleibt kostenlos', PLUS)) + '</div>' +
-      '<p class="labnote one">Beispiele, gerade in Überarbeitung mit Physiotherapeuten</p>';
+      `<h3>Programme</h3><div class="car pcs">` + PROG.filter(x => payDemo() || x.free).map(x => { const n = total(x), d = Math.min(doneN(x), n), k = Math.max(1, Math.min(4, n)), zu = locked(x);
+        return card(x.id, p === x, x.t, x.w ? `${x.w} Wochen` : `${x.s[0].min} min`, n && !zu ? `${d} von ${n}` : !x.free ? 'Plus' : payDemo() ? 'frei' : '', rungs(n ? Math.ceil(d * k / n) : 0, k), zu); }).join('') +
+      card('frei', !p, 'Freies Workout', 'eine Übung', payDemo() ? 'frei' : '', rungs(0, 1)) + (plus() || !payDemo() ? '' : card('plus', false, 'JumpersLab Plus', 'Alle Programme', 'Messen bleibt kostenlos', PLUS)) + '</div>' +
+      '<p class="labnote one">Allgemeine Beispielübungen, nicht auf dich abgestimmt</p>';
   }
   const top = (a, t, b, right) => `<div class="lt"><span class="grow"><small>${a}</small><b>${esc(t)}</b><small>${b}</small></span>${right}</div>`;
   const unitAt = p => Math.min(unit ?? doneN(p) % p.s.length, p.s.length - 1);
   function unitCard(p) {
     const n = total(p), d = Math.min(doneN(p), n), i = unitAt(p), s = p.s[i];
-    if (locked(p)) return top(esc(p.t), p.t, meta(p), n ? rungs(d, n) : '') + `<p class="ld">${esc(p.d)}</p><span class="grow"></span><button class="wide" data-open="plus">${payDemo() ? 'Mit Plus freischalten' : 'Mehr zu JumpersLab Plus'}</button>`;
+    if (locked(p)) return top(esc(p.t), p.t, meta(p), n ? rungs(d, n) : '') + `<p class="ld">${esc(p.d)}</p><span class="grow"></span><button class="wide" data-open="plus">Mit Plus freischalten</button>`;
     return top(n ? `<span>${esc(p.t)}</span> · <span>${d} von ${n}</span>` : esc(p.t), s.t, `${s.min} min · ${s.ex.length} Übungen`, n ? rungs(d, n) : '') +
       (p.s.length > 1 ? `<div class="chips" role="tablist" aria-label="Einheit">${p.s.map((x, k) => `<button data-unit="${k}" role="tab" aria-selected="${k === i}">${esc(T(x.t).split(' ').slice(1).join(' '))}</button>`).join('')}</div>` : '') + exercises(s.ex, true);
   }
@@ -148,7 +148,6 @@
       `<div class="fi">Alle Programme, auch Reaktiv und Stabilität</div><div class="fi">Neue Programme, die wir mit Physiotherapeuten erstellen</div>` +
       `<div class="fi">Fortschritt je Programm</div><div class="fi">Später: Sprungübungen mit den Sensoren mitzählen</div></div>` +
       `<p class="pmeta">Die Messung deiner Sprünge bleibt ohne Abo.</p></section>` +
-      (!payDemo() ? `<div class="demobox">JumpersLab Plus kommt später. Bis dahin sind die Programme mit dem Zusatz „frei“ offen.</div>` :
       opt('year', 'Jährlich', '29,99 €', '12 Monate · 2,50 € pro Monat') + opt('month', 'Monatlich', '4,99 €', '1 Monat') +
       `<div class="demobox">Demo: Es wird nichts gekauft und nichts abgerechnet. Preise sind Beispielpreise.</div>` +
       `<button class="wide" data-act="buy">Plus in der Demo freischalten</button>` +
@@ -156,7 +155,7 @@
       `<div class="lsmall"><span>Preise inklusive Mehrwertsteuer. Das Abo verlängert sich automatisch um die gewählte Laufzeit, wenn du es nicht vor Ablauf kündigst.</span> ` +
       `<span>Abgerechnet und gekündigt wird über dein App-Store- oder Google-Play-Konto, jederzeit in dessen Abo-Einstellungen.</span> ` +
       `<span>Du hast ein Widerrufsrecht von 14 Tagen. Unter 18 brauchst du die Zustimmung deiner Eltern. Plus ist ein Trainingsplan und ersetzt keine ärztliche oder physiotherapeutische Beratung.</span></div>` +
-      `<div class="paylinks"><button class="link" data-act="restore">Käufe wiederherstellen</button><button class="link" data-sub="subLegal">Nutzungsbedingungen und Datenschutz</button></div>`);
+      `<div class="paylinks"><button class="link" data-act="restore">Käufe wiederherstellen</button><button class="link" data-sub="subLegal">Nutzungsbedingungen und Datenschutz</button></div>`;
   }
 
   function notes() {
@@ -167,7 +166,7 @@
       `<div class="fi">Wärm dich vor jeder Einheit auf. Trainiere mit Sportschuhen auf rutschfestem Boden und mit genug Platz.</div>` +
       `<div class="fi">Wie sich deine Sprünge entwickeln, hängt von vielen Dingen ab. Wir versprechen keine bestimmten Ergebnisse.</div>` +
       `<div class="fi">Unter 18: Sprich vorher mit deinen Eltern oder deinem Trainer.</div>` +
-      `<div class="fi">Die Übungen sind Beispiele und werden gerade mit Physiotherapeuten überarbeitet.</div></div></section>`;
+      `<div class="fi">Die Übungen sind allgemeine Beispiele. Sie sind nicht auf dich abgestimmt und nicht von Fachleuten geprüft.</div></div></section>`;
   }
 
   function onClick(e) {

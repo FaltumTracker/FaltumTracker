@@ -195,7 +195,7 @@
 
   // ---------- Anzeige (im JumpersLab, lab.js ruft html() und bind()) ----------
   const MODE_TXT = { jump: 'Die Sensoren zählen jeden Sprung.', tilt: 'Die Sensoren zählen, wenn dein Fuß kippt und zurückkommt.',
-    hand: 'Diese Übung trägst du von Hand ein. Ob die Sensoren sie zählen können, testen wir gerade.', time: 'Übung auf Zeit.' };
+    hand: 'Diese Übung trägst du von Hand ein.', time: 'Übung auf Zeit.' };
   function sensorLine() {
     if (wo.mode === 'hand' || wo.mode === 'time') return '';
     const ls = liveSensors();

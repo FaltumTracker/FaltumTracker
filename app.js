@@ -1258,8 +1258,17 @@ function buildExport() {
   return L.join('\n');
 }
 
-function openExport() {
-  $('exportText').value = T.lines(buildExport());
+// Technik für „Problem melden“. Kein Name, keine Trainings, keine Körperdaten
+function problemText() {
+  const s = side => { const x = sensorFor(side); return x ? x.name + (x.demo ? ' (Demo)' : '') + ' · ' + sensorInfo(x) : 'nicht verbunden'; };
+  return ['WAS IST PASSIERT?', '', '', 'WAS HAST DU DAVOR GEMACHT?', '', '', 'TECHNIK',
+    `Faltum ${document.querySelector('.ver').textContent}, ${NATIVE ? 'App' : 'Web-App'}`, 'Gerät: ' + navigator.userAgent, `Bildschirm: ${innerWidth} × ${innerHeight}`,
+    'Sensor links: ' + s('L'), 'Sensor rechts: ' + s('R'), 'Training: ' + (session ? `läuft seit ${fmtDur(durOf(session))}, ${nJ(jumpsOf(session).length)}` : 'keins'), 'Zeit: ' + new Date().toLocaleString('de-DE')].join('\n');
+}
+function openExport(problem = false) {
+  $('exportText').value = problem ? problemText() : T.lines(buildExport());
+  $('expT').textContent = problem ? 'Problem melden' : 'Daten für deine KI'; $('exportText').setAttribute('aria-label', problem ? 'Text zum Problem' : 'Text für die KI');
+  $('expKi').hidden = problem; $('expPr').hidden = !problem;
   $('exportShare').hidden = !(NATIVE || navigator.share);
   $('exportBg').hidden = false;
 }
@@ -1317,6 +1326,12 @@ function applySyncBias() {
   saveProfiles(); $('btnSyncApply').hidden = true;
 }
 
+function sensorInfo(s) {
+  const L = linkState(s), bb = s.batt;
+  return [L.text, s.rssi != null && L.cls === 'on' ? s.rssi + ' dBm' : '',
+          bb ? 'Akku ' + (bb.chg ? 'lädt' : bb.pct + ' %') + (bb.mv ? ` (${nf(bb.mv / 1000, 2)} V)` : '') : '', s.replaying ? 'lädt Verpasstes nach …' : '',
+          s.recovered ? `${s.recovered} nachgeholt` : '', s.proto ? 'Firmware v' + s.proto : ''].filter(Boolean).join(' · ');
+}
 function renderSensors() {
   renderLearnSensors(); renderConnect(); renderSensorBar();
   const nOn = ['L', 'R'].filter(x => sideState(x).cls === 'on').length;
@@ -1336,13 +1351,10 @@ function renderSensors() {
       row.querySelector('[data-a=reset]').onclick = () => { const x = cur(); if (x) resetSensor(x); };
       list.appendChild(row);
     }
-    const L = linkState(s), bb = s.batt;
-    const info = [L.text, s.rssi != null && L.cls === 'on' ? s.rssi + ' dBm' : '',
-                  bb ? 'Akku ' + (bb.chg ? 'lädt' : bb.pct + ' %') + (bb.mv ? ` (${nf(bb.mv / 1000, 2)} V)` : '') : '', s.replaying ? 'lädt Verpasstes nach …' : '',
-                  s.recovered ? `${s.recovered} nachgeholt` : '', s.proto ? 'Firmware v' + s.proto : ''].filter(Boolean).join(' · ');
+    const L = linkState(s);
     row.querySelector('.dot').className = 'dot ' + L.cls;
     setHTML(row.querySelector('.name'), `${L.cls === 'on' && L.q ? barsHtml(L.q) : ''}${esc(s.name)}${s.demo ? ' (Demo)' : ''}`);
-    row.querySelector('.info').textContent = info;
+    row.querySelector('.info').textContent = sensorInfo(s);
     row.querySelector('[data-a=reset]').hidden = !s.ctrl;
   }
 }
@@ -1711,6 +1723,7 @@ async function confirmEnd() {
 // ---------- Einstieg ----------
 // 1 Marke, 2 Höhe (Beispiel), 3 Trends (Beispiel), 4 Name (nur App), 5 Größe, 6 Gewicht, 7 Bluetooth. Aus den Einstellungen nur 1 bis 3.
 let onbReplay = false;
+const onbOhne = {};   // „Ohne Angabe weiter“ bei Größe oder Gewicht
 function openIntro() { onbReplay = true; $('onb').hidden = false; onbStep(1); }
 function closeIntro() { onbReplay = false; $('onb').hidden = true; }
 function openOnb() { onbReplay = false; $('onb').hidden = false; onbStep(1);
@@ -1737,11 +1750,11 @@ function onbStep(n) {
   }
 }
 const onbBack = n => onbStep(n === 5 && !NATIVE ? 3 : n - 1);
-const onbVals = () => ({ name: $('oName').value.trim(), mass: +$('oMass').value, height: +$('oHeight').value });
+const onbVals = () => ({ name: $('oName').value.trim() || 'Ich', mass: onbOhne.mass ? null : +$('oMass').value, height: onbOhne.height ? null : +$('oHeight').value });
 function onbCheck() {
   const n = onbVals().name.toLowerCase(), da = profiles.some(p => p !== profile && p.name.toLowerCase() === n);
-  $('oNameErr').hidden = !da; $('oGo4').disabled = !n || da;
-  return !!n && !da;
+  $('oNameErr').hidden = !da; $('oGo4').disabled = da;
+  return !da;
 }
 async function onbCreate() {
   if (!NATIVE) return onbDemoProfile();
@@ -1749,7 +1762,7 @@ async function onbCreate() {
   const v = onbVals();
   // Nach „Zurück“ gibt es das Profil aus diesem Einstieg schon: anpassen statt ein zweites anlegen
   if (profile) {
-    Object.assign(profile, v); if (!profile.stepMeasured) profile.stepLen = stepFromHeight(v.height);
+    Object.assign(profile, v, { mass: v.mass ?? 75 }); if (!profile.stepMeasured) profile.stepLen = stepFromHeight(v.height);
     saveProfiles(); fillSettings(); renderProfiles();
   } else if (!(await createProfileFrom(v.name, v.mass, v.height))) return;
   onbStep(7);
@@ -2051,7 +2064,8 @@ function drawCurve(c, j) {
 }
 
 // ---------- Teilen-Karte: 1080 × 1920, schwarz, Leiter links, Zahl rechts ----------
-const PROTOTYP = true;   // solange der Sensor ein Prototyp ist, steht "Testwert · Prototyp" auf der Karte
+const STEMPEL = DEMO ? 'Testwert · Prototyp' : 'Aus der Flugzeit berechnet';   // steht auf der Karte
+const ZUM_STEMPEL = DEMO ? 'Mit Prototyp-Sensor gemessen, deshalb steht „Testwert“ auf dem Bild.' : 'Die Höhe ist aus der Flugzeit berechnet und nicht mit einer Referenzmessung geprüft.';
 let shareBlob = null;
 async function openShare(j) {
   if (!j) return;
@@ -2078,7 +2092,7 @@ async function openShare(j) {
   g.font = `600 30px ${F}`; sp(4); g.fillStyle = 'rgba(255,255,255,.5)';
   g.fillText(new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(), 1000, 860);
   g.textAlign = 'left';
-  if (PROTOTYP) g.fillText('TESTWERT · PROTOTYP', 96, 1660);
+  g.fillText(STEMPEL.toUpperCase(), 96, 1660);
   sp(0); g.fillStyle = '#fff'; g.font = `500 48px ${F}`; g.fillText('Faltum', 96, 1810);
   g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.62)'; g.font = `400 40px ${F}`; g.fillText('faltumtracker.de', 984, 1810);
   shareBlob = await new Promise(r => c.toBlob(r, 'image/png'));
@@ -2088,7 +2102,7 @@ async function openShare(j) {
   const f = new File([shareBlob], 'faltum-sprung.png', { type: 'image/png' });
   const canFile = NATIVE || (navigator.canShare && navigator.canShare({ files: [f] }));
   $('shGo').textContent = canFile ? 'Teilen' : 'Bild speichern';
-  $('shHint').textContent = PROTOTYP ? 'Mit Prototyp-Sensor gemessen, deshalb steht „Testwert“ auf dem Bild.' : '';
+  $('shHint').textContent = ZUM_STEMPEL;
   $('shareBg').hidden = false;
 }
 function closeShare() { $('shareBg').hidden = true; }
@@ -2374,7 +2388,7 @@ function startDemo() {
 // Einstellungen und Schrittlänge messen
 // ======================================================================
 // Startwert der Schrittlänge aus der Körpergröße (Faustregel: etwa 0,415 × Größe)
-const stepFromHeight = cm => Math.round(cm * 0.415) / 100;
+const stepFromHeight = cm => cm ? Math.round(cm * 0.415) / 100 : 0.6;   // ohne Angabe 60 cm
 
 // Dezimalzahlen in den Einstellungen mit Komma anzeigen und annehmen
 const fmtIn = v => v == null || v === '' ? '' : String(v).replace('.', ',');
@@ -2500,19 +2514,18 @@ async function activateProfile(id) {
 
 async function createProfile() {
   const name = $('pNewName').value.trim();
-  const mass = parseFloat(String($('pNewMass').value).replace(',', '.'));
-  const height = parseFloat(String($('pNewHeight').value).replace(',', '.'));
-  if (await createProfileFrom(name, mass, height, true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; }
+  const num = id => $(id).value || $(id).validity.badInput ? numIn($(id).value) : null;   // leer = keine Angabe
+  if (await createProfileFrom(name, num('pNewMass'), num('pNewHeight'), true)) { $('pNewName').value = ''; $('pNewMass').value = ''; $('pNewHeight').value = ''; }
 }
 async function createProfileFrom(name, mass, height, fromList = false) {
   if (!name) { toast('Gib einen Namen ein.'); return false; }
-  if (!(mass >= 30 && mass <= 200)) { toast('Wie viel wiegst du? Bitte zwischen 30 und 200 kg.'); return false; }
-  if (!(height >= 120 && height <= 230)) { toast('Wie groß bist du? Bitte zwischen 120 und 230 cm.'); return false; }
+  if (mass != null && !(mass >= 30 && mass <= 200)) { toast('Wie viel wiegst du? Bitte zwischen 30 und 200 kg.'); return false; }
+  if (height != null && !(height >= 120 && height <= 230)) { toast('Wie groß bist du? Bitte zwischen 120 und 230 cm.'); return false; }
   if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast('Diesen Namen gibt es schon.'); return false; }
   if (session) { toast('Beende erst das laufende Training.'); return false; }
   const first = !profiles.length;
   const old = first ? loadLS('vb_settings', {}) : {};
-  const p = { id: 'p' + Date.now().toString(36), name, mass, height,
+  const p = { id: 'p' + Date.now().toString(36), name, mass: mass ?? 75, height,
               stepLen: old.stepLen || stepFromHeight(height), stepMeasured: !!old.stepLen, landDrop: old.landDrop ?? 5,
               theme: profile ? profile.theme : 'onyx', created: Date.now() };
   profiles.push(p); saveProfiles();
@@ -3350,7 +3363,9 @@ async function init() {
   measureTextZoom(); checkSupport(); initSettings(); initOverlayFocus();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') measureTextZoom(); });
   $('btnConnect').onclick = connectNew;
-  for (const id of ['btnDemo', 'lBtnDemo', 'oDemo']) $(id).hidden = !DEMO;
+  for (const id of ['btnDemo', 'lBtnDemo', 'oDemo', 'legalRank']) $(id).hidden = !DEMO;
+  if (!DEMO) { document.querySelector('.tabbar [data-tab="rank"]').remove(); document.querySelector('.tabbar .in').style.setProperty('grid-template-columns', 'repeat(3, 1fr)', 'important'); }   // Ladder ist nur eine Vorschau
+  $('vProto').textContent = ZUM_STEMPEL;
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
@@ -3387,13 +3402,12 @@ async function init() {
   $('oGo2').onclick = () => onbStep(3);
   $('oGo3').onclick = () => onbReplay ? closeIntro() : onbStep(NATIVE ? 4 : 5);
   $('oGo4').onclick = () => { if (onbCheck()) onbStep(5); };
-  $('oGo5').onclick = () => onbStep(6);
-  $('oGo6').onclick = onbCreate;
+  for (const [ohne, k] of [[false, 'oGo'], [true, 'oOhne']]) { $(k + 5).onclick = () => { onbOhne.height = ohne; onbStep(6); }; $(k + 6).onclick = () => { onbOhne.mass = ohne; onbCreate(); }; }
   $('btnIntro').onclick = openIntro;
   $('oName').oninput = onbCheck;
   $('oName').onkeydown = e => { if (e.key === 'Enter') $('oGo4').click(); };
   ['oHeight', 'oMass'].forEach(id => ruler($(id)));
-  if (!NATIVE) $('oFoot').textContent = 'Nur zum Ausprobieren: Die Web-Demo speichert deine Angaben nicht.';
+  if (!NATIVE) { $('oFoot5').textContent = $('oFoot').textContent = 'Nur zum Ausprobieren: Die Web-Demo speichert deine Angaben nicht.'; $('oOhne5').hidden = $('oOhne6').hidden = true; }
   $('oBt').onclick = onbBluetooth;
   $('oSkip').onclick = onbSkip;
   $('oDemo').onclick = () => onbFinish(true);
@@ -3436,10 +3450,10 @@ async function init() {
   $('lUndo').onclick = learnUndoLast;
   $('cGo').onclick = closeConnect;
   $('pillL').onclick = () => { haptic('light'); openConnect(false); };
-  $('btnExport').onclick = openExport;
+  $('btnExport').onclick = () => openExport(); $('btnProblem').onclick = () => openExport(true);
   $('exportClose').onclick = closeExport;
   $('exportCopy').onclick = copyExport;
-  $('exportShare').onclick = () => NATIVE ? FaltumNative.shareText($('exportText').value, 'Trainingsdaten').catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)) : navigator.share({ text: $('exportText').value }).catch(() => {});
+  $('exportShare').onclick = () => NATIVE ? FaltumNative.shareText($('exportText').value, $('expT').textContent).catch(e => toast('Teilen ging nicht: ' + (e.message || e), 5000)) : navigator.share({ text: $('exportText').value }).catch(() => {});
   $('exportBg').addEventListener('click', e => { if (e.target === $('exportBg')) closeExport(); });
   $('infoClose').onclick = closeInfo;
   $('infoBg').addEventListener('click', e => { if (e.target === $('infoBg')) closeInfo(); });

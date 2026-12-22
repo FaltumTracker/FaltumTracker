@@ -51,7 +51,7 @@
   :root.light {
     --pg: #f2f2f7; --fg: #000; --ink: #fff; --c0: #e3e3e8; --c1: #fff; --c2: #eeeef0; --c3: #d8d8dd;
     --bg: #f2f2f7; --s1: #fff; --s2: #e5e5ea; --t: #000; --t2: rgba(0,0,0,.62); --t3: rgba(0,0,0,.56); --hair: rgba(0,0,0,.10);
-    --up: #248a3d; --down: #d30f45; --up-bg: rgba(36,138,61,.12); --down-bg: rgba(211,15,69,.10);
+    --up: #1c7332; --down: #d30f45; --up-bg: rgba(36,138,61,.12); --down-bg: rgba(211,15,69,.10);
     --vb-blue: #007aff; --vb-yellow: #c99700; --line2: rgba(0,0,0,.25);
     --acc: #000; --acc-ink: #fff; --acc2: #000; --tint: #000; --ok: #000; --bad: #000;
     --bar: #f2f2f7; --scrim: rgba(0,0,0,.32);
@@ -531,7 +531,7 @@
   .tg .tc .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tg .tc .oarrow { position: absolute; top: 9px; right: 8px; margin: 0; width: 22px; height: 22px; min-height: 0 !important; border-radius: 11px !important; }
   .tg .tc .oarrow svg { width: 11px; height: 11px; }
-  .tg .tc .lbl { padding-right: 20px; letter-spacing: .04em !important; font-size: 11px !important; }
+  .tg .tc .lbl { letter-spacing: .04em !important; font-size: 11px !important; }
   /* v0.33: Tab Training und JumpersLab */
   .otile.lab { margin-top: 8px; }
   .labt { margin: 0; color: var(--t2); font-size: 15px; line-height: 1.45; }
@@ -674,7 +674,7 @@
   .rp-btns button { min-height: 52px; width: 100%; }
   .rp-b1 { background: #fff; color: #000; }
   .rp-b2 { display: flex; gap: 10px; } .rp-b2 button { flex: 1; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.28); }
-  .rp-foot { text-align: center; font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.4); padding-top: 12px; }
+  .rp-foot { text-align: center; font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.6); padding-top: 12px; }
   .rp-page { display: block; }
   .rp-page .eb { color: var(--dim); display: flex; justify-content: space-between; gap: 10px; }
   .rp-h1 { font: 700 34px/1.1 var(--font); letter-spacing: -.02em; margin: 6px 0 2px; }
@@ -1050,6 +1050,18 @@
   .nav .spill:not(.liveclock + .grow + *) { flex-direction: column; gap: 0; align-items: flex-end; padding: 0 4px; letter-spacing: .04em; flex: none; } .nav .spill .sd { min-height: 18px; } .pbadge { flex: none; }
   .nav h1.large { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Schmale Handys (360 breit, z. B. Galaxy S): Titel und Kacheln passen ohne „…“ */
+  @media (max-width: 380px) { .nav h1.large { font-size: 30px !important; } .seg.sm.rng button { padding: 0 8px !important; } #hSums .tl { padding-left: 12px; padding-right: 6px; } #hSums small { font-size: 12px; letter-spacing: -.02em; }
+    .tg .tc .lbl { font-size: 14px !important; gap: 6px; } #hStack .sd1 { gap: 6px; } #hStack .sd1 .one { font-size: 13px; letter-spacing: -.01em; } #labBody .lwarn { gap: 6px; } #labBody .lwarn .fi { font-size: 14px; line-height: 1.28; } }
+  /* Große Systemschrift: Leisten und Titel bleiben wie sie sind (wie die Tab-Leiste auf dem iPhone), Text in Karten bricht um */
+  :root[data-tz] :is(.nav h1.large, .tabbar button[data-tab] > span, .tabbar .tstart .t, .sn .num, .tl .num, .tl .cmn b) { zoom: var(--tzi); }
+  :root[data-tz] #typeBtns button { font-size: calc(14px * var(--tzi)) !important; padding: 0 2px; }
+  :root[data-tz] .seg button { font-size: calc(15px * var(--tzi)) !important; }
+  :root[data-tz] :is(#hStack .sd1 .one, #hStack .one, #hSums small, .one, .tg .tc .lbl) { white-space: normal; overflow-wrap: anywhere; }
+  :root[data-tz] :is(.tl .tlb, .tl small, .ohead > .lbl, .sn > b, .sn > .one, .sn > .sd1, .sn .cmn small, button.ex > *, button.pc > *) { zoom: calc((1 + var(--tzi)) / 2); }   /* wächst halb so stark mit */
+  :root[data-tz] :is(.row2, .row3, .tg) > * { min-width: 0; } :root[data-tz] .sd1 { flex-wrap: wrap; }
+  :root[data-tz] .cell { flex-wrap: wrap; } :root[data-tz] .ohead { gap: 6px; } :root[data-tz] .ohead > .lbl { min-width: 0; overflow-wrap: anywhere; }
+  :root.light .liveclock:not(.paused) { color: var(--fg); }   /* Orange auf Hell ist als Schrift zu blass, der Punkt bleibt orange */
   .tabbar .in { grid-template-columns: repeat(4, 1fr) !important; }
   .tabbar { gap: 8px; } .tabbar .in { flex: 1; margin: 0; }
   /* Der Start-Knopf steht rund neben den Tabs und wächst im Training zur ganzen Leiste */
@@ -1176,7 +1188,7 @@
   .car { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; margin: 12px -16px 0; padding: 0 16px; } .car > * { scroll-snap-align: start; scroll-margin-left: 16px; } .car::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
   button.ex, button.pc { flex: none; display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; min-height: 0; color: var(--fg); font: 400 13px/1.25 var(--font); } button.ex { width: 132px; height: 112px; padding: 12px; border-radius: 16px; background: var(--c2); } button.ex b { margin-top: auto; font-weight: 600; font-size: 14px; } button.ex small, button.pc small { color: var(--t2); font-size: 12px; } .en { display: flex; width: 100%; justify-content: space-between; align-items: center; color: var(--t2); } button.ex.on { background: var(--fg); color: var(--ink); } button.ex.on small, button.ex.on .en { color: color-mix(in srgb, var(--ink) 65%, transparent); } button.ex.on .sens { color: inherit; border-color: currentColor; }
   .ld { margin: 12px 0 10px; font-size: 14px; line-height: 1.42; color: var(--t2); } .ld b { color: var(--fg); font-weight: 600; } .ld p { margin: 3px 0 0; } .lbtn { display: grid; gap: 8px; } .lcard .wide { margin: 0; }
-  button.pc { width: 138px; height: 114px; padding: 12px 14px; border-radius: 18px; background: var(--c1); } button.pc.on { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } button.pc b { margin-top: auto; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .pi { display: flex; width: 100%; justify-content: space-between; color: var(--t2); } .pi .rgs { gap: 4px; }
+  button.pc { width: 138px; height: 114px; padding: 12px 14px; border-radius: 18px; background: var(--c1); } button.pc.on { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } button.pc b { margin-top: auto; font-weight: 600; font-size: 14px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; } .pi { display: flex; width: 100%; justify-content: space-between; color: var(--t2); } .pi .rgs { gap: 4px; }
   #labBody > h3 { margin: 16px 2px 0; font: 600 17px var(--font); } #labBody .labnote.one { border: 0; padding: 0; margin: 10px 2px 0; font-size: 12px; } .plusrow { display: flex; align-items: center; gap: 12px; padding: 10px 16px; } .plusrow b, .plusrow small { display: block; } .plusrow small { color: var(--t2); font-size: 13px; }
   @media (max-height: 700px) { .stk { height: 204px; } .lcard { min-height: 0; } }
 </style>
@@ -1348,7 +1360,7 @@
       </div>
       <button id="vShare" class="wide">Als Bild teilen</button>
       <button id="btnCsv" class="tinted wide">Als CSV-Datei sichern</button>
-      <p id="vProto" class="hint">Mit Prototyp-Sensor gemessen, deshalb steht „Testwert“ auf dem Bild.</p>
+      <p id="vProto" class="hint"></p>
     </section>
 
     <section data-sh="list" hidden>
@@ -1393,8 +1405,8 @@
       <div id="pList" class="chips" role="tablist" aria-label="Profil"></div>
       <div id="pNew" class="group" hidden>
 <label class="field"><span>Name</span><input id="pNewName" class="wide" type="text" maxlength="30" autocomplete="off"></label>
-<label class="field"><span>Körpergewicht</span><input id="pNewMass" type="number" min="30" max="200" step="0.5" inputmode="decimal"><span class="unit">kg</span></label>
-<label class="field"><span>Körpergröße</span><input id="pNewHeight" type="number" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
+<label class="field"><span>Körpergewicht</span><input id="pNewMass" type="number" placeholder="freiwillig" min="30" max="200" step="0.5" inputmode="decimal"><span class="unit">kg</span></label>
+<label class="field"><span>Körpergröße</span><input id="pNewHeight" type="number" placeholder="freiwillig" min="120" max="230" step="1" inputmode="numeric"><span class="unit">cm</span></label>
 <button id="pCreate" class="wide">Profil anlegen</button>
 <p class="hint">Jedes Profil hat eigene Trainings, eigene Einstellungen und eine eigene Sprungerkennung. Nichts wird zwischen Profilen gemischt.</p>
       </div>
@@ -1443,21 +1455,22 @@
 <p id="backupInfo" class="hint"></p>
 <p class="hint">„Übernehmen“ holt Trainings aus der Web-App oder von einem anderen Gerät. Doppelte werden übersprungen.</p>
 </div></details>
-<details name="set" id="fdLegal" class="fd"><summary><span class="grow">Datenschutz und Rechtliches</span></summary><div class="fdb">
+<details name="set" id="fdLegal" class="fd"><summary><span class="grow">Hilfe und Datenschutz</span></summary><div class="fdb">
+<button id="btnProblem" class="cell tint">Problem melden</button>
+<a class="cell tint" href="https://faltumtracker.de/#kontakt" target="_blank" rel="noopener noreferrer">Kontakt und Hilfe</a>
 <a class="cell tint" href="https://faltumtracker.de/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
 <a class="cell tint" href="https://faltumtracker.de/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
 <h4>Auf diesem Gerät</h4>
-<p>Profile, Trainings und Einstellungen bleiben auf diesem Gerät.</p>
+<p>Profile, Trainings und Einstellungen bleiben auf diesem Gerät. Die App schickt uns nichts, es gibt keine Werbung und kein Tracking.</p>
 <p>Wer die App löscht (im Browser: die Websitedaten), löscht auch die Trainings. Sichern kannst du sie unter „Daten und Sicherung“.</p>
 <p>Auf einem geteilten Gerät, z. B. einem Team-Tablet, sieht jeder alle Profile.</p>
 <p id="legalNotice" hidden>Im Training zeigt Android Zeit, Sprünge und Höhe auf dem Sperrbildschirm. Abschalten kannst du das in den Android-Einstellungen unter Benachrichtigungen.</p>
-<h4>Rangliste (freiwillig)</h4>
-<p>Hochgeladen werden nur Name, Farbschema, Bestwert, Top 5 und die Sprünge der letzten 7 Tage. Keine Trainings, kein Gewicht, keine Größe.</p>
-<p>Sehen können das nur Freunde, die du hinzufügst, und deine Teams. Ein Spitzname reicht, eine E-Mail brauchst du nicht.</p>
-<p>Austreten löscht alles auf dem Server. Bist du jünger als 16, frag vorher deine Eltern.</p>
-<p>Den Wiederherstellungscode brauchst du beim Handywechsel. Ohne ihn ist das Ranglisten-Konto dann weg.</p>
+<div id="legalRank"><h4>Rangliste</h4>
+<p>Die Ladder zeigt im Moment nur Beispieldaten. Es wird nichts hochgeladen.</p></div>
 <h4>KI</h4>
 <p>„Daten für KI teilen“ erzeugt nur Text. Was du in eine KI einfügst, geht an deren Anbieter und gilt nach dessen Regeln.</p>
+<h4>Messung</h4>
+<p>Faltum ist eine Sport-App und kein Medizinprodukt. Die Höhe ist aus der Flugzeit berechnet und nicht mit einer Referenzmessung geprüft.</p>
 </div></details>
 <button id="btnIntro" class="cell"><span class="grow">Einführung ansehen</span></button>
       </div>
@@ -1505,22 +1518,24 @@
     <div class="top"><button id="oBack4" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
     <h1 class="large">Wie heißt du?</h1>
     <div class="mid"><input id="oName" class="oname" type="text" maxlength="30" autocomplete="given-name" enterkeyhint="next" placeholder="Name" aria-label="Name" aria-describedby="oNameErr"><div id="oNameErr" class="ferr" role="status" hidden>Diesen Namen gibt es schon.</div></div>
-    <div class="bottom"><button id="oGo4" class="wide" disabled>Weiter</button></div>
+    <p class="foot">Ein Spitzname reicht. Das Feld darf leer bleiben.</p>
+    <div class="bottom"><button id="oGo4" class="wide">Weiter</button></div>
   </div>
 
   <div id="onb5" class="ostep" hidden>
     <div class="top"><button id="oBack5" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
     <h1 class="large">Wie groß bist du?</h1>
     <div class="mid orow"><div class="ruler v"><input id="oHeight" type="range" min="120" max="230" value="180" aria-label="Körpergröße"></div><div class="oval" aria-hidden="true"><b>180</b><span>cm</span></div></div>
-    <div class="bottom"><button id="oGo5" class="wide">Weiter</button></div>
+    <p id="oFoot5" class="foot">Für die Schrittlänge. Ohne Angabe: 60 cm.</p>
+    <div class="bottom"><button id="oGo5" class="wide">Weiter</button><button id="oOhne5" class="navbtn" style="align-self:center">Ohne Angabe weiter</button></div>
   </div>
 
   <div id="onb6" class="ostep" hidden>
     <div class="top"><button id="oBack6" class="navback"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurück</button><span class="spacer"></span></div>
     <h1 class="large">Wie schwer bist du?</h1>
     <div class="mid"><div class="oval" aria-hidden="true"><b>75</b><span>kg</span></div><div class="ruler"><input id="oMass" type="range" min="30" max="200" value="75" aria-label="Körpergewicht"></div></div>
-    <p id="oFoot" class="foot">Für Absprungkraft und Laufstrecke. Bleibt auf diesem Handy.</p>
-    <div class="bottom"><button id="oGo6" class="wide">Weiter</button></div>
+    <p id="oFoot" class="foot">Für Absprungkraft und Leistung. Ohne Angabe: 75 kg.</p>
+    <div class="bottom"><button id="oGo6" class="wide">Weiter</button><button id="oOhne6" class="navbtn" style="align-self:center">Ohne Angabe weiter</button></div>
   </div>
 
   <div id="onb7" class="ostep" hidden>
@@ -1663,10 +1678,13 @@
 </div>
 
 <div id="exportBg" class="sheetbg" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Daten für deine KI">
-    <div class="shead"><h3 aria-level="2">Daten für deine KI</h3></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expT">
+    <div class="shead"><h3 id="expT" aria-level="2"></h3></div>
+    <p id="expPr" class="foot" style="margin:0 0 10px">Schreib in den Text, was passiert ist, und schick ihn an info@faltumtracker.de. Name und Trainings stehen nicht drin. Die App schickt nichts von selbst.</p>
+    <div id="expKi">
     <p class="foot" style="margin:0 0 10px">Kopier den Text in einen Chat mit einer KI deiner Wahl. Den Prompt am Anfang kannst du anpassen.</p>
     <p class="foot" style="margin:0 0 10px">Der Text geht an den Anbieter der KI. Dein Name steht nicht drin, Gewicht, Größe, Position und Ziel schon (vorher löschbar).</p>
+    </div>
     <textarea id="exportText" aria-label="Text für die KI" class="export" spellcheck="false"></textarea>
     <div class="row" style="margin-top:10px">
       <button id="exportShare" style="flex:1" hidden>Teilen</button>
@@ -1712,17 +1730,17 @@
 <div id="toast"></div>
 
 
-<script src="i18n-en.js?v=0.41e"></script>
-<script src="i18n.js?v=0.41e"></script>
+<script src="i18n-en.js?v=0.41f"></script>
+<script src="i18n.js?v=0.41f"></script>
 <script src="variant.js"></script>
 <script src="native.js"></script>
-<script src="lab.js?v=0.41e"></script>
-<script src="motion.js?v=0.41e"></script>
-<script src="app.js?v=0.41e"></script>
-<script src="workout.js?v=0.41e"></script>
-<script src="progress.js?v=0.41e"></script>
-<script src="cards.js?v=0.41e"></script>
-<script src="history.js?v=0.41e"></script>
-<script src="report.js?v=0.41e"></script>
+<script src="lab.js?v=0.41f"></script>
+<script src="motion.js?v=0.41f"></script>
+<script src="app.js?v=0.41f"></script>
+<script src="workout.js?v=0.41f"></script>
+<script src="progress.js?v=0.41f"></script>
+<script src="cards.js?v=0.41f"></script>
+<script src="history.js?v=0.41f"></script>
+<script src="report.js?v=0.41f"></script>
 </body>
 </html>
