@@ -1850,7 +1850,7 @@ function initials() {
 }
 function greeting() {
   const n = profile ? profile.name.trim().split(/\s+/)[0] : '';
-  return n ? `Hallo, ${n}` : 'Hallo';
+  return n && n !== 'Ich' ? `Hallo, ${n}` : 'Hallo';
 }
 
 // ======================================================================
