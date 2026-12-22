@@ -5,11 +5,13 @@
 // ---------- Rechnen ----------
 // Eine Karte je Training, neuestes zuerst. Verglichen wird mit dem Bestwert davor, sonst mit dem Training davor.
 function cardList(list = realSessions()) {
-  const L = list.filter(s => jumpsOf(s).length).sort((a, b) => b.start - a.start), top = s => Math.max(...jumpsOf(s).map(j => j.h));
+  const L = list.filter(s => jumpsOf(s).length).sort((a, b) => b.start - a.start), top = L.map(s => Math.max(...jumpsOf(s).map(j => j.h)));
+  const max = []; for (let i = L.length - 1; i >= 0; i--) max[i] = Math.max(top[i], max[i + 1] ?? 0);   // Bestwert von diesem Training an rückwärts
   return L.map((s, i) => {
-    const J = jumpsOf(s), h = top(s), older = L.slice(i + 1).filter(x => x.start < s.start), alt = older.length ? Math.max(...older.map(top)) : null;
+    let v = i + 1; while (v < L.length && L[v].start === s.start) v++;   // das Training davor
+    const J = jumpsOf(s), h = top[i], alt = max[v] ?? null, pt = top[v] ?? null;
     const min = Math.round(durOf(s) / 60000), time = !s.end ? '' : min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} h`;
-    const pb = alt != null && h > alt, pt = older.length ? top(older[0]) : null;
+    const pb = alt != null && h > alt;
     return { id: s.id, t: s.start, h, best: Math.max(h, alt ?? 0), sub: [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, `Schnitt ${nf(mean(J.map(j => j.h)))} cm`, time].filter(Boolean).join(' · '),
       d: alt == null ? null : pb ? h - alt : h - pt, pb, dt: alt == null ? '' : pb ? `neuer Bestwert · vorher ${nf(alt)} cm` : `zum Training davor (${nf(pt)} cm)` };
   });
@@ -101,7 +103,7 @@ function renderToday() {
   let n = Math.max(8, C.filter(k => k.t >= startOfWeek()).length); while (n < C.length && wk(n) === wk(n - 1)) n++;   // die Woche der letzten Karte ganz, sonst fehlt ein Tag in der Leiste
   $('hHello').textContent = greeting();
   renderMotiv(L);
-  deck = C.slice(0, n);
+  deck = C.slice(0, n); deckAt = Math.min(deckAt, deck.length);
   const key = JSON.stringify([deck, L.length]); if (key !== deckKey) { if (!deckKey || deck[0]?.id !== JSON.parse(deckKey)[0][0]?.id) deckAt = 0; deckKey = key; drawDeck(L.length); }
   renderWeek(); renderSums(L); renderNext(); renderArt(L);
   // Ist eine Sicherung fällig: Punkt an den Initialen und ein Wort in der Zeile „Daten und Sicherung“

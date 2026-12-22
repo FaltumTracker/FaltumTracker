@@ -85,9 +85,8 @@
     const i = (st.done[p.id] || []).length % p.s.length; return { p, i, s: p.s[i] }; };
   const sprossen = () => Object.values(st.done).reduce((a, d) => a + d.length, 0);
   // Wochen in Folge mit mindestens einer Einheit (diese Woche zählt mit, sobald eine Einheit drin ist)
-  const weekStreak = () => { const W = 7 * 864e5, d = new Date(); d.setHours(0, 0, 0, 0); const mon = d.getTime() - ((d.getDay() + 6) % 7) * 864e5;
-    const ts = Object.values(st.done).flat(); let n = 0, w = mon; if (!ts.some(t => t >= w)) w -= W;
-    while (ts.some(t => t >= w && t < w + W)) { n++; w -= W; } return n; };
+  const weekStreak = () => { const ts = Object.values(st.done).flat(); let n = 0, w = startOfWeek(); if (!ts.some(t => t >= w)) w = weekAgo(1, w);
+    while (ts.some(t => t >= w && t < weekAgo(-1, w))) { n++; w = weekAgo(1, w); } return n; };
   const doneN = p => (st.done[p.id] || []).length;
   const total = p => p.w * p.pw;
   const meta = p => [p.w ? `${p.w} Wochen` : 'Einzeln', p.pw ? `${p.pw}× pro Woche` : `${p.s[0].min} min`, p.lv].join(' · ');

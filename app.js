@@ -28,16 +28,6 @@ const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(
 const FAKE = '__fake';
 const FEET_TXT = { L: 'links', R: 'rechts', B: 'beide', '?': '?' };
 
-// Farbschemata nach den Gehäusefarben, die es gibt (wie auf der Website): Onyx, Kreide, Court.
-// acc = Knöpfe, acc2 = Akzent für Auswahl, Bestwert und Angriff im Diagramm, tint = Schrift auf Textknöpfen
-// (nur wenn acc auf dunklem Grund zu wenig Kontrast hat). Onyx nutzt das Amber der Website.
-// Alte Profile mit Signal oder Volt bekommen Onyx.
-const THEMES = {
-  onyx:   { name: 'Onyx',   body: '#161514', logo: '#f7f1e8', acc: '#f7f1e8', ink: '#0b0a09', acc2: '#e9b45f', light: false },
-  kreide: { name: 'Kreide', body: '#f1f0eb', logo: '#111111', acc: '#1a1714', ink: '#f7f1e8', acc2: '#9a6512', light: true },
-  court:  { name: 'Court',  body: '#1f45b5', logo: '#ff8a1e', acc: '#3a63f0', ink: '#ffffff', acc2: '#ff8a1e', tint: '#7d97ff', light: false }
-};
-
 // Schritt (kompakt gespeichert): [zeit, seite(0=L,1=R,2=?), aufprall_g, schwung_ms, gyroX, gyroY, gyroZ, accX, accY, accZ, anschlag]
 const S_T = 0, S_SIDE = 1, S_IMP = 2, S_SWING = 3, S_G = 4, S_A = 7, S_CLIP = 10;
 
@@ -45,7 +35,8 @@ const S_T = 0, S_SIDE = 1, S_IMP = 2, S_SWING = 3, S_G = 4, S_A = 7, S_CLIP = 10
 // Kleine Helfer
 // ======================================================================
 const $ = id => document.getElementById(id);
-const nf = (x, d = 1) => x == null || !isFinite(x) ? '–' : x.toLocaleString(LOC, { minimumFractionDigits: d, maximumFractionDigits: d });
+const NF = [];   // Formatierer je Stellenzahl aufheben: Ihn jedes Mal neu zu bauen, war der langsamste Teil langer Listen
+const nf = (x, d = 1) => x == null || !isFinite(x) ? '–' : (NF[d] ??= new Intl.NumberFormat(LOC, { minimumFractionDigits: d, maximumFractionDigits: d })).format(x).replace('-', '−');
 const fmtTime = ms => new Date(ms).toLocaleTimeString(LOC);
 const fmtDur = ms => { const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
@@ -237,6 +228,7 @@ async function connectGatt(s) {
   s.status = 'verbinde'; renderSensors();
   try {
     const server = await s.device.gatt.connect();
+    if (s.manual) { s.device.gatt.disconnect(); s.status = 'getrennt'; return; }   // inzwischen von Hand getrennt
     const svc = await server.getPrimaryService(SVC_UUID);
     let ev = null;
     try { ev = await svc.getCharacteristic(EVENT_UUID); } catch {}
@@ -419,16 +411,12 @@ function battIcon(b) {
     (b.chg ? `<path d="M12.2 1.8 7.6 6.6h3.1l-1.4 3.6 4.6-4.8h-3.1z" fill="currentColor"/>` : `<rect x="2.5" y="2.5" width="${w}" height="7" rx="1.5" fill="${col}"/>`) + `</svg>`;
 }
 function battText(b) { return b.chg ? 'lädt' : b.pct + ' %'; }
-function agoText(t) {
-  const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : Math.round(m / 1440) === 1 ? 'vor 1 Tag' : `vor ${Math.round(m / 1440)} Tagen`;
-}
 function battHtml(side, long = false) {
   const b = battOf(side);
   if (!b) return '';
   const cls = 'battw' + (b.live ? '' : ' stale') + (b.chg ? '' : ' ' + battLevel(b.pct));
   return `<span class="${cls}" aria-label="Akku ${b.chg ? 'lädt' : b.pct + ' %'}">${battIcon(b)}${b.chg ? '' : esc(b.pct + ' %')}` +
-    (long && !b.live ? ` · ${agoText(b.at)}` : '') + `</span>`;
+    (long && !b.live ? ` · ${fmtAgo(b.at)}` : '') + `</span>`;
 }
 // Warnung beim Unterschreiten von 10 % einmal als Meldung, sonst als Hinweis im Training
 const battWarned = {};
@@ -459,7 +447,7 @@ function renderBattWarn() {
     const lost = ['L', 'R'].filter(x => { const s = sensorFor(x); return s && !s.demo && !s.manual && s.status !== 'verbunden'; });
     if (lost.length) short = `<div class="battnote lost" role="status">${lost.length === 2 ? 'Beide Sensoren' : 'Sensor ' + (lost[0] === 'L' ? 'links' : 'rechts')} ohne Verbindung. ${btOff ? 'Bluetooth ist aus. Schalte es ein, dann verbindet die App neu.' : 'Die App verbindet neu …'}</div>` + short;
   }
-  for (const [id, h] of [['battWarn', short], ['cBattWarn', html]]) { const el = $(id); if (el && el.innerHTML !== h) el.innerHTML = h; }
+  for (const [id, h] of [['battWarn', short], ['cBattWarn', html]]) { const el = $(id); if (el) setHTML(el, h); }
 }
 function exportBattLog() {
   const lines = ['zeit;sensor;spannung_mv;prozent;laedt'];
@@ -731,6 +719,7 @@ function commitJump(j) {
   // v0.36: Während eines Workouts im JumpersLab zählt der Sprung dort und startet kein Volleyball-Training
   if (!session && window.FaltumWorkout && FaltumWorkout.takeJump(j)) return null;
   if (!session) {
+    if (!profile) return null;   // Einführung: Ein Training ohne Profil würde das Anlegen sperren
     if (askRestart) { offerRestart(j); return j; }   // nach "Training beenden" nicht sofort neu starten
     startSession(true);
   }
@@ -797,14 +786,12 @@ function analyzeApproach(steps, to) {
 // Wird aus allen Schritten des Trainings geschätzt, damit die Einbaulage egal ist.
 const pitchCache = new Map();
 function pitchAxis(steps, side) {
-  const key = side + ':' + Math.floor(steps.length / 50);
+  const key = side + ':' + Math.floor(steps.length / 50) + ':' + (steps.length ? steps[0][S_T] : 0);   // erster Schritt = welches Training
   if (pitchCache.has(key)) return pitchCache.get(key);
   const sel = steps.filter(s => s[S_SIDE] === side && s[S_G] + s[S_G + 1] + s[S_G + 2] > 150).slice(-400);
-  let ax = 1;
-  if (sel.length >= 5) {
-    const m = [0, 1, 2].map(i => median(sel.map(s => s[S_G + i])));
-    ax = m.indexOf(Math.max(...m));
-  }
+  if (sel.length < 5) return 1;   // noch zu wenig, nicht merken
+  const m = [0, 1, 2].map(i => median(sel.map(s => s[S_G + i])));
+  const ax = m.indexOf(Math.max(...m));
   pitchCache.set(key, ax);
   return ax;
 }
@@ -1037,6 +1024,8 @@ function durOf(ses) {   // Trainingsdauer ohne Pausen, in ms
   const off = (ses.pauses || []).reduce((a, [p0, p1]) => a + Math.max(0, Math.min(p1 ?? end, end) - p0), 0);
   return Math.max(0, end - ses.start - off);
 }
+// Letztes Lebenszeichen eines Trainings: Beginn, Sprung, Schritt oder Pause
+const lastMove = ses => Math.max(ses.start, ...(ses.pauses || []).flat().filter(Boolean), ses.steps && ses.steps.length ? ses.steps[ses.steps.length - 1][S_T] : 0, ses.jumps.reduce((a, j) => Math.max(a, j.at), 0));
 function pauseSession() {
   if (!session || isPaused(session)) return;
   (session.pauses ||= []).push([Date.now(), null]);
@@ -1058,10 +1047,10 @@ function startSession(auto = false) {
   Nav.go(() => { if (tab !== 'train') switchTab('train'); renderAll(); });   // im Training gibt es unten nur den breiten Knopf, also zur Live-Ansicht
 }
 
-async function stopSession() {
+async function stopSession(end = Date.now()) {
   if (!session) return;
   if (pending) { clearTimeout(pending.timer); const p = pending; pending = null; commitSingle(p.ev); }
-  session.end = Date.now();
+  session.end = end;
   if (isPaused(session)) session.pauses[session.pauses.length - 1][1] = session.end;
   askRestart = true; restartMute = 0;
   const s = session; session = null;
@@ -1622,7 +1611,7 @@ function barChart(c, values, colors, step, avg = null, tips = []) {
   }
 }
 
-const hhmm = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), dmy = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
+const HM = new Intl.DateTimeFormat(LOC, { hour: '2-digit', minute: '2-digit' }), hhmm = t => HM.format(t), dmy = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
 const nJ = n => `${n} ${n === 1 ? 'Sprung' : 'Sprünge'}`;
 const pgWDL = i => new Date(2026, 11, 14 + i).toLocaleDateString(LOC, { weekday: 'long' });   // 14.12.2026 ist ein Montag
 // Sprünge pro 5 Minuten, im laufenden Training ist der aktuelle Abschnitt hervorgehoben
@@ -1630,7 +1619,7 @@ function renderCharts(ses) {
   if (!$('chartF').offsetParent) return;   // zugeklappt: Breite 0
   const J = jumpsOf(ses), bins = [], end = ses.end || Date.now(), nb = Math.max(1, Math.ceil((end - ses.start) / 300000));
   for (let i = 0; i < nb; i++) bins.push(0);
-  for (const j of J) { const b = Math.min(nb - 1, Math.floor((j.at - ses.start) / 300000)); if (b >= 0) bins[b]++; }
+  for (const j of J) { bins[Math.max(0, Math.min(nb - 1, Math.floor((j.at - ses.start) / 300000)))]++; }
   const a2 = cssVar('--acc2'), neutral = cssVar('--chart'), fb = bins.slice(-60), f0 = ses.start + (bins.length - fb.length) * 300000;
   barChart($('chartF'), fb, fb.map((_, i) => ses === session && i === fb.length - 1 ? a2 : neutral), 5, null, fb.map((n, i) => `${nJ(n)}|${hhmm(f0 + i * 300000)} – ${hhmm(f0 + (i + 1) * 300000)}`));
 }
@@ -1644,7 +1633,7 @@ function renderInsight(ses) {
 const CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function histLine(ses) {
   const r = analyze(ses), d = new Date(ses.start);
-  return { title: d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) + (ses.demo ? ' · Demo' : ''),
+  return { title: d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + hhmm(ses.start) + (ses.demo ? ' · Demo' : ''),
            sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Ø\u00a0${nf(r.avg)}\u00a0cm`, best: r.best };
 }
 async function deleteSaved(ses) {
@@ -1664,10 +1653,10 @@ function swipeRow(front, onOpen) {
     dx = Math.max(-88, Math.min(0, (open ? -88 : 0) + mx));
     front.style.transform = `translateX(${dx}px)`; front.parentNode.classList.toggle('sw', dx < 0);
   });
-  const end = () => {
+  const end = e => {
     if (x0 == null) return;
     x0 = null; front.classList.remove('drag');
-    if (!moved) { if (open) { open = false; front.style.transform = ''; front.parentNode.classList.remove('sw'); } else onOpen(); return; }
+    if (!moved) { if (open) { open = false; front.style.transform = ''; front.parentNode.classList.remove('sw'); } else if (e.type === 'pointerup') onOpen(); return; }
     open = dx < -44; front.style.transform = open ? 'translateX(-88px)' : ''; front.parentNode.classList.toggle('sw', open);
   };
   front.addEventListener('pointerup', end); front.addEventListener('pointercancel', end);
@@ -1928,12 +1917,12 @@ function renderMotiv(list) {
   if (best != null && bRec.length && bOld.length && Math.max(...bRec) >= best && best > Math.max(...bOld)) c.push({ w: 4, t: `Neuer Bestwert in den letzten zwei Wochen.`,
     b: `${nf(best, 1)} cm, vorher ${nf(Math.max(...bOld), 1)} cm` });
   // 3) Sprünge diese Woche gegen letzte Woche
-  const jn = inR(w0, now + 1).reduce((x, s) => x + jumpsOf(s).length, 0), jl = inR(w0 - W, w0).reduce((x, s) => x + jumpsOf(s).length, 0);
+  const jn = inR(w0, now + 1).reduce((x, s) => x + jumpsOf(s).length, 0), jl = inR(weekAgo(1), w0).reduce((x, s) => x + jumpsOf(s).length, 0);
   if (jn > jl && jl > 0) c.push({ w: 2 + Math.min(1, (jn - jl) / jl), t: `Diese Woche schon mehr Sprünge als letzte.`, b: `${nf(jn, 0)} Sprünge, letzte Woche ${nf(jl, 0)}` });
   // 4) Wochen in Folge mit Training
-  let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws -= W;
-  while (inR(ws, ws + W).length) { wk++; ws -= W; }
-  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche trainiert seit ${new Date(ws + W).toLocaleDateString(LOC, { day: 'numeric', month: 'long' })}` });
+  let wk = 0, ws = w0; if (!inR(ws, now + 1).length) ws = weekAgo(1, ws);
+  while (inR(ws, ws + W).length) { wk++; ws = weekAgo(1, ws); }
+  if (wk >= 2) c.push({ w: 1.5 + wk / 10, t: `${wk} Wochen in Folge trainiert.`, b: `Jede Woche trainiert seit ${new Date(weekAgo(-1, ws)).toLocaleDateString(LOC, { day: 'numeric', month: 'long' })}` });
   // 5) Rückfall: Gesamtzahl als ehrlicher Beleg
   const tj = all.length;
   if (!c.length && list.length) c.push({ w: 0, t: `${nf(list.length, 0)} ${list.length === 1 ? 'Training' : 'Trainings'} mit dem Tracker.`, b: `${nf(tj, 0)} ${tj === 1 ? 'Sprung' : 'Sprünge'} gemessen${best != null ? ', Bestwert ' + nf(best, 1) + ' cm' : ''}` });
@@ -2260,7 +2249,7 @@ function backupState() {
 }
 function renderBackupInfo() {
   const b = backupState();
-  $('backupInfo').textContent = !b.real ? '' : (b.last ? `Zuletzt gesichert ${agoText(b.last)}.` : 'Noch nie gesichert.') +
+  $('backupInfo').textContent = !b.real ? '' : (b.last ? `Zuletzt gesichert ${fmtAgo(b.last)}.` : 'Noch nie gesichert.') +
     ' Leg die Datei ab und zu woanders ab, z. B. in deiner Cloud.';
 }
 
@@ -2275,7 +2264,7 @@ function makeDemoSensor(side, t0) {
   const s = newSensor('demo-' + side, 'VB-Schuh-' + side, true);
   s.status = 'verbunden'; s.needReplay = true;
   const ring = [];
-  const deliver = bytes => { if (!s.offline && sensors.has(s.key)) s.onEvent({ target: { value: new DataView(new Uint8Array(bytes).buffer) } }); };
+  const deliver = bytes => { if (!s.offline && sensors.get(s.key) === s) s.onEvent({ target: { value: new DataView(new Uint8Array(bytes).buffer) } }); };
   s.fwNow = () => Date.now() - t0;
   s.emit = bytes => { ring.push(bytes); if (ring.length > 6000) ring.shift(); deliver(bytes); };
   s.ctrl = { writeValue: async u8 => {
@@ -2325,8 +2314,10 @@ function demoOffline(off) {
 function startDemo() {
   if (!DEMO) return;
   if (session && !session.demo) { session.demo = true; markDirty(true); }   // gemischte Daten zählen nicht in der Rangliste
+  if (sensors.has('demo-L') && sensors.has('demo-R')) return;     // läuft schon
+  for (const s of [...sensors.values()]) if (s.demo) disconnectSensor(s);   // beide teilen sich Uhr und Ablauf
   const t0 = Date.now() - 5000;                                   // Sensoruhr läuft "seit dem Einschalten"
-  for (const side of ['L', 'R']) if (!sensors.has('demo-' + side)) sensors.set('demo-' + side, makeDemoSensor(side, t0));
+  for (const side of ['L', 'R']) sensors.set('demo-' + side, makeDemoSensor(side, t0));
   renderSensors();
   const L = sensors.get('demo-L'), R = sensors.get('demo-R');
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -2498,6 +2489,10 @@ async function activateProfile(id) {
   session = null;
   try { session = (await dbGetKV(curKey())) || null; } catch {}
   await prepareSessions([...saved, session].filter(Boolean));
+  if (session) {   // App beendet, während ein Training lief. Nach 6 Stunden ohne Bewegung ist es vorbei, sonst zählt die Nacht als Training
+    const last = lastMove(session);
+    if (Date.now() - last > 6 * 3600000) { session.dropped = !session.jumps.length; if (await stopSession(last)) toast('Dein letztes Training lief noch. Es ist jetzt bis zur letzten Bewegung gespeichert.', 5000); askRestart = false; }
+  }
   if (session) requestWakeLock();
   applyTheme(p.theme); fillSettings(); renderAll(); renderProfiles();
   rankErr = null; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
@@ -2583,13 +2578,15 @@ const rankSessions = () => saved.filter(s => !s.demo);    // Rangliste: nur echt
 // v0.40: Die Vorwoche bis zum selben Zeitpunkt, also bis genau 7 Tage vor jetzt. Gegen die ganze Vorwoche war bis zum
 // Wochenende fast alles rot. Ein Training, das damals gerade lief, zählt bis zu diesem Moment.
 function lastWeekByNow(list, now = Date.now()) {
-  const cut = now - 7 * DAY, a = startOfWeek(now) - 7 * DAY, L = list.filter(s => s.start >= a && s.start < cut);
+  const cut = now - 7 * DAY, a = weekAgo(1, now), L = list.filter(s => s.start >= a && s.start < cut);
   return { J: L.flatMap(jumpsOf).filter(j => j.at <= cut), ms: L.reduce((x, s) => x + (s.end ? durOf({ ...s, end: Math.min(s.end, cut) }) : 0), 0) };
 }
 function startOfWeek(t = Date.now()) {          // Montag 0:00
   const d = new Date(t); d.setHours(0, 0, 0, 0);
   return d.getTime() - ((d.getDay() + 6) % 7) * DAY;
 }
+// Montag 0:00, k Wochen vor der Woche von t. Nicht 7 × 24 h abziehen: Über die Zeitumstellung landet das am Sonntag um 23 Uhr
+function weekAgo(k, t = Date.now()) { return startOfWeek(startOfWeek(t) - k * 7 * DAY + 3 * 3600000); }
 function sumRange(list, from, to = Infinity) {
   const L = list.filter(s => s.start >= from && s.start < to);
   const hs = L.flatMap(s => jumpsOf(s).map(j => j.h));
@@ -3294,7 +3291,7 @@ function measureTextZoom() {
 // Öffnet sich ein Blatt oder eine Vollbild-Seite, springt der Fokus hinein (sonst liest VoiceOver/TalkBack
 // weiter die Seite darunter vor). Beim Schließen kommt er dorthin zurück, wo er vorher war.
 // Escape schließt wie die Android-Zurück-Taste (handleBack), aber nur Blätter und Unterseiten, nie die App.
-const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'learn', 'calib', 'connect', 'onb', 'sh'];
+const OVERLAYS = ['infoBg', 'exportBg', 'codeBg', 'friendBg', 'endBg', 'againBg', 'detBg', 'shareBg', 'rstory', 'rpage', 'learn', 'calib', 'connect', 'onb', 'sh'];
 function initOverlayFocus() {
   const prev = new Map();
   const focusable = el => [...el.querySelectorAll('button, [href]')]   // keine Eingabefelder: sonst springt die Tastatur auf

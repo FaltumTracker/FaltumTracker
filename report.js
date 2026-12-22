@@ -243,7 +243,7 @@ function storyClick(e) {
   if (x < 0.3) storyGo(rpPage - 1); else storyGo(rpPage + 1);
 }
 function storyKey(e) {
-  if ($('rstory').hidden) return;
+  if ($('rstory').hidden || !$('shareBg').hidden || (e.key === ' ' && e.target.closest && e.target.closest('button'))) return;   // Leertaste auf einem Knopf drückt den Knopf
   if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); storyGo(rpPage + 1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); storyGo(rpPage - 1); }
 }

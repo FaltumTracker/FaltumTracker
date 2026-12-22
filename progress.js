@@ -67,7 +67,7 @@ function pgWeek(list, w0, best) {
 
 // Ø Sprünge pro Woche: die 4 vollen Wochen vor dieser (überall derselbe Wert). Erst, wenn in 2 davon trainiert wurde.
 function pgWeekAvg(list, w0 = startOfWeek()) {
-  const n = [1, 2, 3, 4].map(k => sumRange(list, w0 - k * 7 * DAY, w0 - (k - 1) * 7 * DAY).jumps);
+  const n = [1, 2, 3, 4].map(k => sumRange(list, weekAgo(k, w0), weekAgo(k - 1, w0)).jumps);
   return n.filter(x => x).length >= 2 ? mean(n) : null;
 }
 
@@ -100,20 +100,20 @@ function pgSay(list) {
   return `<p class="pg-say">Seit ${ML[f.mo]}${f.y !== l.y ? ' ' + f.y : ''} ${Math.abs(d) < .5 ? 'springst du im Schnitt etwa gleich hoch' : `ist dein Schnitt um ${nf(Math.abs(d))} cm ${d > 0 ? 'gestiegen' : 'gesunken'}`} (${nf(f.avg)} auf ${nf(l.avg)} cm).</p>`;
 }
 function pgMonthTable(list) {
-  const months = pgMonths(list), ML = MONTHS_L(), best = pgBest(list); if (!months.length) return '';
+  const months = pgMonths(list), ML = MONTHS_L(), best = pgBest(list), D = histDelta(realSessions()); if (!months.length) return '';
   let h = `<h3>Nach Monaten</h3><div class="group pg-tab"><div class="pg-tr hd"><span>Monat</span><span>Ø</span><span>Bester</span><span>Sprünge</span></div>` +
     [...months].reverse().map(e => `<details name="mon" class="fd pg-mo"><summary class="pg-tr"><span>${ML[e.mo]}${e.y !== new Date().getFullYear() ? ' ' + e.y : ''}<small>${e.t} ${e.t === 1 ? 'Training' : 'Trainings'}</small></span>` +
-      `<span><b>${nf(e.avg)}</b>${e.prev != null ? pgDelta(e.avg - e.prev) : ''}</span><span>${nf(e.best)}</span><span>${e.n}<small>${e.over} über ${pgHardLine(best)} cm</small></span></summary><div class="fdb">${histCells(list.filter(s => jumpsOf(s).length && new Date(s.start).getFullYear() * 12 + new Date(s.start).getMonth() === e.k))}</div></details>`).join('') + '</div>';
+      `<span><b>${nf(e.avg)}</b>${e.prev != null ? pgDelta(e.avg - e.prev) : ''}</span><span>${nf(e.best)}</span><span>${e.n}<small>${e.over} über ${pgHardLine(best)} cm</small></span></summary><div class="fdb">${histCells(list.filter(s => jumpsOf(s).length && new Date(s.start).getFullYear() * 12 + new Date(s.start).getMonth() === e.k), D)}</div></details>`).join('') + '</div>';
   h += `<p class="hint pg-note">Ø = Schnitt aller Sprünge im Monat in cm. Kleine Zahl unter Ø: Unterschied zum Monat davor. „Über ${pgHardLine(best)}“: Sprünge über 90 % deines Bestwerts (${nf(best)} cm). Der laufende Monat ist noch nicht fertig.</p>`;
   return h;
 }
 
 // ---------- Blatt Belastung ----------
 function pgWeekTitle(off) {   // off = Wochen vor dieser
-  const f = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' }), w = startOfWeek() - off * 7 * DAY; return off === 0 ? 'Diese Woche' : off === 1 ? 'Letzte Woche' : `${f(w)} – ${f(w + 6 * DAY)}`;
+  const f = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' }), w = weekAgo(off); return off === 0 ? 'Diese Woche' : off === 1 ? 'Letzte Woche' : `${f(w)} – ${f(w + 6 * DAY)}`;
 }
 function pgLoadPage(list) {
-  const best = pgBest(list), w0 = startOfWeek() - pgWeekOff * 7 * DAY, wk = pgWeek(list, w0, best);
+  const best = pgBest(list), w0 = weekAgo(pgWeekOff), wk = pgWeek(list, w0, best);
   const first = Math.min(...list.map(s => s.start)), canBack = w0 > startOfWeek(first);
   const tot = wk.reduce((a, d) => a + d.n, 0), lv = wk.reduce((a, d) => a.map((x, i) => x + d.lv[i]), [0, 0, 0]);
   const fmt = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
@@ -131,7 +131,7 @@ function pgLoadPage(list) {
   h += `<div class="pg-sum"><span><b>${tot}</b> Sprünge</span><span><b>${lv[2]}</b> hart</span><span><b>${lv[1]}</b> mittel</span><span><b>${lv[0]}</b> leicht</span></div>`;
   h += pgLegend(best);
   // 12 Wochen, gestapelt
-  const W = [...Array(12)].map((_, i) => { const a = startOfWeek() - (11 - i) * 7 * DAY, L = list.filter(s => s.start >= a && s.start < a + 7 * DAY);
+  const W = [...Array(12)].map((_, i) => { const a = weekAgo(11 - i), L = list.filter(s => s.start >= a && s.start < weekAgo(10 - i));
     return { a, lv: pgLevels(pgJumps(L), best), n: pgJumps(L).length, fl: L.reduce((x, s) => x + pgFeelLoad(s), 0) }; });
   const mxw = Math.max(1, ...W.map(w => w.n));
   h += `<h3>Sprünge pro Woche</h3><div class="otile"><div class="pg-12" data-scrub data-wk role="img" aria-label="${esc(W.map(w => `${fmt(w.a)}: ${w.n}`).join(', '))}">${W.map((w, i) => `<div class="${i === 11 - pgWeekOff ? 'cur' : ''}" data-tip="${nJ(w.n)}|Woche ab ${fmt(w.a)}${w.lv[2] ? ` · ${w.lv[2]} hart` : ''}"><span class="col">${pgStack(w.lv, mxw, 90)}</span><small>${i % 3 === 2 ? fmt(w.a) : ''}</small></div>`).join('')}</div></div>`;
@@ -161,7 +161,7 @@ document.addEventListener('click', e => {
 // Säule angetippt: oben steht dann diese Woche. Vor dem ersten Training gibt es nichts zu zeigen.
 function pgShowWeek(box, x) {
   const i = [...box.children].findIndex(c => x < c.getBoundingClientRect().right), off = 11 - (i < 0 ? 11 : i);
-  if (startOfWeek() - off * 7 * DAY < startOfWeek(Math.min(...realSessions().map(s => s.start))) - DAY) return false;
+  if (weekAgo(off) < startOfWeek(Math.min(...realSessions().map(s => s.start))) - DAY) return false;
   haptic('light'); pgWeekOff = off; drawSheet(); $('shBox').scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' }); Nav.grow(document.querySelector('#loadBody .pg-dl'));
   return true;
 }

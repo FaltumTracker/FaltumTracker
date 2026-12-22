@@ -142,7 +142,7 @@ self.I18N_EN = { exact: {
 'Der Sensor antwortet nicht. Kurz schütteln, damit er aufwacht, und noch einmal verbinden.': 'The sensor is not responding. Shake it briefly to wake it up and connect again.',
 'Sensor': 'Sensor', 'Kein Sensor gefunden. Schüttel die Sensoren kurz, dann wachen sie auf.': 'No sensor found. Shake the sensors briefly to wake them up.',
 'Suche Sensoren …': 'Searching for sensors …', 'Sensoren suchen': 'Search for sensors', 'lädt': 'charging',
-'gerade eben': 'just now', 'vor 1 Tag': '1 day ago', 'Noch keine Akkuwerte aufgezeichnet (ab Firmware v3.4).': 'No battery values recorded yet (firmware v3.4 and later).',
+'gerade eben': 'just now', 'Dein letztes Training lief noch.': 'Your last session was still running.', 'Es ist jetzt bis zur letzten Bewegung gespeichert.': 'It is now saved up to the last movement.', 'Noch keine Akkuwerte aufgezeichnet (ab Firmware v3.4).': 'No battery values recorded yet (firmware v3.4 and later).',
 'kein Sprung': 'no jump', 'Für eine Auswertung der Technik braucht es die Firmware v2 (Schrittdaten).': 'A technique analysis needs firmware v2 (step data).',
 'Kontaktzeit beim Absprung': 'contact time at take-off', 'Zeit zwischen den letzten zwei Schritten': 'time between the last two steps',
 'Dauer des Anlaufs': 'approach duration', 'Zahl der Anlaufschritte': 'number of approach steps',
@@ -542,7 +542,7 @@ self.I18N_EN = { exact: {
 ['letzte {} Trainings', 'last {0} sessions'],
 // v0.36: Workout
 ['{} Sensoren verbunden', '{0} sensors connected'], ['Satz {} von {} als Nächstes', 'Set {0} of {1} next'], ['Satz {} von {}', 'Set {0} of {1}'], ['Satz {} starten', 'Start set {0}'], ['Ziel {} je Bein', 'Goal {0} per leg'], ['Letzter Sprung {} cm', 'Last jump {0} cm'], ['Letzte Wiederholung {} s', 'Last rep {0} s'], ['Satz {}: {} Wiederholungen', 'Set {0}: {1} reps'], ['Satz {}: {} Wiederholung', 'Set {0}: {1} rep'], ['Satz {}: {} s', 'Set {0}: {1} s'], ['Satz {}:', 'Set {0}:'], ['{} s je Wiederholung', '{0} s per rep'], ['{} % langsamer', '{0} % slower'], ['{} % schneller', '{0} % faster'], ['{} % niedriger', '{0} % lower'], ['{} % höher', '{0} % higher'], ['beste {} cm', 'best {0} cm'], ['Ø {} ms', 'avg {0} ms'], ['Ø {} cm', 'avg {0} cm'],
-['vor {} min', '{0} min ago'], ['vorher {}', 'before {0}'], ['vor {} Std.', '{0} h ago'], ['{} Std.', '{0} h'], ['vor {} h', '{0} h ago'], ['vor {} Tagen', '{0} days ago'], ['Akku {}', 'Battery {0}'],
+['vor {} Min.', '{0} min ago'], ['vorher {}', 'before {0}'], ['vor {} Std.', '{0} h ago'], ['{} Std.', '{0} h'], ['vor {} Tagen', '{0} days ago'], ['Akku {}', 'Battery {0}'],
 ['Akku {} fast leer ({} %). Bald aufladen.', 'Battery {0} almost empty ({1} %). Charge soon.'],
 ['Akku {} fast leer ({} %). Bald aufladen, sonst hört der Sensor mitten im Training auf zu messen.', 'Battery {0} almost empty ({1} %). Charge soon, or the sensor stops measuring in the middle of a session.'],
 ['{} Akku {} fast leer ({} %)', '{0} Battery {1} almost empty ({2} %)'], ['{} Akku', '{0} Battery'], ['{} fast leer ({} %)', '{0} almost empty ({1} %)'],

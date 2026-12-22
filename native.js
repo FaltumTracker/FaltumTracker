@@ -66,7 +66,7 @@
   if (!IOS) N.training = o => call('Screen', 'training', o).catch(() => {});   // v0.40: Benachrichtigung auf dem Sperrbildschirm
   N.setBars = (light, color) => (IOS
     ? call('StatusBar', 'setStyle', { style: light ? 'LIGHT' : 'DARK' })
-    : call('Screen', 'setBars', { light: !!light, color: color || (light ? '#f4f1ea' : '#0b0a09') })).catch(() => {});
+    : call('Screen', 'setBars', { light: !!light, color: color || (light ? '#f2f2f7' : '#000000') })).catch(() => {});
 
   // ---------------- Haptik (Plugin @capacitor/haptics) ----------------
   N.haptic = kind => (kind === 'success'
