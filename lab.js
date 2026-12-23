@@ -89,6 +89,9 @@
     while (ts.some(t => t >= w && t < weekAgo(-1, w))) { n++; w = weekAgo(1, w); } return n; };
   const doneN = p => (st.done[p.id] || []).length;
   const total = p => p.w * p.pw;
+  const full = p => total(p) > 0 && doneN(p) >= total(p);
+  // Programm geschafft: Als Nächstes kommt das nächste der Reihe nach, das noch nicht geschafft ist. Keins mehr da (null): freies Workout
+  const folge = p => { const i = PROG.indexOf(p); return [...PROG.slice(i + 1), ...PROG.slice(0, i)].find(x => x.w && !full(x) && (payDemo() || x.free)) || null; };
   const meta = p => [p.w ? `${p.w} Wochen` : 'Einzeln', p.pw ? `${p.pw}× pro Woche` : `${p.s[0].min} min`, p.lv].join(' · ');
   const LOCK = '<svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   const BACK = '<svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -126,11 +129,14 @@
   function home() {
     const p = prog(), days = weekLoad(), max = Math.max(1, ...days), today = (new Date().getDay() + 6) % 7;
     if (!p) return `<section class="otile lcard">${head('Freies Workout', `<span>Aufprall diese Woche</span> ${nf(days.reduce((a, b) => a + b, 0), 0)} g`, `<span class="wobars" aria-hidden="true">${days.map((v, i) => `<i class="${i === today ? 'on' : ''}" style="height:${Math.max(3, Math.round(30 * v / max))}px"></i>`).join('')}</span>`)}${list(FREE, [], exAt ?? 0)}</section>` + NOTE;
-    const n = total(p), d = Math.min(doneN(p), n), full = n && d >= n, s = p.s[unitAt(p)];
+    const n = total(p), d = Math.min(doneN(p), n), voll = full(p), s = p.s[unitAt(p)], bar = n ? `<span class="lbar" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < d ? 'on' : i === d ? 'at' : ''}"></i>`).join('')}</span>` : '';
     if (locked(p)) return `<section class="otile lcard">${head(p.t, `<span>${p.w} Wochen</span>, <span>${p.pw}× pro Woche</span>`, '<small>Plus</small>')}${stage(p.x, p.lv === 'Alle' ? 'Für alle' : p.lv, '', esc(p.d))}<div class="lgo"><button class="wide" data-open="plus">Mit Plus freischalten</button></div></section>` + NOTE;
+    if (voll && unit == null) { const f = folge(p);
+      return `<section class="otile lcard tn up">${head(p.t, 'geschafft', `<small>${d} von ${n}</small>`, bar)}<h3 class="lnx">Als Nächstes</h3>` +
+        (f ? stage(f.x, f.t, locked(f) ? 'Plus' : '', `<b><span>${f.w} Wochen</span>, <span>${f.pw}× pro Woche</span></b><br><span>${esc(f.d)}</span>`) : stage('box', 'Freies Workout', '', 'Einzelne Übungen ohne Plan')) +
+        `<div class="lgo two"><button class="wide" data-prog="${f ? f.id : 'frei'}">Programm öffnen</button><button class="wide tinted" data-unit="${unitAt(p)}">Einheit wiederholen</button></div></section>` + NOTE; }
     const C = checked(p), all = s.ex.every(k => C.includes(k)), next = s.ex.findIndex(k => !C.includes(k));
-    return `<section class="otile lcard${full || all ? ' tn up' : ''}">` + head(s.t, n ? `<span>${esc(p.t)}</span>, <span>${full ? 'geschafft' : `Einheit ${d + 1} von ${n}`}</span>` : `${s.ex.length} Übungen`, `<small>${s.min} min</small>`,
-      n ? `<span class="lbar" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < d ? 'on' : i === d ? 'at' : ''}"></i>`).join('')}</span>` : '') + list(s.ex, C, exAt ?? next, s) + '</section>' + NOTE;
+    return `<section class="otile lcard${voll || all ? ' tn up' : ''}">` + head(s.t, n ? `<span>${esc(p.t)}</span>, <span>${voll ? 'geschafft' : `Einheit ${d + 1} von ${n}`}</span>` : `${s.ex.length} Übungen`, `<small>${s.min} min</small>`, bar) + list(s.ex, C, exAt ?? next, s) + '</section>' + NOTE;
   }
   // Oben die erledigten, dann die Liste. at = die große Übung, −1 = alles erledigt
   function list(keys, C, at, s) {
@@ -227,7 +233,8 @@
   window.labSaveWorkout = w => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); const p = PROG.find(x => x.id === w.ctx); if (p) check(p, w.ex, true); else save(); };   // alle Sätze gemacht: abgehakt
   window.labWorkoutClosed = () => { view = 'home'; Nav.go(render); };
   window.labWorkouts = () => (st.wo || []).slice();
-  window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, min: nx.s.min, pic: move(nx.s.ex.find(k => !WARM.includes(k))), full: total(nx.p) > 0 && doneN(nx.p) >= total(nx.p) }; };
+  window.labNext = () => { const nx = nextUp(), v = full(nx.p), f = v && folge(nx.p);
+    return v ? { title: f ? f.t : 'Freies Workout', sub: '', pic: move(f ? f.x : 'box'), full: v } : { title: nx.s.t, sub: `${nx.s.min} min`, pic: move(nx.s.ex.find(k => !WARM.includes(k))), full: v }; };
   window.labOpenNext = () => { if (view !== 'run') { pick = unit = exAt = null; } };
   document.addEventListener('DOMContentLoaded', () => { for (const id of ['labBody', 'labNav', 'plusBody', 'progBody']) $(id).addEventListener('click', onClick); });
 })();

@@ -238,7 +238,7 @@ function initCal() {
 }
 function renderNext() {
   const n = labNext();
-  setHTML($('hNextL'), n.pic); $('hNextT').textContent = n.title; $('hNextM').textContent = n.min + ' min'; tint($('hNext'), n.full ? 1 : 0);
+  setHTML($('hNextL'), n.pic); $('hNextT').textContent = n.title; $('hNextM').textContent = n.sub; tint($('hNext'), n.full ? 1 : 0);
 }
 // Schnitt je Sprungart der letzten 30 Tage, sonst aller Zeiten. Der Balken zeigt, wie oft welche Art vorkommt
 let artAt = loadLS('ft_kachelArt', 0);

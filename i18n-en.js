@@ -406,7 +406,7 @@ self.I18N_EN = { exact: {
 'Demo-Abo beenden': 'End demo subscription', 'JumpersLab Plus': 'JumpersLab Plus', 'Alle Programme. Messen bleibt kostenlos.': 'All programmes. Measuring stays free.',
 // JumpersLab als Liste, Kalender in der Übersicht (23.12.2026)
 'Landen': 'Landing', 'Gemischt': 'Mixed', 'Volleyball': 'Volleyball', 'Gleichgewicht': 'Balance', 'Programm wechseln': 'Switch programme', 'Einzelne Übungen ohne Plan': 'Single exercises without a plan',
-'Einheit als erledigt eintragen': 'Log session as done', 'Einheit abschließen': 'Finish session', 'Wieder öffnen': 'Reopen', 'Erledigt, weiter': 'Done, next', 'Als erledigt abhaken': 'Tick off as done', 'Alles erledigt': 'All done',
+'Einheit als erledigt eintragen': 'Log session as done', 'Einheit abschließen': 'Finish session', 'Wieder öffnen': 'Reopen', 'Programm öffnen': 'Open programme', 'Einheit wiederholen': 'Repeat session', 'Erledigt, weiter': 'Done, next', 'Als erledigt abhaken': 'Tick off as done', 'Alles erledigt': 'All done',
 'geschafft': 'completed', 'Für alle': 'For everyone', 'Sensoren zählen mit': 'Sensors count along', 'erledigt': 'done', 'Beenden': 'End', 'Tippe auf einen Monat': 'Tap a month', 'Kalender zuklappen': 'Close calendar', 'Kalender aufklappen': 'Open calendar',
 'Jahr': 'Year', 'Allgemeine Beispielübungen, nicht auf dich abgestimmt': 'General sample exercises, not tailored to you',
 'Als Nächstes': 'Up next', 'Einheit ansehen': 'View session', 'Programme': 'Programmes', 'Einheiten': 'Sessions', 'Fortschritt': 'Progress',
