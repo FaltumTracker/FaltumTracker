@@ -225,14 +225,14 @@ function drawRec(L = realSessions()) {
   const j = cardRecord(L, recType), up = cardRecordUp(L, recType);   // grün, wenn der Rekord in den letzten vier Wochen gefallen ist, mit dem Vorsprung vor dem alten
   tint($('pRec'), !recType && up ? 1 : 0, recType ? TYPE_COL[recType] : ''); setHTML($('pRecD'), up ? pgDelta(up, '', 1, .05) : '');
   roll($('pRecN'), j ? j.h : null, 1, 500); $('pRecS').textContent = !j ? '' : new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'short', ...(up ? {} : { year: 'numeric' }) }) + (typeOf(j) === '?' || recType ? '' : ' · ' + typeOf(j));
-  runTo($('pRecL'), j ? j.h : 40, 500, drawRule);
+  drawRule.leer = !j; runTo($('pRecL'), j ? j.h : 40, 500, drawRule);
   document.querySelectorAll('#pRecC button').forEach(b => b.setAttribute('aria-selected', String((b.dataset.a || null) === recType)));
 }
-// Ausschnitt der Höhenleiter, liegend: 1 Strich = 1 cm, der Rekord steht orange in der Mitte
+// Ausschnitt der Höhenleiter, liegend: 1 Strich = 1 cm, der Rekord steht orange in der Mitte. Ohne Rekord nur graue Striche
 function drawRule(v) {
   const { g, w, h } = setupCanvas($('pRecL')), m = Math.round(v), n = Math.floor(w / 22) + 1, fg = cssVar('--fg'), rest = cssVar('--c3');
-  for (let k = m - n; k <= m + n; k++) { const d = k - v, at = k === m, H = at ? h : Math.max(k % 10 ? k % 5 ? 13 : 18 : 24, h * .72 - Math.abs(d) * 9), b = at ? 3 : 2;
-    g.globalAlpha = Math.max(0, 1 - Math.abs(d) * 11 / (w / 2) * .9); g.fillStyle = at ? cssVar('--acc-o') : k < m ? fg : rest; g.beginPath(); g.roundRect(w / 2 + d * 11 - b / 2, h - H, b, H, 1); g.fill(); }
+  for (let k = m - n; k <= m + n; k++) { const d = k - v, at = k === m && !drawRule.leer, H = at ? h : Math.max(k % 10 ? k % 5 ? 13 : 18 : 24, h * .72 - Math.abs(d) * 9), b = at ? 3 : 2;
+    g.globalAlpha = Math.max(0, 1 - Math.abs(d) * 11 / (w / 2) * .9); g.fillStyle = at ? cssVar('--acc-o') : k < m && !drawRule.leer ? fg : rest; g.beginPath(); g.roundRect(w / 2 + d * 11 - b / 2, h - H, b, H, 1); g.fill(); }
 }
 const markRange = () => document.querySelectorAll('.rng button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.r === statRange)));
 
