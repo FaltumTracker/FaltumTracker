@@ -243,11 +243,11 @@
     if (r.hAvg != null) rows.push(['Sprunghöhe', 'Ø ' + num(r.hAvg, 1) + ' cm · beste ' + num(r.hBest, 1) + ' cm']);
     if (r.ct != null) rows.push(['Bodenkontakt', 'Ø ' + num(r.ct) + ' ms']);
     if (r.drop != null) rows.push(['Höhe am Ende', r.drop <= 0 ? num(-r.drop * 100) + ' % niedriger' : num(r.drop * 100) + ' % höher']);
-    rows.push(['Belastung', num(r.load)]);
+    rows.push(['Aufprall gesamt', num(r.load) + ' g']);
     return head + `<section class="otile tn up"><div class="ohead"><span class="lbl">Geschafft</span></div><div class="wores">` +
       rows.map(([k, v]) => `<div class="wor"><span>${k}</span><b>${v}</b></div>`).join('') + `</div>` +
       `<div class="wosets">${wo.sets.map((s, i) => `<span>Satz ${i + 1}: <b>${s.n}${wo.mode === 'time' ? ' s' : ''}</b></span>`).join('')}</div></section>` +
-      `<p class="labnote">Belastung ist die Summe aller Aufpralle in g, die die Sensoren in den Sätzen gemessen haben. Sie hilft, Wochen zu vergleichen.</p>` +
+      `<p class="labnote">Aufprall gesamt ist die Summe aller Aufpralle in g, die die Sensoren in den Sätzen gemessen haben. Sie hilft, Wochen zu vergleichen.</p>` +
       (frames.length ? `<button class="link woexp" data-wo="csv">Bewegungsdaten als CSV sichern</button>` : '') +
       `<button class="goplaywide" data-wo="close">Fertig</button>`;
   }

@@ -127,7 +127,7 @@
   }
   function freeCard() {
     const days = weekLoad(), max = Math.max(1, ...days), today = (new Date().getDay() + 6) % 7;
-    return top('Übung wählen, die Sensoren zählen mit', 'Freies Workout', `<span>Belastung diese Woche</span> ${Math.round(days.reduce((a, b) => a + b, 0))}`,
+    return top('Übung wählen, die Sensoren zählen mit', 'Freies Workout', `<span>Aufprall diese Woche</span> ${nf(days.reduce((a, b) => a + b, 0), 0)} g`,
       `<span class="wobars" aria-hidden="true">${days.map((v, i) => `<i class="${i === today ? 'on' : ''}" style="height:${Math.max(3, Math.round(40 * v / max))}px"></i>`).join('')}</span>`) + exercises(FREE, false);
   }
   // Übungen nebeneinander, darunter die gewählte mit Erklärung und Start. Ohne Zähler macht man sie einfach nach der Beschreibung

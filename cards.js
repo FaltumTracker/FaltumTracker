@@ -27,11 +27,20 @@ function cardSumDirs(list = realSessions(), goal = weekGoal(), now = Date.now())
     V.trainings < 2 ? [0, 0, 0] : [cnt(S[1].trainings, V.trainings), cnt(S[1].jumps, V.jumps), S[1].best == null || V.best == null ? 0 : dirOf(S[1].best - V.best)], [0, 0, 0]];
 }
 
+// Kleine Zeile unter der Zahl: womit verglichen wird. Der Zeitraum steht über den Kacheln
+const SUM_T = ['Diese Woche', 'Letzte 30 Tage', 'Alle Trainings'];
+function cardSumTexts(list = realSessions(), goal = weekGoal(), now = Date.now()) {
+  const S = cardSums(list, now), w0 = startOfWeek(now), a = pgWeekAvg(list, w0), old = sumRange(list, 0, w0).best, V = sumRange(list, now - 60 * DAY, now - 30 * DAY), n = S[2].trainings;
+  return [[`Ziel ${goal}`, a == null ? '' : `sonst ${nf(a, 0)}`, old == null ? '' : `${S[0].best > old ? 'vorher' : 'Bestwert'} ${nf(old)}`],
+    V.trainings < 2 ? ['', '', ''] : [`vorher ${V.trainings}`, `vorher ${nf(V.jumps, 0)}`, V.best == null ? '' : `vorher ${nf(V.best)}`],
+    n ? ['seit ' + new Date(Math.min(...list.map(s => s.start))).toLocaleDateString(LOC, { month: 'short', year: 'numeric' }), `${nf(S[2].jumps / n, 0)} je Training`, 'Bestwert'] : ['', '', '']];
+}
+
 // Ein Zeitraum (7 = Woche nach Tagen, 30 = fünf Wochen, 0 = Monate) für Schnitt und Belastung. Ohne Sprung in dieser Woche gilt die letzte.
 function cardRange(list = realSessions(), range = 30, now = Date.now()) {
   const best = pgBest(list), all = list.filter(s => jumpsOf(s).length), day = t => startOfDay(t + 3 * 3600000), hs = J => J.map(j => j.h);
   const dm = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
-  let edges, l, t, v, prev, sub, last = false;
+  let edges, l, t, v, prev, sub, last = false, J = null;   // J: Sprünge für die Summe, wenn die Säulen einen anderen Zeitraum zeigen (fünf ganze Wochen, zwölf Monate)
   if (range === 7) {
     let w = startOfWeek(now); last = !all.some(s => s.start >= w); if (last) w = startOfWeek(w - DAY);
     edges = [...Array(8)].map((_, i) => day(w + i * DAY)); l = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']; t = [...Array(7)].map((_, i) => pgWDL(i));
@@ -41,23 +50,23 @@ function cardRange(list = realSessions(), range = 30, now = Date.now()) {
   } else if (range === 30) {
     const w = startOfWeek(now); edges = [-4, -3, -2, -1, 0, 1].map(k => startOfWeek(day(w + k * 7 * DAY)));
     l = edges.slice(0, 5).map(dm); t = l.map(x => 'Woche ab ' + x);
-    const m = pg30(all, now); v = m.now; prev = m.before; sub = 'Letzte 30 Tage' + (prev == null ? '' : ` · vorher ${nf(prev)} cm`);
+    const m = pg30(all, now); v = m.now; prev = m.before; sub = 'Letzte 30 Tage' + (prev == null ? '' : ` · davor ${nf(prev)} cm`); J = pgJumps(all.filter(s => s.start >= now - 30 * DAY));
   } else {
     const M = pgMonths(all).slice(-12), n = k => new Date(Math.floor(k / 12), k % 12, 1).getTime();
     edges = M.map(m => n(m.k)); if (M.length) edges.push(n(M[M.length - 1].k + 1));
     l = M.map(m => MONTHS_S()[m.mo]); t = M.map(m => MONTHS_L()[m.mo] + ' ' + m.y);
     v = mean(hs(pgJumps(all))); sub = 'Alle Trainings';
-    if (M.length > 1) { const a = M[0], b = M[M.length - 1]; return cardFill(all, best, edges, l, t, { v, d: b.avg - a.avg, sub: sub + ` · ${MONTHS_L()[a.mo]} ${nf(a.avg)} cm, jetzt ${nf(b.avg)} cm`, last }); }
+    if (M.length > 1) { const a = M[0], b = M[M.length - 1]; return cardFill(all, best, edges, l, t, { v: b.avg, d: b.avg - a.avg, sub: `Im ${MONTHS_L()[b.mo]} · im ${MONTHS_L()[a.mo]} ${nf(a.avg)} cm`, last, J: pgJumps(all) }); }
   }
-  return cardFill(all, best, edges, l, t, { v, d: v == null || prev == null ? null : v - prev, sub, last });
+  return cardFill(all, best, edges, l, t, { v, d: v == null || prev == null ? null : v - prev, sub, last, J });
 }
 // Je Spalte Schnitt, Bester, Sprünge und höchstens 6 Punkte [leicht, mittel, hart]
-function cardFill(all, best, edges, l, t, o) {
+function cardFill(all, best, edges, l, t, { J, ...o }) {
   const B = l.map((x, i) => { const H = pgJumps(all.filter(s => s.start >= edges[i] && s.start < edges[i + 1])).map(j => j.h);
     return { l: x, t: t[i], v: mean(H), best: H.length ? Math.max(...H) : null, n: H.length, lv: pgLevels(H.map(h => ({ h })), best) }; });
   const mx = Math.max(1, ...B.map(b => b.n));
   for (const b of B) b.dots = cardDots(b.lv, mx);
-  return { ...o, n: B.reduce((a, b) => a + b.n, 0), bars: B, cur: B.reduce((a, b, i) => b.n ? i : a, -1) };
+  return { ...o, n: J ? J.length : B.reduce((a, b) => a + b.n, 0), hard: J ? pgLevels(J, best)[2] : B.reduce((a, b) => a + b.lv[2], 0), bars: B, cur: B.reduce((a, b, i) => b.n ? i : a, -1) };
 }
 // Punkte im Verhältnis zur vollsten Spalte. Was vorkommt, bekommt auch mindestens einen Punkt, harte Sprünge zuerst.
 function cardDots(lv, mx, N = 6) {
@@ -77,6 +86,11 @@ const cardWeek = (list = realSessions(), t = Date.now(), now = Date.now()) => ca
 
 // Höchster Sprung einer Sprungart, ohne Art der höchste überhaupt. Bei gleicher Höhe zählt der frühere.
 const cardRecord = (list = realSessions(), type = null) => pgJumps(list).filter(j => !type || typeOf(j) === type).reduce((b, j) => !b || j.h > b.h || j.h === b.h && j.at < b.at ? j : b, null);
+
+// Wie viel höher als der Rekord davor, nur wenn er in den letzten vier Wochen gefallen ist
+function cardRecordUp(list = realSessions(), type = null, now = Date.now()) {
+  const S = recSteps(list, type), n = S.length; return n > 1 && S[n - 1].at > now - 28 * DAY ? S[n - 1].h - S[n - 2].h : null;
+}
 
 // ---------- Farbe der Karten ----------
 const tnCls = dir => dir ? ' tn ' + trCls(dir) : '';
@@ -130,11 +144,13 @@ function renderWeek() {
     return n ? `<button class="${k}" data-id="${d.ids[0]}" aria-pressed="${!!on}" aria-label="${dayLong(d.t)}, ${nTr(n)}">${c}</button>` : `<span class="${k}" aria-hidden="true">${c}</span>`; }).join(''));
   $('hWeek').dataset.w = W[0].t; if (was && dir) Nav.step($('hWeek'), dir);
 }
+// Was die große Zahl ist und was die gestrichelte Linie in der Leiter
+const bestLine = k => 'Bester Sprung' + (k.best > k.h ? ` · Bestwert bis dahin ${nf(k.best)} cm` : '');
 // Die letzten Trainings als Stapel, ganz hinten der Weg zu allen
 function drawDeck(total) {
   const all = total ? `<div class="sn mid"><span class="num">${total}</span><b>Alle Trainings</b><span>Kalender, Liste und Serie</span></div>`
     : `<div class="sn mid"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 12C9 8 9 5 10.5 2.2M12 12c5 .2 8-1.200 9.500-3.700M12 12c-2 4.500-5 6.300-8 6.200M3 8.200C7 6.500 11 7.200 14 9.800M15.600 21.300c.6-4.200-.5-7.600-3.600-9.300M20.700 16.300c-3.200 2.600-7.200 3-10.600 1.300"/></svg><b>Noch kein Training</b><span>Tippe auf die Karte oder unten rechts auf den Start-Knopf.</span></div>`;
-  $('hStack').innerHTML = deck.map(k => `<div class="c${tnCls(k.d == null ? 0 : dirOf(k.d, k.pb ? .05 : .5))}"><div class="sn"><b>${dayLong(k.t)}</b><div class="sm"><span class="cmn"><span class="num">${nf(k.h)}</span><small>cm</small></span><div class="ladder" aria-hidden="true"></div></div>` +
+  $('hStack').innerHTML = deck.map(k => `<div class="c${tnCls(k.d == null ? 0 : dirOf(k.d, k.pb ? .05 : .5))}"><div class="sn"><b>${dayLong(k.t)}</b><span class="one">${bestLine(k)}</span><div class="sm"><span class="cmn"><span class="num">${nf(k.h)}</span><small>cm</small></span><div class="ladder" aria-hidden="true"></div></div>` +
     (k.d == null ? '' : `<div class="sd1">${dpill(k.d, { pb: k.pb, tol: k.pb ? .05 : .5 })}<span class="one">${k.dt}</span></div>`) + `<div class="one">${k.sub}</div></div></div>`).join('') + `<div class="c">${all}</div>`;
   $('hStack').querySelectorAll('.ladder').forEach((el, i) => drawLadder(el, deck[i].h, deck[i].best, false));
   layDeck();
@@ -144,7 +160,7 @@ function layDeck(dx = 0) {
   C.forEach((c, i) => { const q = (i - deckAt + n) % n, t = Math.min(q, 3), x = q ? 0 : dx;
     c.style.cssText = `z-index:${n - q};transform:translate(${x}px,${8 * Math.min(t, 2)}px) rotate(${x / 34}deg) scale(${1 - .055 * t});opacity:${t === 3 ? 0 : 1};--in:${q === 0 ? 1 : q === 1 ? Math.min(1, Math.abs(dx) / 90) : 0};--lift:${t * 5}%`; });
   const k = deck[deckAt];
-  $('hStack').setAttribute('aria-label', k ? [dayLong(k.t), `Bester ${nf(k.h)} cm`, k.dt, k.sub].filter(Boolean).join(', ') : deck.length ? 'Alle Trainings. Kalender, Liste und Serie' : 'Noch kein Training, Training starten');
+  $('hStack').setAttribute('aria-label', k ? [dayLong(k.t), `Bester ${nf(k.h)} cm`, k.best > k.h ? `Bestwert bis dahin ${nf(k.best)} cm` : '', k.dt, k.sub].filter(Boolean).join(', ') : deck.length ? 'Alle Trainings. Kalender, Liste und Serie' : 'Noch kein Training, Training starten');
 }
 function flip(to) { deckAt = (to + deck.length + 1) % (deck.length + 1); layDeck(); renderWeek(); }
 function throwCard(r) {
@@ -158,8 +174,8 @@ function openDeck() { haptic('light'); const k = deck[deckAt]; if (k) openSaved(
 // Trainings, Sprünge, Bester: Antippen wechselt alle drei gemeinsam
 let sumAt = loadLS('ft_kacheln', 0);
 function renderSums(L = realSessions()) {
-  const s = cardSums(L)[sumAt], w = !sumAt, g = weekGoal(), D = cardSumDirs(L, g)[sumAt], a = w ? pgWeekAvg(L) : null, u = ['Diese Woche', '30 Tage', 'Insgesamt'][sumAt];
-  const T = [[s.trainings, 0, w ? `Woche · Ziel ${g}` : u], [s.jumps, 0, a == null ? u : `Woche · Ø ${nf(a, 0)}`], [s.best, 1, (w ? 'Woche' : u) + ' · cm']];
+  const s = cardSums(L)[sumAt], g = weekGoal(), D = cardSumDirs(L, g)[sumAt], X = cardSumTexts(L, g)[sumAt], T = [[s.trainings, 0, X[0]], [s.jumps, 0, X[1]], [s.best, 1, X[2]]];
+  $('hSumT').textContent = SUM_T[sumAt];
   [...$('hSums').children].forEach((b, i) => { roll(b.querySelector('.num'), T[i][0], T[i][1]); b.querySelector('small').textContent = T[i][2]; tint(b, D[i]); });
 }
 function renderNext() {
@@ -172,7 +188,7 @@ function renderArt(L = realSessions()) {
   const J = pgJumps(L.filter(s => s.start >= Date.now() - 30 * DAY)), all = J.length ? J : pgJumps(L);
   const A = [...TYPES, '?'].map(t => ({ t, h: all.filter(j => typeOf(j) === t).map(j => j.h) })).filter(x => x.h.length), a = A[artAt % A.length]; renderArt.n = A.length;
   setHTML($('hArtT'), `Ø <span>${a ? a.t === '?' ? 'unbekannt' : a.t : 'Sprungart'}</span>`); $('hArtP').style.background = a ? TYPE_COL[a.t] : 'none'; roll($('hArtN'), a ? mean(a.h) : null);
-  tint($('hArt'), 0, a ? TYPE_COL[a.t] : '');
+  $('hArtU').textContent = 'cm · ' + (!J.length ? 'alle' : innerWidth > 380 ? '30 Tage' : '30 T'); tint($('hArt'), 0, a ? TYPE_COL[a.t] : '');
   setHTML($('hArtB'), A.map(x => `<i style="flex:${x.h.length};background:${TYPE_COL[x.t]}"${x === a ? ' class="on"' : ''}></i>`).join(''));
 }
 
@@ -181,10 +197,10 @@ let avgAt = null, recType = null, avgBack;
 function renderProgress() {
   const L = realSessions(), none = !pgJumps(L).length;
   $('pEmpty').hidden = !none; $('pCards').hidden = $('pRange').hidden = none; markRange(); if (none) return;
-  const b = renderProgress.b = cardRange(L, statRange), V = b.bars.map(x => x.v).filter(v => v != null), lo = Math.min(...V) - 4, hi = Math.max(lo + 1, ...V);
-  const cols = setCols($('pAvgC'), b.bars.map(x => `<div><span><i style="height:${x.v == null ? 2 : Math.max(5, (x.v - lo) / (hi - lo) * 100).toFixed(1)}%"></i></span><small>${x.l}</small></div>`).join(''));
+  const b = renderProgress.b = cardRange(L, statRange), V = b.bars.map(x => x.v).filter(v => v != null), lo = Math.min(...V) - 4, hi = Math.max(lo + 1, ...V), k = b.bars.length > 7 ? 0 : 1;
+  const cols = setCols($('pAvgC'), b.bars.map(x => `<div>${x.v == null ? '' : `<b>${nf(x.v, k)}</b>`}<span><i style="height:${x.v == null ? 2 : Math.max(5, (x.v - lo) / (hi - lo) * 100).toFixed(1)}%"></i></span><small>${x.l}</small></div>`).join(''));
   $('pAvgC').setAttribute('aria-label', b.bars.filter(x => x.v != null).map(x => `${x.t}: ${nf(x.v)} cm`).join(', ')); drawAvg();
-  $('pLoadS').textContent = nJ(b.n);
+  $('pLoadS').textContent = nJ(b.n); setHTML($('pLoadH'), b.hard ? `<i class="l2"></i>${nf(b.hard, 0)} hart` : '');
   setCols($('pLoadD'), b.bars.map(x => { const c = [0, 1, 2].flatMap(k => Array(x.dots[k]).fill('l' + k)); return `<span>${[5, 4, 3, 2, 1, 0].map(k => `<i class="${c[k] || ''}"></i>`).join('')}</span>`; }).join(''));
   $('pLoadD').setAttribute('aria-label', b.bars.filter(x => x.n).map(x => `${x.t}: ${nJ(x.n)}`).join(', '));
   drawGrid(L); tint($('pGrid'), trendStats(L).find(t => t.k === 'tw').dir || 0);
@@ -194,7 +210,7 @@ const setCols = (el, html) => { const neu = el._html !== html; setHTML(el, html)
 // Eine Säule unter dem Finger ersetzt die große Zahl
 function drawAvg() {
   const b = renderProgress.b, x = b.bars[avgAt];
-  $('pAvgT').textContent = x ? x.t : 'Schnitt'; roll($('pAvgN'), x ? x.v : b.v); setHTML($('pAvgD'), x ? '' : pgDelta(b.d)); $('pAvgS').textContent = x ? `Bester ${nf(x.best)} cm · ${nJ(x.n)}` : b.sub;
+  $('pAvgT').textContent = x ? x.t : 'Sprunghöhe im Schnitt'; roll($('pAvgN'), x ? x.v : b.v); setHTML($('pAvgD'), x ? '' : pgDelta(b.d)); $('pAvgS').textContent = x ? `Bester ${nf(x.best)} cm · ${nJ(x.n)}` : b.sub;
   tint($('pAvg'), x || b.d == null ? 0 : dirOf(b.d));
   [...$('pAvgC').children].forEach((c, i) => c.classList.toggle('on', i === (x ? avgAt : b.cur)));
 }
@@ -206,9 +222,9 @@ function drawGrid(L = realSessions()) {
   $('pGridS').classList.toggle('arr', !d); $('pGridS').textContent = !d ? nTr(G.reduce((a, d) => a + d.ids.length, 0)) : `${new Date(d.t).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'numeric' })} · ${d.ids.length ? nJ(L.filter(s => d.ids.includes(s.id)).reduce((a, s) => a + jumpsOf(s).length, 0)) : 'Pause'}`;
 }
 function drawRec(L = realSessions()) {
-  const j = cardRecord(L, recType), v4 = Date.now() - 28 * DAY;   // grün, wenn der Rekord in den letzten vier Wochen gefallen ist
-  tint($('pRec'), !recType && j && j.at > v4 && L.some(s => s.start < v4) ? 1 : 0, recType ? TYPE_COL[recType] : '');
-  roll($('pRecN'), j ? j.h : null, 1, 500); $('pRecS').textContent = !j ? '' : new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }) + (typeOf(j) === '?' || recType ? '' : ' · ' + typeOf(j));
+  const j = cardRecord(L, recType), up = cardRecordUp(L, recType);   // grün, wenn der Rekord in den letzten vier Wochen gefallen ist, mit dem Vorsprung vor dem alten
+  tint($('pRec'), !recType && up ? 1 : 0, recType ? TYPE_COL[recType] : ''); setHTML($('pRecD'), up ? pgDelta(up, '', 1, .05) : '');
+  roll($('pRecN'), j ? j.h : null, 1, 500); $('pRecS').textContent = !j ? '' : new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'short', ...(up ? {} : { year: 'numeric' }) }) + (typeOf(j) === '?' || recType ? '' : ' · ' + typeOf(j));
   runTo($('pRecL'), j ? j.h : 40, 500, drawRule);
   document.querySelectorAll('#pRecC button').forEach(b => b.setAttribute('aria-selected', String((b.dataset.a || null) === recType)));
 }
@@ -233,7 +249,6 @@ const SHEETS = {
   plus: { t: 'JumpersLab Plus', draw: () => labSheet('plus') },
   hint: { t: 'Hinweise', draw: () => labSheet('hint') },
   rplus: { t: 'Freunde und Teams', draw: () => drawRankPlus() },
-  rlist: { draw: () => drawRankList() },
   rback: { t: 'Ich war schon dabei', draw() {} }
 };
 function drawSheet() { markRange(); if (SHEETS[sheet].t) { $('shT').textContent = SHEETS[sheet].t; $('shS').textContent = ''; } SHEETS[sheet].draw(); }
@@ -264,7 +279,9 @@ function drawSession() {
   const j = jumpSel || top, t = jumpSel && typeOf(jumpSel), mx = Math.max(1, top ? top.h : 1);
   $('shT').textContent = new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }); $('shS').textContent = hhmm(s.start) + (s.end ? ' – ' + hhmm(s.end) : '') + (s.demo ? ' · Demo' : '');
   roll($('jdNum'), j ? j.h : null, 1, 300); drawLadder($('vLadder'), j ? j.h : null, top ? top.h : null, true);
-  $('vSub').textContent = !j ? 'Keine Sprünge' : jumpSel ? `Sprung ${J.indexOf(j) + 1} von ${J.length}${t === '?' ? '' : ' · ' + t}` : `Bester Sprung · ${nJ(J.length)}`;
+  $('vSub').textContent = !j ? 'Keine Sprünge' : jumpSel ? `Sprung ${J.indexOf(j) + 1} von ${J.length}${t === '?' ? '' : ' · ' + t}` : J.length === 1 ? 'Der einzige Sprung' : `Bester von ${J.length} Sprüngen`;
+  const cmp = cardList().find(k => k.id === s.id); $('vCmp').hidden = !cmp || cmp.d == null; $('vCmp').style.visibility = jumpSel ? 'hidden' : '';   // Platz bleibt, sonst rutschen die Säulen unter dem Finger weg
+  if (cmp && cmp.d != null) setHTML($('vCmp'), dpill(cmp.d, { pb: cmp.pb, tol: cmp.pb ? .05 : .5 }) + `<span class="one">${cmp.dt}</span>`);
   $('vCard').hidden = !J.length; $('vJump').hidden = !jumpSel; $('vShare').hidden = !j; $('vProto').hidden = !j;
   $('vColT').textContent = jumpSel ? `${nf(j.flight, 0)} ms in der Luft` : 'Alle Sprünge'; $('vColH').hidden = !!jumpSel;
   const c = $('vCols'), k = B.indexOf(jumpSel);

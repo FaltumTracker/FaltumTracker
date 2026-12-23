@@ -411,7 +411,7 @@
   html, body { background: var(--pg); font: 400 15px/1.45 var(--font); font-optical-sizing: auto; }
   .page { padding: 0 24px calc(94px + var(--sab, env(safe-area-inset-bottom))); animation: none; }
   .nav { margin: 0 -24px; padding: calc(4px + var(--sat, env(safe-area-inset-top))) 24px 4px; background: var(--pg); min-height: 56px; }
-  .nav:empty { min-height: 20px; }   /* 13.12.: leere Kopfzeile (Training, Ladder) nimmt keinen Platz weg */
+  .nav:empty { min-height: 20px; }   /* 13.12.: leere Kopfzeile (Training, Leaderboard) nimmt keinen Platz weg */
   :focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
   /* Schrift: Zahlen immer dünn, Beschriftungen als einzige in Versalien */
   .num, .tile .val, .slot .big, .wk .v, #learn .card .num, .v2 {
@@ -566,19 +566,6 @@
   .livemin svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .page.withrun { padding-bottom: 170px; }
   /* v0.34: Fortschritt mit Beleg unter der Begrüßung */   /* 13.12.: Zeile unter der Begrüßung statt Karte (weniger Scrollen) */
-  /* v0.34: Rangliste als Höhenleiter: jede Person steht auf ihrer Höhe */
-  .rlad { position: relative; overflow: hidden; }
-  .rlad .rail { position: absolute; top: 10px; bottom: 10px; left: 58px; width: 34px; border-left: 3px solid var(--c3); border-right: 3px solid var(--c3); }
-  .rlad .rg { position: absolute; left: 58px; width: 34px; height: 3px; background: var(--c2); }
-  .rlad .sc { position: absolute; left: 8px; width: 44px; white-space: nowrap; text-align: right; font: 500 11px var(--font); color: var(--t2); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
-  .rlad .pin { position: absolute; left: 61px; right: 14px; display: flex; align-items: center; gap: 10px; transform: translateY(-50%); }
-  .rlad .pin .bar { width: 28px; height: 4px; border-radius: 2px; background: #8e8e93; flex: none; }
-  .rlad .pin .cn { display: flex; align-items: center; gap: 8px; min-width: 0; background: var(--c2); border-radius: 12px; padding: 3px 10px 3px 3px; font: 600 13px var(--font); color: var(--fg); }
-  .rlad .pin .cn b { width: 20px; height: 20px; border-radius: 10px; background: var(--ink); display: grid; place-items: center; font: 700 11px var(--font); flex: none; }
-  .rlad .pin .cn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rlad .pin .cv { margin-left: auto; flex: none; font: 300 18px var(--font); color: var(--fg); font-variant-numeric: tabular-nums; }
-  .rlad .pin.me .bar { background: var(--fg); } .rlad .pin.me .cn { background: var(--fg); color: var(--ink); } .rlad .pin.me .cn b { background: var(--ink); color: var(--fg); }
-  .rlad .pin.p1 .cv { font-weight: 500; }
   /* v0.34: JumpersLab, gemacht zum Haben-Wollen: Als Nächstes, Sprossen sammeln, Wochen in Folge */
   /* 13.12.: Programme als Liste, Sprossen und Wochen als Zeile im Hero (weniger Scrollen) */
   .labt { margin: 4px 0 0; color: var(--t2); font-size: 15px; line-height: 1.45; }
@@ -621,7 +608,7 @@
   .rp-story .row3 { gap: 20px; }
   .rp-story .u, .rp-page .u { font: 500 15px var(--font); letter-spacing: 0; margin-left: 3px; color: var(--text2); }
   .rp-story .u { color: rgba(255,255,255,.62); } .rp-story .u.lg { font-size: 17px; margin: 6px 0 0; }
-  .rp-story .v2 { font: 500 22px var(--font); margin-top: 6px; }
+  .rp-story .v2 { font: 500 22px var(--font); margin-top: 6px; color: #fff; }
   .rp-story .hair { height: 1px; background: rgba(255,255,255,.1); margin: 22px 0; }
   .rp-story .row3, .rp-page .row3 { display: flex; gap: 14px; } .rp-story .row3 > div, .rp-page .row3 > div { flex: 1; min-width: 0; }
   .rp-hero { flex: 1; display: flex; gap: 24px; max-height: 600px; }
@@ -667,7 +654,7 @@
   .rp-page .rp-d { font-size: inherit; margin: 0; color: inherit; } .rp-page .rp-d.up { color: var(--up); } .rp-page .rp-d.dn { color: var(--down); }
   .rp-page .note { font-size: 12px; color: var(--dim); margin: 10px 0 0; line-height: 1.4; }
   .rp-seg { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 4px 0 12px; }
-  .rp-leg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+  .rp-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; } .rp-leg > span { white-space: nowrap; }
   .rp-leg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
   .rp-pbtns { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 8px; } .rp-pbtns button { min-height: 52px; }
   /* v0.36: Workout im JumpersLab */
@@ -777,7 +764,7 @@
   .hero-q { text-transform: none; font-weight: 200; letter-spacing: -.02em; }
   /* Trends (wie Apple Fitness): Pfeil, Wert der letzten 4 Wochen, darunter der Wert davor */
   .trends { margin-top: 14px; }
-  .tsum { font-size: 13px; color: var(--t2); }
+  .tsum { font-size: 15px; font-weight: 600; line-height: 1.35; }
   .tg { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; margin-top: 14px; }
   .tc .lbl { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   /* Pfeil im dünnen Ring wie in Apple Fitness; leerer Ring = noch kein Vergleich */
@@ -966,7 +953,10 @@
   :root.light .l1 { background: rgba(0,0,0,.42); } :root.light .l0 { background: rgba(0,0,0,.14); }
   .pg-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--t2); margin: 8px 2px 0; }
   .pg-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-  .pg-say { font-size: 15px; color: var(--t2); margin: 4px 2px 0; }
+  .pg-say { font-size: 17px; font-weight: 600; line-height: 1.35; margin: 4px 2px 0; }
+  .pg-cap { font-size: 14px; font-weight: 600; margin: 0 2px 10px; } .pg-cap:empty { display: none; }
+  .pg-top { text-align: center; margin: 2px 0 12px; } .pg-top .cmn { justify-content: center; } .pg-top p { font-size: 14px; color: var(--t2); margin: 2px 0 0; }
+  .sumt { font-size: 13px; font-weight: 600; color: var(--t2); margin: 0 2px 6px; }
   .pg-note { margin: 12px 2px 0; }
   .pg-tab .pg-tr { display: grid; grid-template-columns: 1.35fr 1.05fr .8fr 1.15fr; gap: 6px; padding: 11px 14px; align-items: start; font-variant-numeric: tabular-nums; }
   .pg-tab .pg-tr + .pg-tr { border-top: 1px solid var(--hair); }
@@ -985,15 +975,13 @@
   .pg-dr.fut { opacity: .45; }
   .pg-hb { display: flex; justify-content: flex-end; width: 100%; height: 6px; border-radius: 3px; overflow: hidden; }
   .pg-hb i { display: block; height: 100%; }
-  .pg-sum { display: flex; justify-content: space-between; margin: 12px 2px 0; font-size: 13px; color: var(--t2); }
-  .pg-sum b { color: var(--fg); font-size: 17px; font-weight: 600; margin-right: 2px; }
-  .pg-12 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+  .pg-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
   .pg-12 > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
   .pg-12 .col { height: 90px; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--hair); }
   .pg-12.sm .col { height: 60px; } .pg-12.sm { margin-top: 12px; }
   .pg-12 .pgs { width: 80%; }
   .pg-12 small { font-size: 10px; color: var(--t3); white-space: nowrap; min-height: 12px; }
-  .pg-fr { gap: 12px; } .pg-fr .v { font-weight: 600; } .pg-fr .v small { font-weight: 400; color: var(--t2); }
+  .pg-fr { gap: 12px; } .pg-fr .v { font-weight: 600; } .pg-fr .v small { font-weight: 400; color: var(--t2); } .pg-fr .info, .pg-fr .v { white-space: nowrap; } .pg-fr .v { text-align: right; line-height: 1.2; } .pg-fr .v small { display: block; font-size: 12px; } .otile > .pg-12 + .hint { margin-top: 10px; }
   .pgf { width: 30px; height: 30px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   .pgf .e { fill: currentColor; stroke: none; }
   .pgf.m1, .pgf.m2 { color: var(--t2); } .pgf.m4, .pgf.m5 { color: var(--fg); }
@@ -1047,7 +1035,7 @@
   .row2 > .otile { margin: 0; min-width: 0; }
   .cmn { display: flex; align-items: baseline; gap: 5px; min-width: 0; } .cmn small { color: var(--t2); font-size: 15px; }
   .cmn .num { font: 200 60px/1 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--fg); }
-  #pAvgS { margin-top: 4px; } .cmn #pAvgD, .cmn #pRecS { margin-left: auto; align-self: center; }
+  #pAvgS { margin-top: 4px; } .cmn #pAvgD, .cmn #pRecS { margin-left: auto; align-self: center; } #pRecD { align-self: center; } #hArt .cmn { max-width: 100%; } #hArtU { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #vHero > div:first-child { min-width: 0; } #vHero .ladder { flex: none; } #vCmp { margin: 8px 0 14px; font-size: 15px; color: var(--t2); }
   /* Kacheln */
   button.tl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 0; text-align: left; padding: 12px 14px; border: 0; border-radius: 18px; background: var(--c1); color: var(--fg); font: 400 13px/1.3 var(--font); transition: transform .25s var(--ease); }
   button.tl:active { transform: scale(.97); transition-duration: .09s; opacity: 1; }
@@ -1072,24 +1060,24 @@
   .wkd .has b { background: var(--c3); color: var(--fg); outline: 0; } .wkd .now b { outline: 1.5px solid var(--fg); outline-offset: -1.5px; color: var(--fg); } .wkd .on b { background: var(--fg); color: var(--ink); } .wkd .fut { opacity: .45; }
   .mot { margin: 0 0 10px; font-size: 13px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Stapel: oben das neueste Training, wegwischen zeigt das davor */
-  .stk { position: relative; isolation: isolate; height: clamp(224px, calc(var(--free) - 490px), 340px); margin-bottom: 26px; touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; border-radius: 26px; }
+  .stk { position: relative; isolation: isolate; height: clamp(204px, calc(var(--free) - 514px), 340px); margin-bottom: 26px; touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; border-radius: 26px; }
   .stk .c { position: absolute; inset: 0; border-radius: 26px; background: color-mix(in srgb, var(--fg) var(--lift, 0%), var(--c1)); transform-origin: bottom; transition: transform .35s var(--ease), opacity .25s, background-color .35s; will-change: transform; overflow: hidden; }
   .stk.nomv .c { transition: none; } .stk .c.fly { transition: none; }
   .sn { position: absolute; inset: 14px 18px; display: flex; flex-direction: column; opacity: var(--in); color: var(--t2); font-size: 14px; transition: opacity .25s; } .stk.nomv .sn { transition: none; }
-  .sn > b { color: var(--fg); font-size: 17px; font-weight: 600; } .sm { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; }
+  .sn > b { color: var(--fg); font-size: 17px; font-weight: 600; } .sn > .sm { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; }
   .sn .num { font: 200 92px/1 var(--font); letter-spacing: -.04em; color: var(--fg); font-variant-numeric: tabular-nums; } .sn .cmn small { font-size: 20px; }
   .sn .ladder { width: 50px; height: 100%; max-height: 150px; } .sn .ladder i:not(.on, .at) { background: color-mix(in srgb, var(--fg) 12%, transparent); } .sd1 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; min-width: 0; }
   .sn.mid { align-items: center; justify-content: center; text-align: center; gap: 4px; } .sn.mid svg { width: 46px; height: 46px; fill: none; stroke: var(--fg); stroke-width: 1.2; margin-bottom: 8px; }
   /* Säulen: eine ist hell, der Finger wählt eine andere */
   .cols { display: flex; gap: 6px; height: clamp(74px, calc(var(--free) - 690px), 190px); margin-top: 12px; touch-action: pan-y; cursor: pointer; }
   .cols > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; } .cols span { flex: 1; display: flex; align-items: flex-end; min-height: 0; } .cols i { width: 100%; border-radius: 5px; background: var(--c3); transition: height .35s var(--ease), background-color .12s, opacity .12s; min-height: 3px; }
-  .cols .on i { background: var(--fg); } .cols small { text-align: center; font-size: 11px; color: var(--t2); white-space: nowrap; line-height: 1.2; } .cols .on small { color: var(--fg); }
+  .cols .on i { background: var(--fg); } .cols b { font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; color: var(--t2); } .cols .on b { color: var(--fg); } .cols small { text-align: center; font-size: 11px; color: var(--t2); white-space: nowrap; line-height: 1.2; } .cols .on small { color: var(--fg); }
   #vCols { height: 110px; gap: 3px; } #vCols.dense { gap: 1px; } #vCols i { border-radius: 3px; max-width: 56px; margin: 0 auto; } #vCols.has i { opacity: .3; } #vCols.has .on i { opacity: 1; }
-  .dots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 12px; } .dots span { display: grid; gap: 4px; justify-items: center; } .dots i { width: 9px; height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
+  .dots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 8px; } .dots span { display: grid; gap: 3px; justify-items: center; } .dots i { width: 8px; height: 8px; border-radius: 5px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
   .dots .l2 { background: var(--fg); } .dots .l1 { background: rgba(255,255,255,.5); } .dots .l0 { background: rgba(255,255,255,.2); } :root.light .dots .l1 { background: rgba(0,0,0,.42); } :root.light .dots .l0 { background: rgba(0,0,0,.2); }
   .w4 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 12px; } .w4 i { height: 14px; border-radius: 7px; background: var(--c2); } .w4 .on { background: var(--fg); } .w4 .fut { opacity: .45; } .w4 .now { outline: 1px solid var(--t2); outline-offset: 1.5px; }
-  .osub { color: var(--t2); font-size: 13px; } .osub b { color: var(--fg); font-weight: 600; }
-  @media (max-width: 380px) { #pCards .otile { padding-top: 8px; padding-bottom: 9px; } .ladder.tall { height: 240px; } }   /* Galaxy S20 FE (360 × 800, drei Tasten unten): Fortschritt und Training waren 30 px zu hoch */
+  .osub { color: var(--t2); font-size: 13px; } .osub b { color: var(--fg); font-weight: 600; } .osub i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 3px; }
+  @media (max-width: 380px) { #vTop .tile.tl .lbl { font-size: 12px; } #hArtU, #pRecS { font-size: 12px; letter-spacing: -.01em; } #vCmp { font-size: 14px; } #pCards .otile { padding-top: 8px; padding-bottom: 9px; } .ladder.tall { height: 240px; } }   /* Galaxy S20 FE (360 × 800, drei Tasten unten): Fortschritt und Training waren 30 px zu hoch */
   #pRecN { font-size: 50px; } .lin { width: 100%; height: 44px; margin-top: 10px; display: block; }
   .chips { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; } .chips button { flex: none; min-height: 34px; padding: 0 13px; border: 0; border-radius: 17px; background: var(--c2); color: var(--fg); font: 500 13px var(--font); } .chips button[aria-selected="true"] { background: var(--fg); color: var(--ink); }
   .ohead .lbl { font: 600 15px var(--font) !important; white-space: nowrap; } #pAvgT { font-size: 15px; }
@@ -1098,7 +1086,7 @@
   #sh { z-index: 4; } .sheet.big { height: calc(100dvh - 12px - var(--sat, env(safe-area-inset-top))); max-height: none; padding-top: 0; border-radius: 26px 26px 0 0; --sb: var(--pg); background: var(--sb); overflow-x: hidden; overscroll-behavior: contain; }
   :root:not(.light) .sheet.big { --sb: #0c0c0d; }
   .sheet.big::before { display: none; } .sheet.big > section { padding-bottom: 12px; } .sheet.big > section > .hint:last-child { margin-bottom: 0; } [data-sh="set"] { margin-bottom: -10px; }
-  .shbar { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 0 -16px 6px; padding: 12px 16px 8px; background: inherit; }
+  .shbar { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 0 -16px 6px; padding: 12px 16px 8px; background: inherit; }
   .shbar::before { content: ""; position: absolute; left: 50%; top: 5px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--c3); }
   .shtt { grid-column: 2; text-align: center; min-width: 0; } .shtt h2 { margin: 0 !important; font: 600 17px/1.25 var(--font) !important; color: var(--fg) !important; letter-spacing: 0 !important; text-transform: none !important; } .shtt small { font-size: 12px; color: var(--t2); }
   #shX { grid-column: 3; } #shBack { grid-column: 1; grid-row: 1; } .shbar .pbadge svg, #labNav .pbadge svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1108,7 +1096,7 @@
   .sheet.big .chartbox { border-radius: 18px; padding: 14px 16px; } .hint.mid { text-align: center; }
   #vHero, #rHero { align-items: center; justify-content: space-between; margin: 4px 2px 12px; padding: 0; text-align: left; } #vHero .heronum, #rHero .heronum { flex-direction: row; align-items: baseline; gap: 6px; } #vHero .num.xl, #rHero .num.xl { width: auto; font-size: 104px; line-height: 1; } #vHero .ladder, #rHero .ladder { width: 54px; height: 124px; } #vHero .hsub { margin: 4px 0 0; font-size: 15px; color: var(--t2); }
   #vJump label.field { padding: 0; min-height: 36px; } #vJump canvas { width: 100%; height: 130px; margin: 10px 0; display: block; } #vTop { margin: 0 0 10px; }
-  .sheet.big .tile.tl { background: var(--c1); border-radius: 18px; padding: 12px 14px; box-shadow: none; } .sheet.big .tile.tl .val { font-size: 24px; margin-top: 4px; } .fd .tile.tl { background: var(--c2); } .tile.tl[aria-expanded="true"] { outline: 1.5px solid var(--fg); outline-offset: -1.5px; }
+  .sheet.big .tile.tl { background: var(--c1); border-radius: 18px; padding: 12px 14px; box-shadow: none; } .sheet.big .tile.tl .val { font-size: 24px; margin-top: 4px; } .fd .tile.tl { background: var(--c2); } #vTop .tile.tl, #stats .tile.tl { padding: 12px 10px; } #stats > .tiles:first-child { margin-top: 0; } .tile.tl[aria-expanded="true"] { outline: 1.5px solid var(--fg); outline-offset: -1.5px; }
   .exp { margin: 0 2px 14px; font-size: 14px; line-height: 1.45; color: var(--t2); animation: fadeIn .25s var(--ease); } .fdb .exp { margin-top: 10px; } .exp h4 { margin: 10px 0 2px; color: var(--fg); font-size: 14px; } .exp p, .exp ul { margin: 0 0 6px; } .exp ul { padding-left: 18px; } .exp .mine { display: flex; gap: 8px; align-items: baseline; } .exp .mine b { color: var(--fg); } .exp .src { font-size: 12px; }
   /* Klappen: eine Zeile, der Inhalt schiebt sich darunter auf */
   .fds { padding: 0; margin-bottom: 10px; overflow: hidden; } .fds > * + * { border-top: 1px solid var(--hair); }
@@ -1116,7 +1104,7 @@
   .fd > summary::after { content: ""; width: 8px; height: 8px; margin-left: auto; flex: none; border-right: 2px solid var(--t3); border-bottom: 2px solid var(--t3); transform: rotate(45deg) translate(-2px, -2px); transition: transform .3s var(--ease); } .fd[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); } .fd .val2 + ::after, .fd > summary .grow ~ .val2 { margin-left: 0; }
   .fdb { padding: 2px 16px 14px; } .fdb .tiles { margin-bottom: 4px; } .fdb h4 { margin: 14px 0 6px; font: 600 14px var(--font); color: var(--t2); } .fdb p { font-size: 14px; line-height: 1.45; color: var(--t2); margin: 0 0 8px; } .fdb .fd { margin: 0 -16px; border-top: 1px solid var(--hair); } .fdb .cell { padding-left: 0; padding-right: 0; }
   @supports (interpolate-size: allow-keywords) { .fds { interpolate-size: allow-keywords; } .fd::details-content { height: 0; overflow: clip; transition: height .32s var(--ease), content-visibility .32s allow-discrete; } .fd[open]::details-content { height: auto; } }
-  .fd > summary b { display: block; font-weight: 600; } .fd > summary small { color: var(--t2); font-size: 13px; }
+  .fd > summary b { display: block; font-weight: 600; } .fd > summary small { display: block; color: var(--t2); font-size: 13px; line-height: 1.3; } .fd > summary small:empty { display: none; } [data-sh="ses"] .fd > summary { min-height: 56px; }
   .srow { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 16px; min-height: 48px; font-size: 16px; } .srow .seg { margin: 0; border: 0; background: var(--c2); border-radius: 12px; padding: 2px; } .srow .seg button { min-height: 34px; padding: 0 11px; font-size: 13px; border: 0; border-radius: 10px; } .srow .seg button[aria-selected="true"] { background: var(--c3); color: var(--fg); border: 0; }
   #setVals .cmn b { font: 300 26px/1.2 var(--font); } #setVals .cmn small { font-size: 12px; } #setVals [aria-expanded="true"] { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } .ver { font-variant-numeric: tabular-nums; }
   /* Profil: Namen zum Wechseln, das Formular nimmt den Platz der Karte ein */
@@ -1130,8 +1118,8 @@
   .sheet.big .hcal { padding: 4px 10px 12px; border-radius: 18px; margin-bottom: 10px; touch-action: pan-y; -webkit-user-select: none; user-select: none; overflow: hidden; }
   .hhd { display: flex; align-items: center; justify-content: space-between; } .hhd button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font: 400 24px var(--font); } .hhd [data-cy] { display: flex; align-items: center; gap: 9px; padding: 0 10px; font: 600 17px var(--font); } .hhd button:disabled { opacity: .25; }
   .hhd [data-cy] i { width: 7px; height: 7px; border-right: 2px solid var(--t2); border-bottom: 2px solid var(--t2); transform: rotate(45deg) translate(-2px, -2px); transition: transform .3s var(--ease); } .hhd [aria-expanded="true"] i { transform: rotate(-135deg) translate(-2px, -2px); }
-  .hmo { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; row-gap: 2px; } .hmo .wd { font-size: 12px; color: var(--t2); padding-bottom: 4px; }
-  .hmo .d { position: relative; width: 44px; height: 42px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--t2); font: 400 15px var(--font); font-variant-numeric: tabular-nums; } .hmo .d b { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; font-weight: 500; } .hmo .fut { opacity: .4; }
+  .hmo { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; row-gap: 2px; } .hmo .wd { font-size: 12px; color: var(--t2); padding-bottom: 4px; }
+  .hmo .d { position: relative; width: 100%; max-width: 44px; height: 42px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--t2); font: 400 15px var(--font); font-variant-numeric: tabular-nums; } .hmo .d b { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; font-weight: 500; } .hmo .fut { opacity: .4; }
   .hmo .now b { outline: 1.5px solid var(--t2); outline-offset: -1.5px; } .hmo .v0 b { background: var(--c3); color: var(--fg); } .hmo .v1 b { background: var(--mid); color: var(--ink); } .hmo .v2 b { background: var(--fg); color: var(--ink); font-weight: 600; } .hmo [aria-pressed="true"] b { outline: 2px solid var(--fg); outline-offset: 2.5px; }
   .hmo .best::after { content: ""; position: absolute; bottom: -1px; width: 6px; height: 6px; border-radius: 3px; background: var(--acc-o); outline: 2px solid var(--c1); }
   .hleg { display: flex; justify-content: center; gap: 13px; margin-top: 10px; font-size: 12px; color: var(--t2); } .hleg i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; } .hleg .v0 { background: var(--c3); } .hleg .v1 { background: var(--mid); } .hleg .v2 { background: var(--fg); } .hleg .o { background: var(--acc-o); }
@@ -1158,20 +1146,24 @@
   button.tc { border: 0; text-align: left; color: inherit; font: inherit; display: block; min-height: 0; } button.tc[aria-expanded="true"] { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } .tg + .exp { margin-top: 12px; }
   /* Die Dehnung am Rand macht motion.js, sonst käme die vom Browser dazu */
   @media (pointer: coarse) { html, .sheet, .asheet, .full { overscroll-behavior-y: none !important; } }
-  /* Ladder */
-  button.gap { width: 100%; text-align: left; border: 0; color: inherit; font: inherit; } .rlad .pin[data-who]:active { opacity: .6; }
-  .gap { display: flex; align-items: center; gap: 12px; } .gap b { display: block; font-size: 16px; font-weight: 600; } .gap small { color: var(--t2); font-size: 13px; } .gap .num { font-size: 40px; }
-  #rankLadder { height: clamp(230px, calc(var(--free) - 440px), 480px); } button.cn { border: 0; min-height: 0; position: relative; } button.cn::after { content: ""; position: absolute; inset: -9px -4px; } .rlad button.cn[aria-pressed="true"] { outline: 1.5px solid var(--fg); } .rlad .ago { color: var(--t2); font-size: 11px; white-space: nowrap; } .rlad .cv small { font-size: 12px; color: var(--t2); } .rlad .pin.me { z-index: 1; }
-  .rlad .cw { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; height: 26px; overflow: hidden; } .rlad .cw .cn { max-width: 100%; } .rlad .cw .ago { line-height: 26px; } .rlad .pin .cn b { width: auto; min-width: 20px; padding: 0 4px; }   /* passt die Zeit nicht mehr hin, rutscht sie aus dem Bild */
-  .rladbox { padding: 0; margin: 0 0 10px; overflow: hidden; } #rankAll { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border: 0; border-top: 1px solid var(--hair); border-radius: 0; background: none; color: inherit; font: 600 14px var(--font); } #rankAll span { color: var(--t2); font-weight: 400; }
-  .rempty { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 40px; margin: 0; text-align: center; color: var(--t2); font-size: 14px; line-height: 1.45; }
+  /* Leaderboard */
+  @media (max-width: 380px) { .tabbar { padding-left: 10px !important; padding-right: 10px !important; gap: 6px; } .tabbar button[data-tab] { letter-spacing: -.02em; } }   /* „Leaderboard“ braucht 60 px */
+  @media (max-width: 345px) { .tabbar { padding-left: 6px !important; padding-right: 6px !important; } .tabbar button[data-tab] { font-size: 9px !important; letter-spacing: -.04em; } }
+  #rankList { background: var(--c1); border-radius: 18px; padding: 4px 0; margin: 0 0 10px; }
+  .rempty { padding: 40px; margin: 0; text-align: center; color: var(--t2); font-size: 14px; line-height: 1.45; }
   #rankPills { margin: 0 0 10px; gap: 8px; } #rankPills button { min-height: 44px; border-radius: 22px; padding: 0 16px; font: 600 15px var(--font); background: var(--c1); max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #rankPills [aria-pressed="true"] { background: var(--fg); color: var(--ink); }
   #rankHint { display: block; width: 100%; min-height: 34px; padding: 4px; border: 0; background: none; text-align: left; color: var(--t2); font: 400 13px/1.35 var(--font); } .rnote { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .rnote button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--fg); color: var(--ink); font: 600 14px var(--font); }
   .rcard { padding: 16px; margin: 0 0 10px; } .rcard > b:first-child { display: block; font: 600 20px/1.25 var(--font); margin-bottom: 14px; } .rcard small, .rcard label { display: block; color: var(--t2); font: 400 13px/1.4 var(--font); } .rcard small + button, .rcard .rcode + button { margin-top: 10px; } .rcard .ferr { margin: 8px 2px 0; padding: 0; } .rcard button.wide { min-height: 50px; border-radius: 25px; } .rcard button.tinted { background: var(--c2); } #tabRank .hint a { color: var(--fg); } .rcard button.wide + small, .rcard button.wide + button.wide { margin-top: 10px; }
   .rcard input { width: 100%; min-width: 0; height: 48px; margin: 6px 0 0; border: 0; border-radius: 14px; background: var(--c2); color: var(--fg); padding: 0 14px; font: 500 17px var(--font); } .rcard input::placeholder { color: var(--t2); opacity: 1; font-weight: 400; } #rankJoinF button { margin-top: 12px; }
   .rone { display: flex; gap: 8px; margin-top: 6px; } .rone input { margin: 0; flex: 1; } .rone button { flex: none; border-radius: 24px; padding: 0 18px; } .rcode { display: block; font: 600 30px/1.2 var(--font); letter-spacing: .05em; font-variant-numeric: tabular-nums; margin: 2px 0 0; } .rcode.sm { font-size: 20px; } #rSecret { font: 500 15px/1.6 ui-monospace, monospace; word-break: break-all; letter-spacing: 0; }
   .rcard.in { padding: 0; margin: 0 0 6px; background: none; } #rTeam { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; } #rTeam button { border-radius: 24px; padding: 0 20px; }
-  .rkw + .rkw { border-top: 1px solid var(--hair); } .rk { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; font: inherit; } .rk .pos { min-width: 22px; color: var(--t2); font: 600 15px var(--font); font-variant-numeric: tabular-nums; } .rk .grow { flex: 1; min-width: 0; } .rk .name { font: 500 16px/1.3 var(--font); overflow-wrap: anywhere; } .rk.me .name { font-weight: 700; } .rk .info { color: var(--t2); font: 400 13px/1.35 var(--font); } .rk .v { white-space: nowrap; } .rk .v small { font: 400 12px var(--font); color: var(--t2); } .rkm { display: flex; gap: 22px; padding: 0 0 4px 32px; } .rkm .link, #rLeave { font: 600 14px var(--font); color: var(--fg); min-height: 44px; } .rkm .destr, #rLeave { color: var(--bad); }
+  .rkw + .rkw { border-top: 1px solid var(--hair); } .rkw.me, .rkw.me + .rkw { border-color: transparent; }
+  .rk { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 5px 16px; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; font: inherit; } .rk .pos { min-width: 22px; text-align: center; color: var(--t2); font: 600 17px var(--font); font-variant-numeric: tabular-nums; } .rk .grow { flex: 1; min-width: 0; } .rk .name { display: block; font: 600 16px/1.3 var(--font); overflow-wrap: anywhere; } .rk .info { display: block; color: var(--t2); font: 400 12.5px/1.35 var(--font); } .rk .v { white-space: nowrap; font: 300 22px var(--font); font-variant-numeric: tabular-nums; } .rk .v small { font: 400 12px var(--font); color: var(--t2); }
+  .rkw.top .pos { color: var(--fg); } .rkw.p1 .pos { color: var(--acc-o); } :root.light .rkw.p1:not(.me) .pos { color: #c2410c; } .rkw.p1 .v { font-weight: 600; }
+  /* Die eigene Zeile bleibt beim Scrollen zwischen Kopfzeile und Tab-Leiste stehen */
+  .rkw.me { position: sticky; top: calc(var(--sat, env(safe-area-inset-top)) + 64px); bottom: calc(var(--sab, env(safe-area-inset-bottom)) + 86px); z-index: 1; margin: 0 6px; border-radius: 14px; background: var(--fg); color: var(--ink); } .rkw.me .rk { padding: 5px 10px; } .rkw.me :is(.pos, .info, small) { color: inherit; } .rkw.me :is(.info, small) { opacity: .7; } .withrun .rkw.me { bottom: calc(var(--sab, env(safe-area-inset-bottom)) + 170px); }
+  .rkx { padding: 0 16px 10px 50px; } .rkw.me .rkx { padding: 0 10px 10px 44px; } .rkx > b { font: 600 13px var(--font); } .rkx dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 8px; margin: 4px 0 0; } .rkx dl > div { display: flex; flex-direction: column; } .rkx dt { color: var(--t2); font: 400 12px var(--font); } .rkw.me dt { color: inherit; opacity: .7; } .rkx dd { margin: 0; font: 500 16px/1.4 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; } .rkx dd.up { color: var(--up); }
+  .rkm { display: flex; gap: 22px; } .rkm .link, #rLeave { font: 600 14px var(--font); color: var(--fg); min-height: 44px; } .rkm .destr, #rLeave { color: var(--bad); }
   /* JumpersLab */
   #labNav small { color: var(--t2); font-size: 13px; } .lcard { display: flex; flex-direction: column; min-height: clamp(360px, calc(var(--free) - 356px), 520px); padding-bottom: 14px; } .lcard > .grow { flex: 1; } .lt { display: flex; gap: 14px; align-items: flex-start; } .lt small { display: block; color: var(--t2); font-size: 13px; } .lt b { display: block; font: 600 24px/1.2 var(--font); margin: 2px 0; letter-spacing: -.01em; } .lt .rgs { width: 34px; } .lt .wobars { width: 92px; height: 44px; margin: 0; gap: 4px; align-items: flex-end; } .lt .wobars i { flex: 1; border-radius: 3px; background: var(--c3); } .lt .wobars i.on { background: var(--fg); }
   .car { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; margin: 12px -16px 0; padding: 0 16px; } .car > * { scroll-snap-align: start; scroll-margin-left: 16px; } .car::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
@@ -1180,6 +1172,10 @@
   button.pc { width: 138px; height: 114px; padding: 12px 14px; border-radius: 18px; background: var(--c1); } button.pc.on { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } button.pc b { margin-top: auto; font-weight: 600; font-size: 14px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; } .pi { display: flex; width: 100%; justify-content: space-between; color: var(--t2); } .pi .rgs { gap: 4px; }
   #labBody > h3 { margin: 16px 2px 0; font: 600 17px var(--font); } #labBody .labnote.one { border: 0; padding: 0; margin: 10px 2px 0; font-size: 12px; } .plusrow { display: flex; align-items: center; gap: 12px; padding: 10px 16px; } .plusrow b, .plusrow small { display: block; } .plusrow small { color: var(--t2); font-size: 13px; }
   @media (max-height: 700px) { .stk { height: 204px; } .lcard { min-height: 0; } }
+  /* Galaxy S20 FE: JumpersLab war 14 px, die Einstellungen waren 40 px zu hoch, und das Lineal der Einführung war zu schmal für seine Zahlen */
+  @media (max-width: 380px) { .lcard { min-height: 340px; } button.ex { height: 104px; padding: 10px 12px; } .ld { margin: 9px 0 7px; } .fd > summary, .fds > .cell { min-height: 44px; } [data-sh="set"] .row3 .tl { padding-top: 8px; padding-bottom: 8px; } .sheet.big [data-sh="set"] h3 { margin-top: 15px; } .tc .tv { font-size: 31px; } .tc .tv small { margin-left: 3px; font-size: 12px; } #loadBody p { text-wrap: balance; } .orow .oval b { font-size: 104px; } }
+  /* 320 px: kleine Handys und „Anzeigegröße: groß“ */
+  @media (max-width: 340px) { .sn .num { font-size: 78px; } }
   /* 23.12.2026: Ältere Android-Handys ohne Update der WebView (gesehen: Galaxy S20 FE, Version 96) kennen color-mix (ab 111), dvh (ab 108) und translate (ab 104) nicht.
      Ein Wert mit var() fällt dort nicht auf die Zeile davor zurück, darum eigene Regeln. Karten einer Sprungart bleiben dort grau. */
   @supports not (color: color-mix(in srgb, red 20%, blue)) {
@@ -1208,14 +1204,15 @@
     <div id="hWeek" class="wkd"></div>
     <p id="hMotiv" class="mot" hidden><span id="hMotivT"></span><span id="hMotivB" class="vh"></span></p>
     <div id="hStack" class="stk" role="button" tabindex="0"></div>
+    <div id="hSumT" class="sumt" aria-live="polite"></div>
     <div id="hSums" class="row3">
       <button class="tl arr"><span class="tlb">Trainings</span><span class="num">–</span><small></small></button>
       <button class="tl arr"><span class="tlb">Sprünge</span><span class="num">–</span><small></small></button>
-      <button class="tl arr"><span class="tlb">Bester</span><span class="num">–</span><small></small></button>
+      <button class="tl arr"><span class="tlb">Bester, cm</span><span class="num">–</span><small></small></button>
     </div>
     <div class="row2">
       <button id="hNext" class="tl tall"><span class="tlb">Als Nächstes</span><span class="nx"><span id="hNextL" class="rgs" aria-hidden="true"></span><span><b id="hNextT"></b><small id="hNextM"></small></span></span></button>
-      <button id="hArt" class="tl tall"><span class="tlb"><span id="hArtT"></span><i id="hArtP"></i></span><span class="cmn"><span id="hArtN" class="num">–</span><small>cm</small></span><span id="hArtB" class="shr" aria-hidden="true"></span></button>
+      <button id="hArt" class="tl tall"><span class="tlb"><span id="hArtT"></span><i id="hArtP"></i></span><span class="cmn"><span id="hArtN" class="num">–</span><small id="hArtU">cm</small></span><span id="hArtB" class="shr" aria-hidden="true"></span></button>
     </div>
   </div>
 
@@ -1250,20 +1247,20 @@
   <div id="pEmpty" class="otile" hidden><div class="lbl">Noch keine Trainings</div><p class="hint">Nach deinem ersten Training stehen hier deine Entwicklung, deine Belastung und deine Rekorde.</p></div>
   <div id="pCards">
     <section id="pAvg" class="otile">
-      <div class="ohead"><span id="pAvgT" class="lbl">Schnitt</span><button class="oarrow" data-open="dev" aria-label="Sprunghöhe im Einzelnen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <div class="ohead"><span id="pAvgT" class="lbl">Sprunghöhe im Schnitt</span><button class="oarrow" data-open="dev" aria-label="Sprunghöhe im Einzelnen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
       <div class="cmn"><span id="pAvgN" class="num">–</span><small>cm</small><span id="pAvgD"></span></div>
       <div id="pAvgS" class="osub one"></div>
       <div id="pAvgC" class="cols lb" role="img"></div>
     </section>
     <div class="row2">
       <section class="otile"><div class="ohead"><span class="lbl">Belastung</span><button class="oarrow" data-open="load" aria-label="Belastung und Wochen ansehen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
-        <div id="pLoadS" class="osub one"></div><div id="pLoadD" class="dots" role="img"></div></section>
+        <div id="pLoadS" class="osub one"></div><div id="pLoadH" class="osub one"></div><div id="pLoadD" class="dots" role="img"></div></section>
       <section id="pGrid" class="otile"><div class="ohead"><span class="lbl">4 Wochen</span><button class="oarrow" data-open="list" aria-label="Kalender und alle Trainings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
         <div id="pGridS" class="osub one"></div><div id="pGridD" class="w4" aria-hidden="true"></div></section>
     </div>
     <section id="pRec" class="otile">
-      <div class="ohead"><span class="lbl">Rekord</span><button class="oarrow" data-open="rec" aria-label="Alle Rekorde ansehen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
-      <div class="cmn"><span id="pRecN" class="num">–</span><small>cm</small><span id="pRecS" class="osub one"></span></div>
+      <div class="ohead"><span class="lbl">Rekord aller Trainings</span><button class="oarrow" data-open="rec" aria-label="Alle Rekorde ansehen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <div class="cmn"><span id="pRecN" class="num">–</span><small>cm</small><span id="pRecD"></span><span id="pRecS" class="osub one"></span></div>
       <canvas id="pRecL" class="lin" aria-hidden="true"></canvas>
       <div id="pRecC" class="chips" role="tablist" aria-label="Sprungart"><button data-a="" role="tab">Alle</button><button data-a="Angriff" role="tab">Angriff</button><button data-a="Block" role="tab">Block</button><button data-a="Aufschlag" role="tab">Aufschlag</button></div>
     </section>
@@ -1271,7 +1268,7 @@
 </div>
 
 <div id="tabRank" class="page" role="main" hidden>
-  <div class="nav"><h1 class="large">Ladder</h1></div>
+  <div class="nav"><h1 class="large">Leaderboard</h1></div>
   <div id="rankWeb" class="labnote rnote" hidden><span id="rankWebT"></span><button id="rankTry" hidden>Mitmachen</button></div>
   <div id="rankJoin" hidden>
     <form id="rankJoinF" class="otile rcard">
@@ -1297,8 +1294,9 @@
       <button data-m="best" role="tab">Bestwert</button><button data-m="top5" role="tab">Top 5</button><button data-m="j7" role="tab">Sprünge</button>
     </div>
     <button id="rankHint" aria-live="polite"></button>
-    <div class="otile rladbox"><div id="rankLadder" class="rlad"></div><button id="rankAll">Ganze Liste <span id="rankAllN"></span></button></div>
-    <button id="rankGap" class="otile gap" aria-live="polite"><span class="grow"><b id="rankGapT"></b><small id="rankGapS">Antippen: nächste Person</small></span><span id="rankGapV" class="cmn"><span id="rankGapN" class="num"></span><small id="rankGapU"></small></span></button>
+    <div id="rankList"></div>
+    <div id="rTeam" class="otile rcard" hidden><span><small id="rTeamT"></small><span id="rTeamCode" class="rcode sm selectable"></span></span><button id="rTeamShare" class="tinted">Teilen</button></div>
+    <button id="rLeave" class="link" hidden>Team verlassen</button>
   </div>
 </div>
 
@@ -1312,7 +1310,7 @@
   <button data-tab="train" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Übersicht</span></button>
   <button data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19.5h17"/><path d="M4.5 15.5l5-5 3.5 3.5 6.5-7"/><path d="M15 7h4.5v4.5"/></svg><span>Fortschritt</span></button>
   <button data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.3 15h9.4"/></svg><span>JumpersLab</span></button>
-  <button data-tab="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="6" width="6" height="15" rx="1.5"/><rect x="2.5" y="11" width="6.5" height="10" rx="1.5"/><rect x="15" y="14" width="6.5" height="7" rx="1.5"/></svg><span>Ladder</span></button>
+  <button data-tab="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="6" width="6" height="15" rx="1.5"/><rect x="2.5" y="11" width="6.5" height="10" rx="1.5"/><rect x="15" y="14" width="6.5" height="7" rx="1.5"/></svg><span>Leaderboard</span></button>
 </div>
   <button id="tabStart" class="tstart" aria-label="Training starten"><span class="tsb"><span class="fill"><i></i></span><span class="t te" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg><b>Training beenden</b></span><span id="tsT" class="t"></span></span></button>
 </nav>
@@ -1327,21 +1325,22 @@
     <!-- Ein Training. Die Säulen sind die Sprünge: Antippen oder Darüberfahren ändert Zahl, Leiter und Einzelheiten -->
     <section data-sh="ses" hidden>
       <div id="vHero" class="hero"><div><div class="heronum"><span id="jdNum" class="num xl">–</span><span class="unit">cm</span></div><div id="vSub" class="hsub"></div></div><div id="vLadder" class="ladder" aria-hidden="true"></div></div>
+      <div id="vCmp" class="sd1" hidden></div>
       <div id="vCard" class="otile"><div class="vch"><b id="vColT"></b><small id="vColH">Säule antippen</small></div>
         <div id="vCols" class="cols" role="slider" tabindex="0" aria-label="Sprunghöhen in diesem Training"></div><div id="legend" class="legend"></div></div>
       <div id="vJump" class="otile" hidden><label class="field"><span>Sprungart</span><select id="vArt"></select></label>
         <canvas id="jdCurve" role="img" aria-label="Flugkurve"></canvas><div id="jdTrio" class="trio"></div><p id="jdNote" class="hint"></p></div>
       <div id="vTop" class="tiles three"></div>
       <div class="group fds">
-<details id="fdStats" class="fd"><summary>Weitere Werte</summary><div class="fdb">
+<details id="fdStats" class="fd"><summary><span><b>Weitere Werte</b><small>Absprung, Laufen und Landung</small></span></summary><div class="fdb">
 <div id="stats"></div></div></details>
-<details id="fdType" class="fd"><summary>Nach Sprungart</summary><div class="fdb">
+<details id="fdType" class="fd"><summary><span><b>Nach Sprungart</b><small id="pvType"></small></span></summary><div class="fdb">
 <div id="typeTable" class="tlist"></div></div></details>
-<details id="fdIns" class="fd"><summary>Auffällig</summary><div class="fdb">
+<details id="fdIns" class="fd"><summary><span><b>Auffällig</b><small id="pvIns"></small></span></summary><div class="fdb">
 <div id="insight"></div></div></details>
-<details id="fdFive" class="fd"><summary>Sprünge pro 5 Minuten</summary><div class="fdb">
+<details id="fdFive" class="fd"><summary><span><b>Sprünge pro 5 Minuten</b><small id="pvFive"></small></span></summary><div class="fdb">
 <canvas id="chartF" data-scrub role="img" data-title="Sprünge pro 5 Minuten" style="height:120px"></canvas></div></details>
-<details id="fdRows" class="fd"><summary>Alle Sprünge</summary><div id="jumpRows" class="fdb tlist"></div></details>
+<details id="fdRows" class="fd"><summary><span><b>Alle Sprünge</b><small id="pvRows"></small></span></summary><div id="jumpRows" class="fdb tlist"></div></details>
       </div>
       <button id="vShare" class="wide">Als Bild teilen</button>
       <button id="btnCsv" class="tinted wide">Als CSV-Datei sichern</button>
@@ -1360,10 +1359,11 @@
       <div id="devSay"></div>
       <div class="vch"><h3>Pro Training</h3><div class="seg sm rng" role="tablist" aria-label="Zeitraum"><button data-r="7" role="tab" aria-label="7 Tage">7 T</button><button data-r="30" role="tab" aria-label="30 Tage">30 T</button><button data-r="0" role="tab">Alles</button></div></div>
       <div class="chartbox">
+      <p id="devTrend" class="pg-cap"></p>
       <canvas id="chartTrend" data-scrub role="img" data-title="Sprunghöhe pro Training"></canvas>
-      <div class="legend"><span><i class="lg-best"></i>Bester Sprung</span><span><i class="lg-avg"></i>Schnitt</span><span><i class="lg-cnt"></i>Sprünge (unten)</span></div></div>
+      <div class="legend"><span><i class="lg-best"></i>Bester je Training</span><span><i class="lg-avg"></i>Schnitt</span><span><i class="lg-cnt"></i>Sprünge</span></div></div>
       <div id="devNone" class="otile" hidden>In diesem Zeitraum kein Training</div>
-      <h3>4 Wochen</h3>
+      <div class="vch"><h3>Letzte 4 Wochen</h3><small>gegen die 12 davor</small></div>
       <div id="statTrends" class="trends"></div>
       <div id="devMon"></div>
     </section>
@@ -1450,10 +1450,10 @@
 <p>Wer die App löscht (im Browser: die Websitedaten), löscht auch die Trainings. Sichern kannst du sie unter „Daten und Sicherung“.</p>
 <p>Auf einem geteilten Gerät, z. B. einem Team-Tablet, sieht jeder alle Profile.</p>
 <p id="legalNotice" hidden>Im Training zeigt Android Zeit, Sprünge und Höhe auf dem Sperrbildschirm. Abschalten kannst du das in den Android-Einstellungen unter Benachrichtigungen.</p>
-<h4>Ladder</h4>
-<p id="legalRankWeb">Die Ladder zeigt hier nur Beispieldaten. Es wird nichts hochgeladen.</p>
+<h4>Leaderboard</h4>
+<p id="legalRankWeb">Das Leaderboard zeigt hier nur Beispieldaten. Es wird nichts hochgeladen.</p>
 <div id="legalRank">
-<p>Nur wenn du mitmachst, gehen dein Name in der Ladder, dein Bestwert, deine Top 5 und die Sprünge der letzten 7 Tage an unseren Server. Sehen können das nur deine Freunde und deine Teams. Unter 16 brauchst du das OK deiner Eltern.</p>
+<p>Nur wenn du mitmachst, gehen dein Name im Leaderboard, dein Bestwert, deine Top 5 und die Sprünge der letzten 7 Tage an unseren Server. Sehen können das nur deine Freunde und deine Teams. Unter 16 brauchst du das OK deiner Eltern.</p>
 <p>Austreten löscht dein Konto dort sofort. Nutzt du es 12 Monate nicht, löschen wir es von selbst. Beides betrifft deine Trainings nicht.</p></div>
 <h4>KI</h4>
 <p>„Daten für KI teilen“ erzeugt nur Text. Was du in eine KI einfügst, geht an deren Anbieter und gilt nach dessen Regeln.</p>
@@ -1470,7 +1470,7 @@
 
     <section data-sh="plus" hidden><div id="plusBody"></div></section>
 
-    <!-- Ladder: Codes, Team gründen, Konto -->
+    <!-- Leaderboard: Codes, Team gründen, Konto -->
     <section data-sh="rplus" hidden>
       <div class="otile rcard"><small>Dein Freundescode</small><span id="rCode" class="rcode selectable"></span><button id="rShare" class="wide">Teilen</button></div>
       <form id="rCodeF" class="otile rcard"><label for="rCodeIn">Code von einem Freund oder Team</label><div class="rone"><input id="rCodeIn" type="text" placeholder="z. B. K7Q2-M9XD" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><button>OK</button></div><p class="ferr" role="alert" hidden></p></form>
@@ -1480,21 +1480,16 @@
 <p>Danach bekommst du einen Code für dein Team. Alle im Team sehen sich gegenseitig. Bitte keine beleidigenden Namen.</p>
 </div></details>
 <details name="rplus" id="rKontoD" class="fd"><summary><span class="grow">Konto</span></summary><div class="fdb">
-<form id="rNameF" class="rcard in"><label for="rNameIn">Dein Name in der Ladder</label><div class="rone"><input id="rNameIn" type="text" maxlength="30" autocomplete="off" enterkeyhint="done"><button>Ändern</button></div><p class="ferr" role="alert" hidden></p></form>
+<form id="rNameF" class="rcard in"><label for="rNameIn">Dein Name im Leaderboard</label><div class="rone"><input id="rNameIn" type="text" maxlength="30" autocomplete="off" enterkeyhint="done"><button>Ändern</button></div><p class="ferr" role="alert" hidden></p></form>
 <button id="rSecretBtn" class="cell tint" aria-expanded="false">Code für ein neues Handy</button>
 <div id="rSecretBox" class="rcard in" hidden><p>Mit diesem Code holst du dein Konto auf ein neues Handy. Er ist geheim wie ein Passwort. Ohne ihn ist das Konto weg, wenn du das Handy verlierst.</p><span id="rSecret" class="rcode selectable"></span><button id="rSecretCopy" class="wide tinted">Kopieren</button></div>
 <button id="rOut" class="cell destr">Austreten und Konto löschen</button>
 </div></details>
       </div>
     </section>
-    <section data-sh="rlist" hidden>
-      <div id="rTeam" class="otile rcard" hidden><span><small>Team-Code</small><span id="rTeamCode" class="rcode sm selectable"></span></span><button id="rTeamShare" class="tinted">Teilen</button></div>
-      <div id="rankList" class="group"></div>
-      <button id="rLeave" class="link" hidden>Team verlassen</button>
-    </section>
     <section data-sh="rback" hidden>
       <form id="rBackF" class="otile rcard"><label for="rBackIn">Dein geheimer Code vom alten Handy</label><input id="rBackIn" type="text" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><p class="ferr" role="alert" hidden></p><button class="wide" style="margin-top:12px">Wiederherstellen</button></form>
-      <p class="hint">Er steht auf dem alten Handy in der Ladder unter ＋ → Konto. Deine Werte kommen aus den Trainings auf diesem Handy. Übertrag sie mit „Daten und Sicherung“ in den Einstellungen.</p>
+      <p class="hint">Er steht auf dem alten Handy im Leaderboard unter ＋ → Konto. Deine Werte kommen aus den Trainings auf diesem Handy. Übertrag sie mit „Daten und Sicherung“ in den Einstellungen.</p>
     </section>
     <section data-sh="hint" hidden><div id="hintBody"></div></section>
   </div>
@@ -1700,7 +1695,7 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expT">
     <div class="shead"><h3 id="expT" aria-level="2"></h3></div>
     <p id="expPr" class="foot" style="margin:0 0 10px"></p>
-    <p id="expRegeln" class="foot" style="margin:0 0 10px"><a href="https://faltumtracker.de/regeln" target="_blank" rel="noopener noreferrer">Regeln für die Ladder</a></p>
+    <p id="expRegeln" class="foot" style="margin:0 0 10px"><a href="https://faltumtracker.de/regeln" target="_blank" rel="noopener noreferrer">Regeln für das Leaderboard</a></p>
     <div id="expKi">
     <p class="foot" style="margin:0 0 10px">Kopier den Text in einen Chat mit einer KI deiner Wahl. Den Prompt am Anfang kannst du anpassen.</p>
     <p class="foot" style="margin:0 0 10px">Der Text geht an den Anbieter der KI. Dein Name steht nicht drin, Gewicht, Größe, Position und Ziel schon (vorher löschbar).</p>

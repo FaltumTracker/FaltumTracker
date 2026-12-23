@@ -24,7 +24,7 @@ Zum Ausprobieren brauchst du keine Sensoren, Demo-Sensoren erzeugen die Sprünge
 | **Übersicht** | letzte Trainings, deine Woche, dein Bestwert |
 | **Fortschritt** | Entwicklung der Sprunghöhe, Belastung und Rekorde |
 | **JumpersLab** | Trainingsprogramme und Workouts, bei denen die Sensoren mitzählen |
-| **Ladder** | Vorschau der Rangliste mit Beispielfreunden |
+| **Leaderboard** | Vorschau der Rangliste mit Beispielfreunden |
 
 Die Demo lässt sich zum Startbildschirm hinzufügen und läuft dann auch ohne Internet.
 

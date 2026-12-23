@@ -44,7 +44,6 @@ const fmtDur = ms => { const s = Math.max(0, Math.floor(ms / 1000));
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const sd = a => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); const i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; };
-const quantile = (a, q) => { const b = [...a].sort((x, y) => x - y); const p = (b.length - 1) * q; const i = Math.floor(p); return b[i] + (b[Math.min(i + 1, b.length - 1)] - b[i]) * (p - i); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // HTML nur schreiben, wenn es sich geändert hat. Die Sensoranzeigen werden jede Sekunde neu berechnet;
 // ein Knopf, der dabei ersetzt wird, verschluckt ein Antippen, das gerade läuft.
@@ -940,14 +939,14 @@ function analyze(ses) {
 
 function insight(ses) {
   const r = analyze(ses), out = [];
-  if (r.n >= 5) out.push(`Deine besten 20 % der Sprünge liegen ${nf(r.top20)} cm über deinem Schnitt. So viel wäre drin, wenn jeder Sprung so gut wäre wie deine guten.`);
   if (r.fatigue != null) {
     out.push(r.fatigue < -5
-      ? `Die letzten 10 Sprünge waren ${nf(-r.fatigue, 0)} % niedriger als die ersten 10. Das spricht für Ermüdung.`
+      ? `Die letzten 10 Sprünge waren ${nf(-r.fatigue, 0)} % niedriger als die ersten 10. Das kann Ermüdung sein oder an anderen Sprungarten liegen.`
       : r.fatigue > 5
-        ? `Die letzten 10 Sprünge waren ${nf(r.fatigue, 0)} % höher als die ersten 10. Du warst am Anfang wohl noch nicht ganz warm.`
-        : `Zwischen den ersten und letzten 10 Sprüngen gibt es kaum einen Unterschied (${nf(r.fatigue, 0)} %).`);
+        ? `Die letzten 10 Sprünge waren ${nf(r.fatigue, 0)} % höher als die ersten 10. Das kann am Aufwärmen oder an anderen Sprungarten liegen.`
+        : `Die ersten und die letzten 10 Sprünge waren etwa gleich hoch (Unterschied ${nf(Math.abs(r.fatigue), 0)} %).`);
   }
+  if (r.n >= 5) out.push(`Deine besten 20 % der Sprünge liegen ${nf(r.top20)} cm über deinem Schnitt.`);
   let pool = jumpsOf(ses).filter(j => j.app && j.app.n >= 2);
   if (pool.length < 12) pool = jumpsOf(ses).filter(j => j.app);
   if (pool.length < 12) {
@@ -965,26 +964,22 @@ function insight(ses) {
   ];
   let best = null;
   for (const c of cand) {
-    const p = pool.map(j => [c.get(j), j.h]).filter(x => x[0] != null);
+    const p = pool.map(j => [c.get(j), j.h]).filter(x => x[0] != null).sort((a, b) => b[1] - a[1]);
     if (p.length < 12) continue;
     const xs = p.map(x => x[0]), ys = p.map(x => x[1]);
     const mx = mean(xs), my = mean(ys), sx = sd(xs), sy = sd(ys);
     if (!sx || !sy) continue;
     const rr = p.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / ((p.length - 1) * sx * sy);
-    if (!best || Math.abs(rr) > Math.abs(best.r)) best = { c, r: rr, b: rr * sy / sx, xs, mx, n: p.length };
+    if (!best || Math.abs(rr) > Math.abs(best.r)) best = { c, r: rr, xs, n: p.length };
   }
-  if (!best || Math.abs(best.r) < 0.3) {
+  // Der stärkste von fünf Werten: 2,6/√n hält Zufallstreffer bei wenigen Sprüngen draußen (etwa 5 % Irrtum über alle fünf)
+  if (!best || Math.abs(best.r) < Math.max(0.3, 2.6 / Math.sqrt(best.n))) {
     out.push('In deinen Anlauf-Werten zeigt sich kein deutlicher Zusammenhang mit der Sprunghöhe. Das kann heißen, dass dein Anlauf gleichmäßig ist, oder dass es noch zu wenige Sprünge sind.');
     return out;
   }
-  const { c, r: rr, b, xs, mx } = best;
-  const target = b > 0 ? quantile(xs, 0.75) : quantile(xs, 0.25);
-  const gain = b * (target - mx);
-  const dir = b > 0 ? 'größer' : 'kleiner';
-  out.push(`Am stärksten hängt deine Sprunghöhe mit der ${c.name} zusammen (r = ${nf(rr, 2)}, ${best.n} Sprünge): Je ${dir} der Wert, desto höher der Sprung. ` +
-    `Im Schnitt liegst du bei ${nf(mx, 0)} ${c.unit}, bei deinem besten Viertel ${b > 0 ? 'bei mindestens' : 'bei höchstens'} ${nf(target, 0)} ${c.unit}. ` +
-    `Wenn du das regelmäßig schaffst, wären nach deinen Daten etwa ${nf(gain)} cm mehr im Schnitt drin.`);
-  out.push('Das ist ein Zusammenhang in deinen Messwerten. Ob genau das die Ursache ist, zeigt erst ein Test: bewusst so springen und schauen, ob die Höhe steigt.');
+  const { c, r: rr, xs, n } = best, q = Math.ceil(n / 4), v = a => nf(mean(a), c.unit ? 0 : 1) + (c.unit && ' ' + c.unit);   // xs: höchster Sprung zuerst
+  out.push(`Auffällig ist die ${c.name}: Bei deinen ${q} höchsten Sprüngen lag sie im Schnitt bei ${v(xs.slice(0, q))}, bei den übrigen bei ${v(xs.slice(q))}.`);
+  out.push(`Das ist ein Zusammenhang in deinen Messwerten (r = ${nf(rr, 2)}, ${n} Sprünge), keine bewiesene Ursache. Angriff, Block und Aufschlag sind hier zusammen gerechnet, auch das kann ihn erklären.`);
   return out;
 }
 
@@ -1264,7 +1259,7 @@ function problemText() {
     `Faltum ${document.querySelector('.ver').textContent}, ${NATIVE ? 'App' : 'Web-App'}`, 'Gerät: ' + navigator.userAgent, `Bildschirm: ${innerWidth} × ${innerHeight}`,
     'Sensor links: ' + s('L'), 'Sensor rechts: ' + s('R'), 'Training: ' + (session ? `läuft seit ${fmtDur(durOf(session))}, ${nJ(jumpsOf(session).length)}` : 'keins'), 'Zeit: ' + new Date().toLocaleString('de-DE')].join('\n');
 }
-// was: 'ki', 'problem' oder 'meldung' (Person aus der Ladder, Text kommt mit)
+// was: 'ki', 'problem' oder 'meldung' (Person aus dem Leaderboard, Text kommt mit)
 function openExport(was = 'ki', text) {
   const t = { ki: ['Daten für deine KI', 'Text für die KI'], problem: ['Problem melden', 'Text zum Problem'], meldung: ['Melden', 'Text zur Meldung'] }[was];
   $('exportText').value = text || (was === 'problem' ? problemText() : T.lines(buildExport()));
@@ -1365,20 +1360,23 @@ function renderSensors() {
 // Kachel: kleine Beschriftung, große Zahl. Antippen öffnet die Erklärung.
 const U = (v, unit) => v + '<small> ' + unit + '</small>';
 function tile(label, val, hint, key) {
-  return `<button class="tile tl"${key ? ` data-k="${key}" aria-expanded="false"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div>${key ? '<span class="vh">, Erklärung</span>' : ''}</button>`;
+  return `<button class="tile tl"${key ? ` data-k="${key}" aria-expanded="false"` : ''}><div class="lbl">${label}</div><div class="val">${val}</div>${hint ? `<div class="hint">${hint}</div>` : ''}${key ? '<span class="vh">, Erklärung</span>' : ''}</button>`;
 }
 function renderStats(ses) {
   const r = ses ? analyze(ses) : { n: 0, feet: { L: 0, R: 0, B: 0 } };
   const no = !ses || !ses.v2;
-  setHTML($('vTop'), tile('Schnitt', r.n ? U(nf(r.avg), 'cm') : '–', '', 'avg') + tile('Kontakt', r.contact ? U(nf(r.contact, 0), 'ms') : '–', '', 'contact') + tile('RSI', r.rsi ? nf(r.rsi, 2) : '–', '', 'rsi'));
+  // „dein Ø“ rechnet über alle Trainings: nur beim Öffnen, nicht bei jedem Sprung unter dem Finger
+  const key = ses ? ses.id + '|' + realSessions().length : ''; if (renderStats.key !== key) { renderStats.key = key; renderStats.avg = Object.fromEntries([['avg', 1], ['contact', 0], ['rsi', 2]].map(([k, d]) => { const m = myAverage(k); return [k, m && m.n > 1 ? 'dein Ø ' + nf(m.v, d) : '']; })); }
+  const A = renderStats.avg;
+  setHTML($('vTop'), tile('Schnitt', r.n ? U(nf(r.avg), 'cm') : '–', A.avg, 'avg') + tile('Bodenkontakt', r.contact ? U(nf(r.contact, 0), 'ms') : '–', A.contact, 'contact') + tile('Explosivität', r.rsi ? U(nf(r.rsi, 2), 'RSI') : '–', A.rsi, 'rsi'));
   const block = (t, ...k) => (t ? `<h4>${t}</h4>` : '') + `<div class="tiles three">${k.join('')}</div>`;
   setHTML($('stats'),
-    block('', tile('Pro Min.', nf(r.jpm), '', 'jpm'), tile('Bester', r.n ? U(nf(r.best), 'cm') : '–', '', 'best'), tile('Strecke', no ? '–' : U(nf(r.dist / 1000, 2), 'km'), '', 'dist')) +
-    block('Sprünge', tile('Ermüdung', r.fatigue != null ? U(nf(r.fatigue, 0), '%') : '–', '', 'fatigue'), tile('L / R / B', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, '', 'feet'), tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'sd')) +
+    block('', tile('Sprünge/min', nf(r.jpm), '', 'jpm'), tile('Bester', r.n ? U(nf(r.best), 'cm') : '–', '', 'best'), tile('Strecke', no ? '–' : U(nf(r.dist / 1000, 2), 'km'), '', 'dist')) +
+    block('Sprünge', tile('Zum Ende', r.fatigue != null ? U((r.fatigue >= .5 ? '+' : '') + nf(r.fatigue, 0), '%') : '–', '', 'fatigue'), tile('L / R / beide', `${r.feet.L}/${r.feet.R}/${r.feet.B}`, '', 'feet'), tile('Streuung', r.sd ? U('± ' + nf(r.sd), 'cm') : '–', '', 'sd')) +
     block('Absprung', tile('Tempo', r.v0 ? U(nf(r.v0, 2), 'm/s') : '–', '', 'v0'), tile('Kraft', r.force ? U(nf(r.force, 0), 'N') : '–', '', 'force'), tile('Leistung', r.n ? U(nf(r.powerAvg, 0), 'W') : '–', '', 'power')) +
-    block('Laufen', tile('Schritte', no ? '–' : r.steps, '', 'steps'), tile('Schritte/s', r.cadMax ? nf(r.cadMax) : '–', '', 'cad'), tile('Aktiv', r.activeMin ? fmtDur(r.activeMin * 60000) : '–', '', 'active')) +
-    block('Landung', tile('Härteste', r.n ? U(nf(r.peakMax), 'g') : '–', '', 'peakMax'), tile('Schnitt', r.n ? U(nf(r.peakAvg), 'g') : '–', '', 'peakAvg'), tile('Belastung', r.n ? nf(r.load, 0) : '–', '', 'load'),
-      tile('Seiten', r.asym != null ? U(nf(Math.abs(r.asym), 0) + ' %', r.asym > 0 ? 'L' : 'R') : '–', '', 'asym')));
+    block('Laufen', tile('Schritte', no ? '–' : r.steps, '', 'steps'), tile('Schritte/s', r.cadMax ? nf(r.cadMax) : '–', '', 'cad'), tile('Aktiv', r.activeMin ? U(fmtDur(r.activeMin * 60000), r.activeMin < 60 ? 'min' : 'h') : '–', '', 'active')) +
+    block('Landung', tile('Härteste', r.n ? U(nf(r.peakMax), 'g') : '–', '', 'peakMax'), tile('Schnitt', r.n ? U(nf(r.peakAvg), 'g') : '–', '', 'peakAvg'), tile('Summe', r.n ? U(nf(r.load, 0), 'g') : '–', '', 'load'),
+      tile('Härter', r.asym != null ? U(nf(Math.abs(r.asym), 0) + ' %', r.asym > 0 ? 'links' : 'rechts') : '–', '', 'asym')));
 }
 
 // ======================================================================
@@ -1392,7 +1390,7 @@ const INFO = {
           'Zuspieler springen auf internationalem Niveau 18–22-mal pro Satz, Mittelblocker 18–23-mal.'],
     src: 'Bahr & Bahr 2014; Sheppard u. a. 2009; Esper 2013 (zitiert in Lima u. a. 2019, Retos 36, und Lima u. a. 2019, J. Hum. Kinet.)' },
   jpm: { t: 'Sprünge pro Minute', get: r => r.jpm, fmt: v => nf(v),
-    what: 'Sprünge geteilt durch die Trainingsdauer. Der kleine Wert darunter rechnet Pausen über 5 Sekunden heraus.',
+    what: 'Sprünge geteilt durch die Trainingsdauer, Pausen mitgerechnet.',
     ref: ['Profis der ersten portugiesischen Liga im Training: im Schnitt etwa 1,0 bis 1,3 Sprünge pro Minute, je nach Abstand zum Spieltag.'],
     src: 'Lima u. a. 2023, Scientific Reports' },
   best: { t: 'Bester Sprung', get: r => r.best, fmt: v => nf(v) + ' cm',
@@ -1419,7 +1417,7 @@ const INFO = {
     what: 'Schritte mal Schrittlänge. Weil kleine und große Schritte gleich zählen, ist das eine grobe Schätzung. Miss die Schrittlänge in den Einstellungen, dann wird sie genauer.',
     ref: ['Spieler legen im Spiel im Schnitt 1221 m zurück (3 Sätze) und 1757 m (4 Sätze). Am meisten laufen die Zuspieler, am wenigsten die Mittelblocker.'],
     src: 'Januszkiewicz u. a., Messung von Spielern in Spielen' },
-  fatigue: { t: 'Ermüdung', get: r => r.fatigue, fmt: v => nf(v, 0) + ' %',
+  fatigue: { t: 'Zum Ende höher oder niedriger', get: r => r.fatigue, fmt: v => nf(v, 0) + ' %',
     what: 'Wie viel höher oder niedriger deine letzten 10 Sprünge im Vergleich zu deinen ersten 10 waren. Negativ heißt: am Ende niedriger.',
     ref: ['Bei Profi-Männern nehmen Angriffs-, Block- und Aufschlagsprünge von Satz zu Satz ab, bei Frauen fand dieselbe Studie das Gegenteil.'],
     src: 'Pawlik & Mroczek 2023, Scientific Reports' },
@@ -1461,8 +1459,8 @@ const INFO = {
     what: 'Durchschnitt der Landespitzen am Schuh in diesem Training.',
     ref: ['Profis im Spiel, VERT an der Hüfte: Männer 10,4 g, Frauen 8,4 g. Am Schuh liegen die Werte höher.'],
     src: 'Biology of Sport 43/2026' },
-  load: { t: 'Landebelastung', get: r => r.load, fmt: v => nf(v, 0),
-    what: 'Alle Landespitzen zusammengezählt. Viele Sprünge oder harte Landungen erhöhen den Wert. Nützlich, um Trainings miteinander zu vergleichen.',
+  load: { t: 'Aufprall gesamt', get: r => r.load, fmt: v => nf(v, 0) + ' g',
+    what: 'Die Spitzen aller Landungen zusammengezählt, gemessen am Schuh. Viele Sprünge oder harte Landungen erhöhen den Wert. Nützlich, um Trainings miteinander zu vergleichen.',
     ref: ['Ein eigener Wert der App, dafür gibt es keine Vergleichswerte.'] },
   trend: { t: 'Sprünge der letzten 7 Tage', get: null,
     what: 'Alle Sprünge der letzten 7 Tage, verglichen mit deinem Schnitt pro Woche in den 4 Wochen davor. So siehst du, ob du gerade mehr oder weniger springst als sonst. Der Vergleich erscheint, sobald du in mindestens 3 dieser 4 Wochen trainiert hast.',
@@ -1627,7 +1625,7 @@ function barChart(c, values, colors, step, avg = null, tips = []) {
 }
 
 const HM = new Intl.DateTimeFormat(LOC, { hour: '2-digit', minute: '2-digit' }), hhmm = t => HM.format(t), dmy = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'numeric' });
-const nJ = n => `${n} ${n === 1 ? 'Sprung' : 'Sprünge'}`;
+const nJ = n => `${nf(n, 0)} ${n === 1 ? 'Sprung' : 'Sprünge'}`;
 const pgWDL = i => new Date(2026, 11, 14 + i).toLocaleDateString(LOC, { weekday: 'long' });   // 14.12.2026 ist ein Montag
 // Sprünge pro 5 Minuten, im laufenden Training ist der aktuelle Abschnitt hervorgehoben
 function renderCharts(ses) {
@@ -1639,7 +1637,17 @@ function renderCharts(ses) {
   barChart($('chartF'), fb, fb.map((_, i) => ses === session && i === fb.length - 1 ? a2 : neutral), 5, null, fb.map((n, i) => `${nJ(n)}|${hhmm(f0 + i * 300000)} – ${hhmm(f0 + (i + 1) * 300000)}`));
 }
 
+// Das Wichtigste aus jeder Klappe, steht schon in der geschlossenen Zeile
+function sesPreview(ses) {
+  const J = jumpsOf(ses), r = analyze(ses), A = TYPES.map(t => ({ t, h: J.filter(j => typeOf(j) === t).map(j => j.h) })).filter(x => x.h.length).map(x => ({ t: x.t, v: mean(x.h) })).sort((a, b) => b.v - a.v);
+  const N = new Map(); for (const j of J) { const k = Math.max(0, Math.floor((j.at - ses.start) / 300000)); N.set(k, (N.get(k) || 0) + 1); }
+  const [k, n] = [...N].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] || [];
+  return { type: !A.length ? '' : A.length === 1 ? `nur ${A[0].t}` : `${A[0].t} am höchsten, Ø ${nf(A[0].v)} cm`,
+    ins: r.fatigue == null ? '' : r.fatigue < -5 ? `zum Ende ${nf(-r.fatigue, 0)} % niedriger` : r.fatigue > 5 ? `zum Ende ${nf(r.fatigue, 0)} % höher` : 'bis zum Ende etwa gleich hoch',
+    five: n ? `am meisten ab ${hhmm(ses.start + k * 300000)}: ${nJ(n)}` : '', rows: J.length ? 'Uhrzeit, Anlauf, Kontakt und Landung' : '' };
+}
 function renderInsight(ses) {
+  const p = sesPreview(ses); for (const [id, k] of [['pvType', 'type'], ['pvIns', 'ins'], ['pvFive', 'five'], ['pvRows', 'rows']]) $(id).textContent = p[k];
   $('insight').innerHTML = jumpsOf(ses).length
     ? insight(ses).map(p => `<p>${esc(p)}</p>`).join('')
     : '<p class="empty">Noch keine Sprünge.</p>';
@@ -1926,8 +1934,8 @@ function renderMotiv(list) {
   // 1) Höhe: Top-5-Schnitt der letzten 4 Wochen gegen die 4 Wochen davor
   const r1 = v => v == null ? null : Math.round(v * 10) / 10;
   const a = r1(top5(inR(now - 28 * DAY, now + 1))), b = r1(top5(inR(now - 56 * DAY, now - 28 * DAY)));
-  if (a != null && b != null && a - b >= 0.5) c.push({ w: 3 + (a - b), t: `Du springst höher als vor einem Monat.`,
-    b: `Top 5: ${nf(a, 1)} cm, in den 4 Wochen davor ${nf(b, 1)} cm` });   // 17.12. kürzer: passt auf eine Zeile, Übersicht ohne Scrollen
+  if (a != null && b != null && a - b >= 0.5) c.push({ w: 3 + (a - b), t: `Top 5: ${nf(a - b)} cm höher als vor einem Monat.`,
+    b: `Deine fünf höchsten Sprünge im Schnitt: ${nf(a, 1)} cm, in den 4 Wochen davor ${nf(b, 1)} cm` });   // 17.12. kürzer: passt auf eine Zeile, Übersicht ohne Scrollen
   // 2) Bestwert in den letzten 14 Tagen
   const all = hsOf(list), best = all.length ? Math.max(...all) : null, bRec = hsOf(inR(now - 14 * DAY, now + 1)), bOld = hsOf(inR(0, now - 14 * DAY));
   if (best != null && bRec.length && bOld.length && Math.max(...bRec) >= best && best > Math.max(...bOld)) c.push({ w: 4, t: `Neuer Bestwert in den letzten zwei Wochen.`,
@@ -1962,7 +1970,7 @@ function trendStats(list, now = Date.now()) {
   const jumps = L => L.reduce((a, s) => a + jumpsOf(s).length, 0);
   const okH = R.length >= 1 && B.length >= 2, okW = B.length >= 2 && bWeeks >= 2;
   const rows = [
-    { k: 'best', l: 'Bester Sprung', pre: 'Ø ', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
+    { k: 'best', l: 'Beste Sprünge', pre: 'Ø ', u: 'cm', d: 1, now: R.length ? best(R) : null, before: okH ? best(B) : null, tol: () => .5 },
     { k: 'avg', l: 'Schnitt', u: 'cm', d: 1, now: R.length ? avg(R) : null, before: okH ? avg(B) : null, tol: () => .5 },
     { k: 'jw', l: 'Sprünge', u: 'pro Woche', d: 0, now: R.length ? jumps(R) / rWeeks : null, before: okW ? jumps(B) / bWeeks : null, tol: b => Math.max(1, b * .1) },
     { k: 'tw', l: 'Trainings', u: 'pro Woche', d: 1, now: R.length ? R.length / rWeeks : null, before: okW ? B.length / bWeeks : null, tol: b => Math.max(.25, b * .1) }
@@ -1977,9 +1985,8 @@ const trCls = dir => dir === 1 ? 'up' : dir === -1 ? 'down' : dir === 0 ? 'eq' :
 const trWord = dir => dir === 1 ? 'höher' : dir === -1 ? 'niedriger' : 'gleich';
 function renderTrends() {
   const T = trendStats(realSessions()), ok = T.filter(r => r.dir != null);
-  const cnt = d => ok.filter(r => r.dir === d).length;
-  const sum = !ok.length ? 'Vergleich ab 2 Trainings vor mehr als 4 Wochen'
-    : '4 Wochen gegen die 12 davor: ' + [[1, 'höher'], [0, 'gleich'], [-1, 'niedriger']].filter(([d]) => cnt(d)).map(([d, w]) => `${cnt(d)} ${w}`).join(', ');
+  const word = r => r.dir === 0 ? '' : /w$/.test(r.k) ? r.dir > 0 ? 'mehr' : 'weniger' : trWord(r.dir), W = [...new Set(ok.map(word))].filter(Boolean);   // „Beste Sprünge und Schnitt höher · sonst gleich“
+  const sum = !ok.length ? 'Vergleich ab 2 Trainings vor mehr als 4 Wochen' : !W.length ? 'Alles etwa gleich' : [...W.map(w => ok.filter(r => word(r) === w).map(r => r.l).join(' und ') + ' ' + w), ...(ok.some(r => !r.dir) ? ['sonst gleich'] : [])].join(' · ');
   setHTML($('statTrends'), `<div class="tsum">${sum}</div>` + trGrid(T, true));
   // v0.32: kein aria-label mehr, das den sichtbaren Text ersetzt; die Richtung steht als unsichtbarer Text in jeder Kachel
 }
@@ -2512,7 +2519,7 @@ async function activateProfile(id) {
   }
   if (session) requestWakeLock();
   applyTheme(p.theme); fillSettings(); renderAll(); renderProfiles();
-  rankErr = rankView = rankWho = null; rankTry = false; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
+  rankErr = rankView = rankOpen = null; rankTry = false; rankLastSync = 0; setTimeout(() => rankSync(), 1500);
 }
 
 async function createProfile() {
@@ -2655,7 +2662,15 @@ const hexA = (c, a) => {   // Farbe (#rgb, #rrggbb oder rgb/rgba) mit neuer Deck
 
 // Statistik: oben Sprunghöhe pro Training (bester Sprung in Amber mit Verlauf, Schnitt hell),
 // gespiegelt darunter die Zahl der Sprünge pro Training (neutral). Älteste links.
+// Um so viel steigt oder fällt der beste Sprung über die gezeigten Trainings (Ausgleichsgerade, ab 3 Trainings)
+function trendChange(best) {
+  const q = best.map((y, i) => [i, y]).filter(x => x[1] != null); if (q.length < 3) return null;
+  const mx = mean(q.map(x => x[0])), my = mean(q.map(x => x[1]));
+  return q.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0) / q.reduce((a, [x]) => a + (x - mx) ** 2, 0) * (q[q.length - 1][0] - q[0][0]);
+}
+const trendSay = d => d == null ? '' : dirOf(d) ? `Beste Sprünge: um etwa ${nf(Math.abs(d))} cm ${d > 0 ? 'gestiegen' : 'gefallen'}` : 'Beste Sprünge: etwa gleich geblieben';
 function trendChart(c, best, avg, counts, labels) {
+  $('devTrend').textContent = trendSay(trendChange(best));
   { const b = best.filter(x => x != null);
     chartLabel(c, !b.length ? 'noch keine Daten' : `${b.length} Trainings von ${labels[0]} bis ${labels[labels.length - 1]}, bester Sprung je Training zwischen ${nf(Math.min(...b))} und ${nf(Math.max(...b))} cm`); }
   const { g, w, h } = setupCanvas(c);
@@ -2668,38 +2683,25 @@ function trendChart(c, best, avg, counts, labels) {
   // alle Linien eng oben und man sieht keine Veränderung. Raster alle 10 cm.
   const minH = hs.length ? Math.max(0, Math.floor((Math.min(...hs) - 3) / 10) * 10) : 0;
   const maxH = Math.max(minH + 20, Math.ceil(Math.max(0, ...hs) * 1.04 / 10) * 10);
-  const mc = Math.max(0, ...counts), stepC = mc > 200 ? 100 : mc > 100 ? 50 : mc > 40 ? 20 : 10, maxC = Math.max(stepC, Math.ceil(mc / stepC) * stepC);
+  const mc = Math.max(0, ...counts);
   const X = i => padL + 4 + (n === 1 ? (plotW - 8) / 2 : i / (n - 1) * (plotW - 8));
-  const Y = x => base - (x - minH) / (maxH - minH) * topH, Y2 = x => base2 + x / maxC * botH;
+  const Y = x => base - (x - minH) / (maxH - minH) * topH, Y2 = x => base2 + botH - x / Math.max(1, mc) * botH;
   g.font = '11px ' + v('--mono'); g.lineWidth = 1;
   const grid = (y, t) => { y = Math.round(y) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke(); g.fillStyle = v('--dim'); g.fillText(t, 0, y + 4); };
   const stepH = maxH - minH > 40 ? 20 : 10;
   for (let t = minH; t <= maxH; t += stepH) grid(Y(t), t);
-  // Sprünge unten: nur eine Linie, beschriftet mit Einheit, damit sie nicht wie eine Höhe aussieht
-  { const y = Math.round(Y2(maxC)) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
-    const t = 'Sprünge bis ' + maxC; g.fillStyle = v('--dim'); g.fillText(t, w - padR - g.measureText(t).width, base2 - 4); }
-  c._tips = best.map((x, i) => x == null ? null : { x: X(i), t: `Bester ${nf(x)} cm|Schnitt ${nf(avg[i])} cm · ${labels[i]}` }).filter(Boolean);
+  // Sprünge unten: Säulen auf eigener Grundlinie, beschriftet, damit sie nicht wie eine Höhe aussehen
+  { const y = Math.round(Y2(0)) + .5; g.strokeStyle = v('--line'); g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
+    const t = 'Sprünge pro Training, höchstens ' + mc; g.fillStyle = v('--dim'); g.fillText(t, padL, base2 - 5); }
+  c._tips = best.map((x, i) => x == null ? null : { x: X(i), t: `Bester ${nf(x)} cm|Schnitt ${nf(avg[i])} cm · ${nJ(counts[i])} · ${labels[i]}` }).filter(Boolean);
   if (!n) return;
   const pts = arr => arr.map((x, i) => x == null ? null : [X(i), x]).filter(Boolean);
-  // Sprünge, gespiegelt
-  const pc = pts(counts.map(x => Y2(x)));
-  if (pc.length) {
-    g.beginPath(); g.moveTo(pc[0][0], base2); smoothPath(g, pc, false); g.lineTo(pc[pc.length - 1][0], base2); g.closePath();
-    g.fillStyle = hexA(v('--chart'), .28); g.fill();
-    g.beginPath(); smoothPath(g, pc); g.strokeStyle = v('--chart'); g.lineWidth = 1.5; g.stroke();
-  }
+  { const bw = Math.max(2, Math.min(14, (plotW - 8) / n * .6)); g.fillStyle = v('--chart'); counts.forEach((x, i) => { if (x) g.fillRect(Math.max(padL, Math.min(w - padR - bw, X(i) - bw / 2)), Y2(x), bw, Y2(0) - Y2(x)); }); }
   // Schnitt
   const pa = pts(avg.map(x => x == null ? null : Y(x)));
   g.beginPath(); smoothPath(g, pa); g.strokeStyle = v('--text2'); g.globalAlpha = .7; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
   // Bester Sprung: Linie grün, wenn er über die gezeigten Trainings steigt, rot, wenn er fällt (Ausgleichsgerade, Toleranz 0,5 cm wie bei den Trends)
-  const tb = best.map((y, i) => [i, y]).filter(q => q[1] != null);
-  let dir = 0;
-  if (tb.length >= 3) {
-    const mx = mean(tb.map(q => q[0])), my = mean(tb.map(q => q[1]));
-    const k = tb.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0) / tb.reduce((a, [x]) => a + (x - mx) ** 2, 0);
-    const change = k * (tb[tb.length - 1][0] - tb[0][0]);
-    dir = Math.abs(change) < .5 ? 0 : Math.sign(change);
-  }
+  const dir = dirOf(trendChange(best) ?? 0);
   const pb = pts(best.map(x => x == null ? null : Y(x))), acc = dir > 0 ? v('--up') : v('--acc2');   // fällt: weiß bleiben, grau ist schon die Schnitt-Linie
   const lg = c.parentElement.querySelector('.lg-best'); if (lg) lg.style.background = acc;   // Legende in derselben Farbe
   tint(c.parentElement, dir);
@@ -2727,7 +2729,7 @@ function renderTypes() {
   const J = pgJumps(statSessions());   // Antippen öffnet das Training mit dem höchsten Sprung dieser Art
   setHTML($('statTypes'), [...TYPES, '?'].map(t => {
     const x = J.filter(j => typeOf(j) === t).map(j => j.h);
-    return x.length ? `<button class="trow" data-t="${t}"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${x.length} ${x.length === 1 ? 'Sprung' : 'Sprünge'} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>Ø ${nf(mean(x))}</b><small> cm</small></div>${CHEV}</button>` : '';
+    return x.length ? `<button class="trow" data-t="${t}"><span class="dot" style="background:${TYPE_COL[t]}"></span><div class="grow"><div class="name">${t === '?' ? 'unbekannt' : t}</div><div class="info">${nJ(x.length)} · Bester ${nf(Math.max(...x))} cm</div></div><div class="tv"><b>Ø ${nf(mean(x))}</b><small> cm</small></div>${CHEV}</button>` : '';
   }).join('') || '<div class="empty">In diesem Zeitraum kein Training</div>');
 }
 
@@ -2767,19 +2769,20 @@ async function importBackup(file) {
   const list = Array.isArray(data) ? data : data && Array.isArray(data.trainings) ? data.trainings : null;
   if (!list) { toast('In der Datei sind keine Trainings.'); return; }
   const num = v => typeof v === 'number' && isFinite(v);
+  const zeit = v => num(v) && v > 0 && v < 4.1e12;   // bis 2099: Mit unmöglichen Zeiten ließe sich die Trainingsliste nicht mehr öffnen
   const have = new Set(allSaved.map(s => s.start));
   const fresh = [];
   for (const s of list) {
-    if (!s || typeof s !== 'object' || !num(s.start) || !Array.isArray(s.jumps)) continue;
+    if (!s || typeof s !== 'object' || !zeit(s.start) || !Array.isArray(s.jumps)) continue;
     if (have.has(s.start)) continue;
-    const jumps = s.jumps.slice(0, IMPORT_MAX.jumps).filter(j => j && typeof j === 'object' && num(j.h) && num(j.at))
+    const jumps = s.jumps.slice(0, IMPORT_MAX.jumps).filter(j => j && typeof j === 'object' && num(j.h) && j.h >= 0 && j.h < 300 && zeit(j.at))
       .map(j => ({ ...plainFields(j), label: TYPES.includes(j.label) ? j.label : null, pred: null, app: null }));
     if (!jumps.length) continue;
     // v0.39: Antworten aus dem Bericht (Gesicht 1–5, Anstrengung 1–10)
     const fl = s.feel && typeof s.feel === 'object' ? s.feel : null;
     const feel = fl && ((Number.isInteger(fl.mood) && fl.mood >= 1 && fl.mood <= 5) || (Number.isInteger(fl.rpe) && fl.rpe >= 1 && fl.rpe <= 10))
       ? { mood: Number.isInteger(fl.mood) && fl.mood >= 1 && fl.mood <= 5 ? fl.mood : null, rpe: Number.isInteger(fl.rpe) && fl.rpe >= 1 && fl.rpe <= 10 ? fl.rpe : null, at: num(fl.at) ? fl.at : s.start } : undefined;
-    fresh.push({ ...plainFields(s), ...(feel ? { feel } : {}), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: num(s.end) ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0,
+    fresh.push({ ...plainFields(s), ...(feel ? { feel } : {}), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: zeit(s.end) && s.end >= s.start ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0,
                  pauses: Array.isArray(s.pauses) ? s.pauses.slice(0, 500).filter(q => Array.isArray(q) && num(q[0]) && num(q[1]) && q[1] >= q[0]).map(q => [q[0], q[1]]) : [] });
     have.add(s.start);
   }
@@ -2788,14 +2791,15 @@ async function importBackup(file) {
   const ids = new Set(allSaved.map(s => s.id));
   for (const s of fresh) { while (ids.has(s.id)) s.id++; ids.add(s.id); }
   await prepareSessions(fresh);
-  for (const s of fresh) { try { await dbPutSession(s); } catch {} }
-  allSaved.push(...fresh);
+  let done = 0;
+  try { for (const s of fresh) { await dbPutSession(s); done++; } } catch { toast('Speichern fehlgeschlagen. Ist der Speicher des Handys voll?', 6000); }
+  allSaved.push(...fresh.slice(0, done));   // nur zeigen, was auch nach dem Neustart da ist
   saved = allSaved.filter(s => s.profileId === profile.id).sort((a, b) => b.start - a.start);
   trainCache = null; renderAll();
 }
 
 // ======================================================================
-// Ladder über den Faltum-Server: Freunde und Teams, gleicht sich selbst ab
+// Leaderboard über den Faltum-Server: Freunde und Teams, gleicht sich selbst ab
 // Hochgeladen werden nur Name, Bestwert, Top 5 (30 Tage) und Sprünge (7 Tage).
 // Jedes Profil hat sein eigenes Konto (geheimer Schlüssel in profile.rank.token).
 // ======================================================================
@@ -2803,7 +2807,7 @@ const API_URL = 'https://faltumtracker.de/api/index.php';
 const RANK_LIVE = NATIVE;   // Die Web-App bleibt eine Vorschau und lädt nichts hoch
 let rankMetric = loadLS('ft_rankMetric', 'best');
 let rankBusy = null, rankLastSync = 0, rankErr = null;   // rankBusy: das Profil, das gerade abgleicht
-let rankView = null, rankWho = null, rankOpen = null, rankTry = false;   // Team (null = Freunde), Person im Vergleich, offene Zeile der Liste, „Mitmachen“ in der Demo
+let rankView = null, rankOpen = null, rankTry = false;   // Team (null = Freunde), offene Zeile der Liste, „Mitmachen“ in der Demo
 const METRIC = {
   best: { t: 'Bestwert', unit: 'cm', d: 1, hint: 'Höchster Sprung, den der Sensor gemessen hat.' },
   top5: { t: 'Top 5', unit: 'cm', d: 1, hint: 'Schnitt der fünf höchsten Sprünge in 30 Tagen.' },
@@ -2819,7 +2823,7 @@ const API_ERR = {
   code: 'Ein Code hat 8 Zeichen, z. B. K7Q2-M9XD.',
   name: 'Bitte einen Namen eingeben (höchstens 30 Zeichen, bei Teams 40).',
   blocked: 'Diesen Namen nehmen wir nicht an. Such dir bitte einen anderen aus.',
-  auth: 'Dein Ladder-Konto gibt es auf dem Server nicht mehr.',
+  auth: 'Dein Leaderboard-Konto gibt es auf dem Server nicht mehr.',
   network: 'Keine Internetverbindung.'
 };
 // Kommt keine Antwort, obwohl das Handy online ist, liegt es am Server (z. B. Wartung), nicht an der Verbindung.
@@ -2874,9 +2878,9 @@ async function rankCall(action, data = {}) {
 }
 function dropRank(p) {
   delete p.rank; saveProfiles(); localStorage.removeItem('ft_board:' + p.id);
-  if (profile === p) { rankView = rankWho = null; rankTry = true; if (sheet === 'rplus' || sheet === 'rlist') closeSheet(); }
+  if (profile === p) { rankView = rankOpen = null; rankTry = true; if (sheet === 'rplus') closeSheet(); }
 }
-function rankDraw() { if (tab === 'rank') renderRank(); if (sheet === 'rplus' || sheet === 'rlist') drawSheet(); }
+function rankDraw() { if (tab === 'rank') renderRank(); if (sheet === 'rplus') drawSheet(); }
 
 // Werte hochladen und Stand holen. Ohne force höchstens einmal pro Minute.
 async function rankSync(force = false) {
@@ -2933,48 +2937,35 @@ const RANK_DEMO = [
   { id: 'Tom', name: 'Tom', best: 63.5, top5: 59.4, j7: 150, at: Date.now() - 5 * 3600e3 },
   { id: 'Ben', name: 'Ben', best: 49.7, top5: 46.2, j7: 95, at: Date.now() - 4 * 86400e3 }
 ];
-// Höchstens sechs auf der Leiter: Platz 1 und die Leute um dich herum
-function rankWindow(rows) {
-  const i = rows.findIndex(r => r.me); if (rows.length <= 6 || i < 6) return rows.slice(0, 6);
-  const s = Math.min(i - 3, rows.length - 5); return [rows[0], ...rows.slice(s, s + 5)];
+// Steht unter dem eigenen Namen: wie weit es bis zum nächsten Platz ist
+function rankGoal(L, me) {
+  const v = me[rankMetric], o = L.filter(r => !r.me && r.pos), M = METRIC[rankMetric];
+  if (v == null) return 'Mach ein Training mit den Sensoren.';
+  if (L.length < 2) return 'Noch bist du allein im Team'; if (!o.length) return 'Noch niemand sonst mit Werten';
+  const p = L.filter(r => r[rankMetric] > v).at(-1), gleich = o.find(r => r[rankMetric] === v);
+  if (!p) return gleich ? `Gleichauf mit ${gleich.name}` : 'Du führst';
+  const d = p[rankMetric] - v; return `noch ${nf(d, M.d)} ${M.unit || (d === 1 ? 'Sprung' : 'Sprünge')} bis Platz ${p.pos}`;
 }
-// Lage der Namen: möglichst auf ihrer Höhe, bei engen Werten weichen sie nach oben und unten aus. Der Strich bleibt, wo er hingehört
-function rankSpread(ys, lo, hi) {
-  const Y = [...ys], n = Y.length, min = Math.min(33, (hi - lo) / Math.max(1, n - 1));
-  for (let k = 0; k < 400; k++) {
-    for (let i = 1; i < n; i++) { const f = min - (Y[i] - Y[i - 1]); if (f > 0) { Y[i] += f / 2; Y[i - 1] -= f / 2; } }
-    Y[0] = Math.max(Y[0], lo); Y[n - 1] = Math.min(Y[n - 1], hi);
-  }
-  return Y;
+// Offene Zeile: der Abstand in allen drei Wertungen, bei dir selbst deine Werte
+function rankMore(r, me, demo, t, lead) {
+  const w = Object.entries(METRIC).map(([k, M]) => { const d = r.me ? r[k] : r[k] == null || me[k] == null ? null : me[k] - r[k], x = d == null ? '' : nf(Math.abs(d), M.d), vorn = !r.me && d > 0;
+    return `<div><dt>${M.t}</dt><dd${vorn ? ' class="up"' : ''}>${d == null ? '–' : (vorn ? '+' : !r.me && d < 0 ? '−' : '') + x + (M.unit ? ' ' + M.unit : '')}</dd></div>`; }).join('');
+  return `<div class="rkx"><b>${r.me ? 'Deine Werte' : 'Du im Vergleich'}</b><dl>${w}</dl>` +
+    (r.me || demo ? '' : `<div class="rkm">${!t || lead ? `<button class="link destr" data-del>${t ? 'Aus dem Team nehmen' : 'Entfernen'}</button>` : ''}<button class="link" data-report>Melden</button></div>`) + '</div>';
 }
-function rankLadder(all) {
-  const el = $('rankLadder'), M = METRIC[rankMetric], rows = rankWindow(all.filter(r => r.pos)), me = rows.find(r => r.me), gap = $('rankGap');
-  if (rows.length) {
-    const vs = rows.map(r => r[rankMetric]), max = Math.max(...vs), min = Math.min(...vs);
-    let step = M.unit ? 5 : 50; while ((max - min) / step > 6) step *= 2;
-    const lo = Math.max(0, Math.floor((min - step * .6) / step) * step), hi = Math.ceil((max + step * .3) / step) * step;
-    const H = el.clientHeight || 280, y = v => 20 + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - 40), Y = rankSpread(vs.map(y), 20, H - 20);
-    let html = '<div class="rail"></div>';
-    for (let k = 0; k <= Math.round((hi - lo) / step) * 5; k++) html += `<div class="rg" style="top:${y(lo + k * step / 5).toFixed(1)}px"></div>`;
-    for (let v = lo; v <= hi; v += step) html += `<div class="sc" style="top:${y(v).toFixed(1)}px">${nf(v, 0)}${M.unit ? ' cm' : ''}</div>`;
-    rows.forEach((r, i) => { const tag = r.me ? 'span' : 'button';
-      html += `<div class="pin${r.me ? ' me' : ''}${r.pos === 1 ? ' p1' : ''}"${r.me ? '' : ` data-who="${esc(r.id)}"`} style="top:${Y[i].toFixed(1)}px"><span class="bar" style="transform:translateY(${(y(vs[i]) - Y[i]).toFixed(1)}px)"></span>` +
-        `<span class="cw"><${tag}${r.me ? '' : ` aria-pressed="${r.id === rankWho}"`} class="cn"><b>${r.pos}</b><span>${esc(r.me ? 'Du' : r.name)}</span></${tag}>${r.me ? '' : `<small class="ago">${esc(fmtAgo(r.at))}</small>`}</span><span class="cv">${nf(vs[i], M.d)}<small> ${M.unit}</small></span></div>`; });
-    setHTML(el, html);
-  } else setHTML(el, '<p class="rempty">Noch keine Werte. Nach dem ersten Training mit den Sensoren steht ihr hier.</p>');
-  // Wie weit es bis zu einer Person ist, ohne Wahl bis zum Platz direkt davor
-  const i = rows.indexOf(me), o = rows.filter(r => !r.me), p = me && (o.find(r => r.id === rankWho) || rows[i ? i - 1 : 1]);
-  $('rankGapV').hidden = !p; $('rankGapS').textContent = p ? 'Antippen: nächste Person' : all.length < 2 ? 'Teil den Team-Code. Antippen: Code zeigen' : 'Mach ein Training mit den Sensoren.';
-  gap.dataset.next = p ? o[(o.indexOf(p) - 1 + o.length) % o.length].id : '';   // die Leiter hinauf, oben geht es unten weiter
-  if (!p) { tint(gap, 0); $('rankGapT').textContent = all.length < 2 ? 'Noch bist du allein im Team' : me ? 'Noch niemand sonst mit Werten' : 'Noch kein Wert von dir'; if (me && all.length > 1) $('rankGapS').textContent = 'Sobald die anderen trainieren, siehst du den Abstand.'; return; }
-  const d = p[rankMetric] - me[rankMetric];
-  $('rankGapT').textContent = d > 0 ? `Bis zu ${p.name}` : d < 0 ? `Vorsprung auf ${p.name}` : `Gleichauf mit ${p.name}`;
-  tint(gap, d < 0 ? 1 : 0); roll($('rankGapN'), Math.abs(d), M.d); $('rankGapU').textContent = M.unit || 'Sprünge';
+function drawRankList(L, demo, t) {
+  const M = METRIC[rankMetric], me = L.find(r => r.me), lead = !!me.lead;
+  setHTML($('rankList'), L.some(r => r.pos) ? L.map(r => { const id = r.me ? 'ich' : r.id, auf = id === rankOpen;
+    return `<div class="rkw${r.me ? ' me' : ''}${r.pos && r.pos < 4 ? ' top' : ''}${r.pos === 1 ? ' p1' : ''}"><button class="rk" data-id="${esc(id)}" aria-expanded="${auf}"><span class="pos">${r.pos || '–'}</span>` +
+      `<span class="grow"><span class="name">${esc(r.me ? 'Du' : r.name)}</span><span class="info">${esc(r.me ? rankGoal(L, r) : (r.lead ? 'leitet das Team · ' : '') + fmtAgo(r.at))}</span></span>` +
+      `<span class="v">${nf(r[rankMetric], M.d)}${r.pos && M.unit ? `<small> ${M.unit}</small>` : ''}</span></button>${auf ? rankMore(r, me, demo, t, lead) : ''}</div>`; }).join('')
+    : '<p class="rempty">Noch keine Werte. Nach dem ersten Training mit den Sensoren steht ihr hier.</p>');
+  $('rTeam').hidden = $('rLeave').hidden = !t; if (t) { $('rTeamT').textContent = lead ? 'Team-Code, du leitest das Team' : 'Team-Code'; $('rTeamCode').textContent = fmtCode(t.code); }
 }
 function renderRank() {
   if (!profile) return;
   const demo = rankPreview(), join = demo ? DEMO && RANK_LIVE && rankTry : !rankToken(), b = demo || join ? null : rankBoard();
-  if (rankView && !rankTeam(b)) rankView = rankWho = null;   // Team verlassen oder herausgenommen
+  if (rankView && !rankTeam(b)) rankView = rankOpen = null;   // Team verlassen oder herausgenommen
   const L = join ? [] : rankPlaces(rankPeople()), alone = !join && !demo && !rankView && L.length < 2;
   $('rankWeb').hidden = !demo || join; $('rankTry').hidden = !RANK_LIVE;
   $('rankWebT').textContent = RANK_LIVE ? 'Vorschau mit Beispielfreunden' : 'Vorschau mit Beispieldaten. Freunde und Teams gibt es in der App.';
@@ -2989,24 +2980,12 @@ function renderRank() {
   if (alone) { $('rankAloneCode').textContent = b ? fmtCode(b.me.friendCode) : '…'; return; }
   document.querySelectorAll('#rankMetric button').forEach(x => x.setAttribute('aria-selected', String(x.dataset.m === rankMetric)));
   $('rankHint').textContent = rankErr && !demo ? rankErr.message + (b ? ' Stand: ' + fmtAgo(b.fetched) + '.' : '') : METRIC[rankMetric].hint;
-  $('rankAllN').textContent = L.length + ' ›';
-  rankLadder(L);
+  drawRankList(L, demo, rankTeam(b));
 }
 
-// ---------- Blatt „Ganze Liste“ ----------
-function drawRankList() {
-  const demo = rankPreview(), t = demo ? null : rankTeam(rankBoard()), L = rankPlaces(rankPeople()), M = METRIC[rankMetric], leite = L.some(r => r.me && r.lead);
-  $('shT').textContent = t ? t.name : 'Freunde'; $('shS').textContent = M.t;
-  $('rTeam').hidden = $('rLeave').hidden = !t; if (t) $('rTeamCode').textContent = fmtCode(t.code);
-  setHTML($('rankList'), L.map(r => { const tag = r.me || demo ? 'div' : 'button', auf = r.id === rankOpen && tag === 'button';
-    return `<div class="rkw"><${tag} class="rk${r.me ? ' me' : ''}"${tag === 'button' ? ` data-id="${esc(r.id)}" aria-expanded="${auf}"` : ''}><span class="pos">${r.pos || '–'}</span>` +
-      `<span class="grow"><span class="name">${esc(r.name)}</span><br><span class="info">${r.me ? (r.lead ? 'Das bist du, du leitest das Team' : 'Das bist du') : (r.lead ? 'leitet das Team · ' : '') + esc(fmtAgo(r.at))}</span></span>` +
-      `<span class="v">${nf(r[rankMetric], M.d)}${r.pos && M.unit ? `<small> ${M.unit}</small>` : ''}</span></${tag}>` +
-      (auf ? `<div class="rkm">${!t || leite ? `<button class="link destr" data-del>${t ? 'Aus dem Team nehmen' : 'Entfernen'}</button>` : ''}<button class="link" data-report>Melden</button></div>` : '') + '</div>'; }).join(''));
-}
 function onRankList(e) {
   const b = e.target.closest('button'); if (!b) return; haptic('light');
-  if (b.dataset.id) { rankOpen = rankOpen === b.dataset.id ? null : b.dataset.id; return drawSheet(); }
+  if (b.dataset.id) { rankOpen = rankOpen === b.dataset.id ? null : b.dataset.id; return renderRank(); }
   const t = rankTeam(rankBoard()), r = rankPeople().find(x => x.id === rankOpen); if (!r) return;
   if ('report' in b.dataset) return openExport('meldung', reportText(r, t));
   if (!confirm(t ? `${r.name} aus dem Team „${t.name}“ nehmen? Danach gilt ein neuer Team-Code.` : `${r.name} entfernen? Ihr seht euch dann nicht mehr. Danach gilt ein neuer Freundescode.`)) return;
@@ -3014,11 +2993,11 @@ function onRankList(e) {
 }
 // Knöpfe ohne eigenes Feld für Fehler: Meldung unten
 const rankDo = (action, data, text) => rankCall(action, data).then(() => toast(text), e => toast(e.message, 5000));
-const reportText = (r, t) => ['MELDUNG ZUR LADDER', '', 'WAS IST NICHT IN ORDNUNG?', '', '', 'WEN ES BETRIFFT', 'Name: ' + r.name, 'Kennung: ' + r.id, ...(t ? [`Team: ${t.name} (Kennung ${t.id})`] : []),
+const reportText = (r, t) => ['MELDUNG ZUM LEADERBOARD', '', 'WAS IST NICHT IN ORDNUNG?', '', '', 'WEN ES BETRIFFT', 'Name: ' + r.name, 'Kennung: ' + r.id, ...(t ? [`Team: ${t.name} (Kennung ${t.id})`] : []),
   'Zeit: ' + new Date().toLocaleString('de-DE'), '', 'DEIN NAME UND DEINE E-MAIL', '', '', 'Ich bin nach bestem Wissen überzeugt, dass diese Angaben stimmen.'].join('\n');
 function leaveTeam() {
   const t = rankTeam(rankBoard()); if (!t || !confirm(`Team „${t.name}“ verlassen?`)) return;
-  rankCall('leaveTeam', { id: t.id }).then(() => { closeSheet(); toast(`Du bist nicht mehr im Team „${t.name}“.`); }, e => toast(e.message, 5000));
+  rankCall('leaveTeam', { id: t.id }).then(() => { toast(`Du bist nicht mehr im Team „${t.name}“.`); }, e => toast(e.message, 5000));
 }
 
 // ---------- Blatt „Freunde und Teams“ ----------
@@ -3030,26 +3009,25 @@ function openRankPlus() {
   haptic('light'); document.querySelectorAll('[data-sh="rplus"] details').forEach(d => { d.open = false; }); document.querySelectorAll('[data-sh="rplus"] .ferr').forEach(x => { x.hidden = true; });
   $('rSecretBox').hidden = true; $('rSecretBtn').setAttribute('aria-expanded', 'false'); $('rSecret').textContent = ''; openSheet('rplus');
 }
-function openRankList() { haptic('light'); rankOpen = null; openSheet('rlist'); }
 // Code aus einer ganzen Nachricht fischen („… Mein Freundescode: K7Q2-M9XD“). Er steht am Ende
 const pickCode = v => { const m = [...String(v).toUpperCase().matchAll(/(?<![A-Z0-9ÄÖÜ])([2-9A-HJKMNP-Z]{4})[\s-]?([2-9A-HJKMNP-Z]{4})(?![A-Z0-9ÄÖÜ])/g)].at(-1); return m ? m[1] + m[2] : String(v); };
 async function useCode(text) {
   const p = profile, code = pickCode(text), b = await rankCall('useCode', { code }); if (profile !== p) return;
-  const t = b.joined && b.teams.find(x => x.code === code); rankView = t ? t.id : null; rankWho = null;
+  const t = b.joined && b.teams.find(x => x.code === code); rankView = t ? t.id : null; rankOpen = null;
   haptic('success'); closeSheet(); renderRank(); toast(b.joined ? `Du bist jetzt im Team „${b.joined}“.` : `${b.added} und du seht euch jetzt gegenseitig.`);
 }
 async function createTeam(name) {
   const p = profile, alt = new Set((rankBoard() || { teams: [] }).teams.map(t => t.id)); if (!name) throw apiErr('name');
   const b = await rankCall('createTeam', { name }); if (profile !== p) return;
-  rankView = (b.teams.find(t => !alt.has(t.id)) || b.teams.at(-1)).id; rankWho = null;
-  haptic('success'); renderRank(); openRankList(); toast('Team gegründet. Teil jetzt den Code.');
+  rankView = (b.teams.find(t => !alt.has(t.id)) || b.teams.at(-1)).id; rankOpen = null;
+  haptic('success'); closeSheet(); renderRank(); toast('Team gegründet. Teil jetzt den Code.');
 }
 async function renameRank(name) {
   if (!name) throw apiErr('name');
   const b = await rankCall('sync', { name, ...myRankStats() }); toast('So sehen dich jetzt alle: ' + b.me.name);
 }
 async function leaveRank() {
-  if (!confirm('Aus der Ladder austreten? Dein Konto auf dem Server wird gelöscht, mit allen Freunden und Teams. Deine Trainings auf dem Handy bleiben.')) return;
+  if (!confirm('Aus dem Leaderboard austreten? Dein Konto auf dem Server wird gelöscht, mit allen Freunden und Teams. Deine Trainings auf dem Handy bleiben.')) return;
   const p = profile, token = rankToken();
   try { await api('deleteAccount', { token }); } catch (e) { if (e.code !== 'auth') return toast(e.message, 5000); }
   dropRank(p); if (profile === p) rankTry = false; rankDraw(); toast('Dein Konto auf dem Server ist gelöscht.');
@@ -3074,15 +3052,10 @@ function rankForm(id, run) {
 }
 function initRank() {
   document.querySelectorAll('#rankMetric button').forEach(b => b.onclick = () => { haptic('light'); rankMetric = b.dataset.m; saveLS('ft_rankMetric', rankMetric); renderRank(); });
-  // Die ganze Leiter antwortet: Es gilt die Person, die dem Finger am nächsten steht. Du selbst = wieder bis zum Platz davor
-  $('rankLadder').onclick = e => { const y = e.clientY || e.target.getBoundingClientRect().top, d = p => { const r = p.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - y); };
-    const p = [...$('rankLadder').querySelectorAll('.pin')].reduce((a, b) => !a || d(b) < d(a) ? b : a, null); if (!p) return;
-    haptic('light'); const w = p.dataset.who || null; rankWho = rankWho === w ? null : w; renderRank(); };
-  $('rankGap').onclick = () => { const w = $('rankGap').dataset.next; if (!w) return openRankList(); haptic('light'); rankWho = w; renderRank(); };
   $('rankHint').onclick = () => { haptic('light'); rankSync(true); };
-  $('rankPills').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('plus' in b.dataset) return openRankPlus(); haptic('light'); rankView = b.dataset.view || null; rankWho = null; renderRank(); };
+  $('rankPills').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('plus' in b.dataset) return openRankPlus(); haptic('light'); rankView = b.dataset.view || null; rankOpen = null; renderRank(); };
   $('rankTry').onclick = $('rankBackTry').onclick = () => { haptic('light'); rankTry = !rankTry; renderRank(); };
-  $('rankAll').onclick = openRankList; $('rankAloneMore').onclick = openRankPlus; $('rankRestore').onclick = () => { haptic('light'); openSheet('rback'); };
+  $('rankAloneMore').onclick = openRankPlus; $('rankRestore').onclick = () => { haptic('light'); openSheet('rback'); };
   $('rankAloneShare').onclick = $('rShare').onclick = shareFriend; $('rTeamShare').onclick = shareTeam;
   $('rankList').onclick = onRankList; $('rLeave').onclick = () => { haptic('light'); leaveTeam(); }; $('rOut').onclick = () => { haptic('light'); leaveRank(); };
   $('rSecretBtn').onclick = () => { haptic('light'); const auf = $('rSecretBox').hidden; $('rSecretBox').hidden = !auf; $('rSecretBtn').setAttribute('aria-expanded', String(auf)); $('rSecret').textContent = auf && rankToken() ? rankToken().match(/.{1,8}/g).join(' ') : ''; };
@@ -3366,6 +3339,8 @@ async function init() {
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
   initCards(); initHist(); ['inHeight', 'inMass', 'inWeekGoal'].forEach(id => ruler($(id), document.querySelector(`[data-rul="${id}"] b`)));
   $('btnMe').onclick = () => { haptic('light'); openSheet('set'); };
+  // Nur eine Klappe offen: name="…" an details kennt die WebView erst ab 120
+  if (!('name' in $('fdProf'))) document.addEventListener('toggle', e => { const n = e.target.open && e.target.getAttribute('name'); if (n) document.querySelectorAll(`details[name="${n}"]`).forEach(d => { if (d !== e.target) d.open = false; }); }, true);
   $('lastH').parentElement.onclick = () => { if (session && jumpsOf(session).length) openSaved(session, jumpsOf(session).at(-1)); };
   $('shClose').onclick = closeShare; $('shGo').onclick = doShare;
   $('btnCalSensors').onclick = () => openCalib(null);

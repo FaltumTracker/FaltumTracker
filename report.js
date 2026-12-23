@@ -93,7 +93,7 @@ function rpDelta(now, ref, { u = '', dec = 1, color = false, pct = false } = {})
   if (now == null || ref == null || !isFinite(now) || !isFinite(ref)) return '';
   let v = pct ? (ref ? (now - ref) / ref * 100 : null) : now - ref;
   if (v == null) return '';
-  const r = Math.round(v * 10 ** dec) / 10 ** dec, cls = !color || r === 0 ? 'eq' : r > 0 ? 'up' : 'dn';
+  const r = Math.round(v * 10 ** dec) / 10 ** dec, cls = !color || !dirOf(r) ? 'eq' : r > 0 ? 'up' : 'dn';   // unter 0,5 cm grau, wie im Fortschritt
   const txt = (r > 0 ? '+' : r < 0 ? '−' : '±') + nf(Math.abs(r), dec) + (pct ? ' %' : u ? ' ' + u : '');
   return `<span class="rp-d ${cls}">${txt}</span>`;
 }
@@ -176,7 +176,7 @@ function renderStory() {
       <div class="rp-lad"><div id="rpLad" class="ladder" aria-hidden="true"></div></div>
       <div class="rp-hc">
         <div class="eb${d.pb ? ' acc' : ''}">${d.pb ? 'Neuer Bestwert' : 'Höchster Sprung'}${typ}</div>
-        <div id="rpTop" class="big" style="font-size:clamp(120px,40vw,170px)">${rpNum(b.h)}</div>
+        <div id="rpTop" class="big" style="font-size:clamp(110px,38vw,170px)">${rpNum(b.h)}</div>
         <div class="u lg">Zentimeter · ${hm(b.at)}</div>
         ${d.old != null ? `<div class="eb" style="margin-top:30px">${d.pb ? 'Vorher' : 'Dein Bestwert'}</div><div class="v2">${nf(d.old)} cm</div>` : ''}
         <div class="eb" style="margin-top:16px">Schnitt heute</div><div class="v2">${nf(r.avg)} cm</div>
@@ -201,7 +201,7 @@ function renderStory() {
       <div class="axis"><span>${hm(d.start)}</span><span>${d.binLbl}</span><span>${hm(d.end)}</span></div>` : ''}
       <div class="hair"></div>
       <div class="row3">
-        <div><div class="eb">Belastung</div><div class="big mid">${Math.round(r.load || 0)}</div><div class="t2 sm">${d.cmp && d.cmp.load ? (() => { const v = Math.round(((r.load || 0) - d.cmp.load) / d.cmp.load * 100); return v === 0 ? 'so viel wie dein Schnitt' : `${Math.abs(v)} % ${v > 0 ? 'mehr' : 'weniger'} als dein Schnitt`; })() : 'Summe der Aufpralle beim Landen, in g'}</div></div>
+        <div><div class="eb">Aufprall gesamt</div><div class="big mid">${nf(r.load || 0, 0)}<span class="u">g</span></div><div class="t2 sm">${d.cmp && d.cmp.load ? (() => { const v = Math.round(((r.load || 0) - d.cmp.load) / d.cmp.load * 100); return v === 0 ? 'so viel wie dein Schnitt' : `${Math.abs(v)} % ${v > 0 ? 'mehr' : 'weniger'} als dein Schnitt`; })() : 'alle Landungen zusammen'}</div></div>
         ${r.contact ? `<div><div class="eb">Bodenkontakt</div><div class="big mid">${Math.round(r.contact)}<span class="u">ms</span></div><div class="t2 sm">im Schnitt vor dem Absprung</div></div>` : ''}
       </div>`;
   } else if (p === 4) {
@@ -212,7 +212,7 @@ function renderStory() {
     if (d.line != null) rows.push([`Über ${d.line} cm`, String(d.over), '']);
     if (d.airAvg) rows.push(['In der Luft', nf(d.air, d.air < 10 ? 1 : 0) + ' s', '']);
     if (r.steps) rows.push(['Gelaufen', nf(r.dist / 1000) + ' km', c && c.dist ? rpDelta(r.dist / 1000, c.dist / 1000, { u: 'km' }) : '']);
-    rows.push(['Belastung', String(Math.round(r.load || 0)), c && c.load ? rpDelta(r.load || 0, c.load, { dec: 0, pct: true }) : '']);
+    rows.push(['Aufprall gesamt', nf(r.load || 0, 0) + ' g', c && c.load ? rpDelta(r.load || 0, c.load, { dec: 0, pct: true }) : '']);
     body = `<div class="eb">Dein Training in Zahlen</div>
       <div class="rp-list">${rows.map(([k, v, x]) => `<div><span class="t2">${k}</span><span class="v">${v}${x}</span></div>`).join('')}</div>
       ${c ? `<p class="t2 sm" style="margin-top:10px">Kleine Zahlen: Vergleich mit dem Schnitt deiner letzten ${c.k} Trainings.</p>` : ''}
@@ -273,7 +273,7 @@ function renderReportPage() {
      <div class="rp-chart sm">${rpBars(d.J.map(j => j.h), 314, 92, { gap: d.n > 60 ? 1 : 2, hi: [bi], line: r.avg })}</div>
      <div class="axis"><span>${t0}</span><span>- - Schnitt</span><span>${t1}</span></div>
      ${d.line != null ? `<div class="hair"></div>${kv(`Sprünge über ${d.line} cm`, String(d.over))}` : ''}
-     ${d.m30 && d.m30.pct != null ? kv('Ø letzte 30 Tage', `${nf(d.m30.now)} cm ${rpDelta(d.m30.now, d.m30.before, { dec: 0, pct: true, color: true })}`) : ''}
+     ${d.m30 && d.m30.pct != null ? kv('Ø letzte 30 Tage', `${nf(d.m30.now)} cm ${rpDelta(d.m30.now, d.m30.before, { u: 'cm', color: true })}`) : ''}
      ${d.first10 != null ? `<div class="hair"></div>${kv('Erste 10 Sprünge', `Ø ${nf(d.first10)} cm`)}${kv('Letzte 10 Sprünge', `Ø ${nf(d.last10)} cm`)}` : ''}`);
   if (d.bins.length >= 3) h += card('So lief dein Training', d.binLbl,
     `<div class="rp-chart sm">${rpBars(d.bins, 314, 70, { gap: d.bins.length > 30 ? 2 : 4 })}</div>
@@ -284,15 +284,15 @@ function renderReportPage() {
      <div class="rp-leg">${d.types.map(x => `<span><i style="background:${TYPE_COL[x.t] || TYPE_COL['?']}"></i><span>${x.t}</span> ${x.n}${x.avg != null ? ` · Ø ${nf(x.avg)}` : ''}</span>`).join('')}</div>`);
   let al = '';
   if (r.contact) al += kv('Bodenkontakt vor dem Absprung', `Ø ${Math.round(r.contact)} ms`);
-  al += kv('Belastung (Summe der Aufpralle)', String(Math.round(r.load || 0)));
+  al += kv('Aufprall gesamt, alle Landungen', nf(r.load || 0, 0) + ' g');
   if (r.peakMax) al += kv('Härteste Landung', `${nf(r.peakMax)} g`);
   al += kv('Gelandet: beide / links / rechts', `${r.feet.B} / ${r.feet.L} / ${r.feet.R}`);
   if (r.cadMax) al += kv('Höchste Schrittfrequenz', `${nf(r.cadMax)} pro s`);
   h += card('Absprung und Landung', '', al);
-  if (c) h += card('Im Vergleich', `letzte ${c.k} Trainings`,
+  if (c) h += card('Im Vergleich', `Ø letzte ${c.k} Trainings`,
     kv('Höchster Sprung', rpDelta(r.best, c.best, { u: 'cm', color: true })) + kv('Schnitt', rpDelta(r.avg, c.avg, { u: 'cm', color: true })) +
-    kv('Sprünge', rpDelta(d.n, c.n, { dec: 0, color: true })) + (c.load ? kv('Belastung', rpDelta(r.load || 0, c.load, { dec: 0, pct: true })) : '') +
-    '<p class="note">Grün heißt mehr als sonst. Bei der Belastung gibt es keine Farbe, weil mehr nicht automatisch besser ist.</p>');
+    kv('Sprünge', rpDelta(d.n, c.n, { dec: 0, color: true })) + (c.load ? kv('Aufprall gesamt', rpDelta(r.load || 0, c.load, { dec: 0, pct: true })) : '') +
+    '<p class="note">Grün heißt mehr als sonst, rot weniger, grau etwa gleich. Beim Aufprall gibt es keine Farbe, weil mehr nicht automatisch besser ist.</p>');
   h += card('Zum Schluss', '', `<div class="rp-feel">${feelHtml(d.ses)}</div>`);
   h += `<div class="rp-pbtns"><button data-rp="share">Als Bild teilen</button><button class="ghost" data-rp="all">Alle Sprünge ansehen</button></div>`;
   el.innerHTML = h;
@@ -314,8 +314,8 @@ function rpFeel(b, redraw) {
 // Ø Sprunghöhe der letzten 30 Tage gegen die 30 davor, als Satz
 function rpM30(d) {
   const m = d.m30; if (!m || m.pct == null) return '';
-  const p = Math.round(m.pct);
-  return `<p class="t2 sm" style="margin-top:10px">Ø Sprunghöhe der letzten 30 Tage: ${nf(m.now)} cm, ${p === 0 ? 'so hoch wie' : `${Math.abs(p)} % ${p > 0 ? 'höher' : 'niedriger'} als`} in den 30 Tagen davor.</p>`;
+  const x = m.now - m.before;
+  return `<p class="t2 sm" style="margin-top:10px">Ø Sprunghöhe der letzten 30 Tage: ${nf(m.now)} cm, ${dirOf(x, .05) ? `${nf(Math.abs(x))} cm ${x > 0 ? 'höher' : 'niedriger'} als` : 'so hoch wie'} in den 30 Tagen davor.</p>`;
 }
 
 // ---------- Einstellungen ----------
