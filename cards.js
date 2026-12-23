@@ -17,23 +17,16 @@ function cardList(list = realSessions()) {
   });
 }
 
-// Diese Woche, 30 Tage, alle
-const cardSums = (list = realSessions(), now = Date.now()) => [startOfWeek(now), now - 30 * DAY, 0].map(a => { const { trainings, jumps, best } = sumRange(list, a); return { trainings, jumps, best }; });
-// Richtung von Trainings, Sprüngen und Bester je Zeitraum. Die laufende Woche ist noch nicht vorbei und wird darum nie rot: 1 heißt Wochenziel erreicht,
-// mehr Sprünge als im Schnitt, neuer Bestwert. 30 Tage gegen die 30 davor (ab 2 Trainings dort), für alle gibt es keinen Vergleich.
-function cardSumDirs(list = realSessions(), goal = weekGoal(), now = Date.now()) {
-  const S = cardSums(list, now), w0 = startOfWeek(now), V = sumRange(list, now - 60 * DAY, now - 30 * DAY), up = (a, b) => a != null && b != null && a > b ? 1 : 0, cnt = (a, b) => dirOf(a - b, Math.max(1, b * .1));
-  return [[S[0].trainings >= goal ? 1 : 0, up(S[0].jumps, pgWeekAvg(list, w0)), up(S[0].best, sumRange(list, 0, w0).best)],
-    V.trainings < 2 ? [0, 0, 0] : [cnt(S[1].trainings, V.trainings), cnt(S[1].jumps, V.jumps), S[1].best == null || V.best == null ? 0 : dirOf(S[1].best - V.best)], [0, 0, 0]];
-}
-
-// Kleine Zeile unter der Zahl: womit verglichen wird. Der Zeitraum steht über den Kacheln
-const SUM_T = ['Diese Woche', 'Letzte 30 Tage', 'Alle Trainings'];
-function cardSumTexts(list = realSessions(), goal = weekGoal(), now = Date.now()) {
-  const S = cardSums(list, now), w0 = startOfWeek(now), a = pgWeekAvg(list, w0), old = sumRange(list, 0, w0).best, V = sumRange(list, now - 60 * DAY, now - 30 * DAY), n = S[2].trainings;
-  return [[`Ziel ${goal}`, a == null ? '' : `sonst ${nf(a, 0)}`, old == null ? '' : `${S[0].best > old ? 'vorher' : 'Bestwert'} ${nf(old)}`],
-    V.trainings < 2 ? ['', '', ''] : [`vorher ${V.trainings}`, `vorher ${nf(V.jumps, 0)}`, V.best == null ? '' : `vorher ${nf(V.best)}`],
-    n ? ['seit ' + new Date(Math.min(...list.map(s => s.start))).toLocaleDateString(LOC, { month: 'short', year: 'numeric' }), `${nf(S[2].jumps / n, 0)} je Training`, 'Bestwert'] : ['', '', '']];
+// Zeitraum a bis b im Kalender gegen den davor (ab v): Zahlen, kleine Zeile, Richtung von Trainings, Sprüngen und Bester.
+// Die laufende Woche misst sich am Wochenziel, am eigenen Schnitt und am Bestwert. Was noch läuft, ist nicht vorbei und wird darum nie rot.
+function cardSpan(list, v, a, b, goal = weekGoal(), now = Date.now()) {
+  const { trainings, jumps, best } = sumRange(list, a, b), n = [trainings, jumps, best];
+  if (a === startOfWeek(now) && b === weekAgo(-1, a)) {
+    const avg = pgWeekAvg(list, a), old = sumRange(list, 0, a).best, up = (x, y) => x != null && y != null && x > y ? 1 : 0;
+    return { n, dir: [trainings >= goal ? 1 : 0, up(jumps, avg), up(best, old)], txt: [`Ziel ${goal}`, avg == null ? '' : `sonst ${nf(avg, 0)}`, old == null ? '' : `${best > old ? 'vorher' : 'Bestwert'} ${nf(old)}`] };
+  }
+  const V = sumRange(list, v, a), cnt = (x, y) => dirOf(x - y, Math.max(1, y * .1)), D = V.trainings < 2 ? [0, 0, 0] : [cnt(trainings, V.trainings), cnt(jumps, V.jumps), best == null || V.best == null ? 0 : dirOf(best - V.best)];
+  return { n, dir: b > now ? D.map(d => Math.max(0, d)) : D, txt: V.trainings ? [`davor ${V.trainings}`, `davor ${nf(V.jumps, 0)}`, V.best == null ? '' : `davor ${nf(V.best)}`] : ['', '', ''] };
 }
 
 // Ein Zeitraum (7 = Woche nach Tagen, 30 = fünf Wochen, 0 = Monate) für Schnitt und Belastung. Ohne Sprung in dieser Woche gilt die letzte.
@@ -75,14 +68,13 @@ function cardDots(lv, mx, N = 6) {
   const easy = k - hard - mid; return lv[0] || !easy ? [easy, mid, hard] : [0, mid + easy, hard];
 }
 
-// n Tage ab einem Montag mit den Trainings je Tag (neuestes zuerst). Die letzten vier Wochen und die Woche, in der t liegt.
+// n Tage ab einem Montag mit den Trainings je Tag (neuestes zuerst). Die letzten vier Wochen.
 function cardDays(list, from, n, now) {
   const d0 = startOfDay(now);
   return [...Array(n)].map((_, i) => { const t = startOfDay(from + i * DAY + 3 * 3600000);
     return { t, ids: list.filter(s => startOfDay(s.start) === t).sort((a, b) => b.start - a.start).map(s => s.id), today: t === d0, fut: t > d0 }; });
 }
 const cardGrid = (list = realSessions(), now = Date.now()) => cardDays(list, startOfWeek(now) - 21 * DAY, 28, now);
-const cardWeek = (list = realSessions(), t = Date.now(), now = Date.now()) => cardDays(list, startOfWeek(t), 7, now);
 
 // Höchster Sprung einer Sprungart, ohne Art der höchste überhaupt. Bei gleicher Höhe zählt der frühere.
 const cardRecord = (list = realSessions(), type = null) => pgJumps(list).filter(j => !type || typeOf(j) === type).reduce((b, j) => !b || j.h > b.h || j.h === b.h && j.at < b.at ? j : b, null);
@@ -121,66 +113,132 @@ function finger(el, n, pick, stop = () => {}, rows = 1) {
 }
 
 // ---------- Übersicht ----------
-let deck = [], deckAt = 0, deckKey = '';
+let deck = [], deckAt = 0, deckN = 0, deckKey = '';
 const dayLong = t => new Date(t).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }), nTr = n => `${n} ${n === 1 ? 'Training' : 'Trainings'}`;
 function renderToday() {
-  const L = realSessions(), C = cardList(L), wk = k => startOfWeek(C[k].t);
-  let n = Math.max(8, C.filter(k => k.t >= startOfWeek()).length); while (n < C.length && wk(n) === wk(n - 1)) n++;   // die Woche der letzten Karte ganz, sonst fehlt ein Tag in der Leiste
+  const L = realSessions();
   $('hHello').textContent = greeting();
   renderMotiv(L);
-  deck = C.slice(0, n); deckAt = Math.min(deckAt, deck.length);
-  const key = JSON.stringify([deck, L.length]); if (key !== deckKey) { if (!deckKey || deck[0]?.id !== JSON.parse(deckKey)[0][0]?.id) deckAt = 0; deckKey = key; drawDeck(L.length); }
-  renderWeek(); renderSums(L); renderNext(); renderArt(L);
+  deck = cardList(L); deckAt = Math.min(deckAt, deck.length); deckN = Math.min(deck.length, Math.max(8, deck.filter(k => k.t >= startOfWeek()).length));
+  const key = JSON.stringify([deck, L.length]); if (key !== deckKey) { if (!deckKey || deck[0]?.id !== JSON.parse(deckKey)[0][0]?.id) { deckAt = 0; hc = { p: hc.p }; } deckKey = key; drawDeck(L.length); }
+  renderCal(L); renderNext(); renderArt(L);
   // Ist eine Sicherung fällig: Punkt an den Initialen und ein Wort in der Zeile „Daten und Sicherung“
   const b = backupState(), due = !!(L.length && b.due);
   $('btnMe').dataset.due = due ? '1' : '';
   $('btnMe').setAttribute('aria-label', 'Einstellungen' + (due ? ', Sicherung fällig' : ''));
   $('setDataDue').textContent = due ? (b.last ? 'fällig' : 'noch nie gesichert') : '';
 }
-// Montag bis Sonntag der Woche, aus der die oberste Karte ist. Voll = Training, weiß = liegt oben im Stapel, Ring = heute
-function renderWeek() {
-  const k = deck[deckAt], W = cardWeek(realSessions(), k ? k.t : Date.now()), top = k && startOfDay(k.t), was = $('hWeek').dataset.w, dir = Math.sign(W[0].t - was), WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  setHTML($('hWeek'), W.map((d, i) => { const n = d.ids.length, on = n && d.t === top, c = `<small>${WD[i]}</small><b>${new Date(d.t).getDate()}</b>`, k = `${n ? 'has' : ''}${on ? ' on' : ''}${d.today ? ' now' : ''}${d.fut ? ' fut' : ''}`;
-    return n ? `<button class="${k}" data-id="${d.ids[0]}" aria-pressed="${!!on}" aria-label="${dayLong(d.t)}, ${nTr(n)}">${c}</button>` : `<span class="${k}" aria-hidden="true">${c}</span>`; }).join(''));
-  $('hWeek').dataset.w = W[0].t; if (was && dir) Nav.step($('hWeek'), dir);
-}
 // Was die große Zahl ist und was die gestrichelte Linie in der Leiter
 const bestLine = k => 'Bester Sprung' + (k.best > k.h ? ` · Bestwert bis dahin ${nf(k.best)} cm` : '');
-// Die letzten Trainings als Stapel, ganz hinten der Weg zu allen
-function drawDeck(total) {
-  const all = total ? `<div class="sn mid"><span class="num">${total}</span><b>Alle Trainings</b><span>Kalender, Liste und Serie</span></div>`
+// Alle Trainings als Stapel. Hinter den neuesten (deckN) liegt der Weg zur Liste, weiter zurück geht es über den Kalender.
+// Gezeichnet sind nur die vier obersten, sonst lägen nach zwei Jahren Hunderte Karten im Speicher.
+const cardAfter = i => i === deck.length ? 0 : i === deckN - 1 ? deck.length : i + 1;
+const cardBefore = i => i === 0 ? deck.length : i === deck.length ? Math.max(0, deckN - 1) : i - 1;
+function cardHtml(i) {
+  const k = deck[i], total = realSessions().length;
+  if (!k) return total ? `<div class="sn mid"><span class="num">${total}</span><b>Alle Trainings</b><span>Kalender, Liste und Serie</span></div>`
     : `<div class="sn mid"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 12C9 8 9 5 10.5 2.2M12 12c5 .2 8-1.200 9.500-3.700M12 12c-2 4.500-5 6.300-8 6.200M3 8.200C7 6.500 11 7.200 14 9.800M15.600 21.300c.6-4.200-.5-7.600-3.600-9.300M20.700 16.300c-3.200 2.600-7.200 3-10.600 1.300"/></svg><b>Noch kein Training</b><span>Tippe auf die Karte oder unten rechts auf den Start-Knopf.</span></div>`;
-  $('hStack').innerHTML = deck.map(k => `<div class="c${tnCls(k.d == null ? 0 : dirOf(k.d, k.pb ? .05 : .5))}"><div class="sn"><b>${dayLong(k.t)}</b><span class="one">${bestLine(k)}</span><div class="sm"><span class="cmn"><span class="num">${nf(k.h)}</span><small>cm</small></span><div class="ladder" aria-hidden="true"></div></div>` +
-    (k.d == null ? '' : `<div class="sd1">${dpill(k.d, { pb: k.pb, tol: k.pb ? .05 : .5 })}<span class="one">${k.dt}</span></div>`) + `<div class="one">${k.sub}</div></div></div>`).join('') + `<div class="c">${all}</div>`;
-  $('hStack').querySelectorAll('.ladder').forEach((el, i) => drawLadder(el, deck[i].h, deck[i].best, false));
-  layDeck();
+  return `<div class="sn"><b>${dayLong(k.t)}</b><span class="one bl">${bestLine(k)}</span><div class="sm"><span class="cmn"><span class="num">${nf(k.h)}</span><small>cm</small></span><div class="ladder" aria-hidden="true"></div></div>` +
+    (k.d == null ? '' : `<div class="sd1">${dpill(k.d, { pb: k.pb, tol: k.pb ? .05 : .5 })}<span class="one">${k.dt}</span></div>`) + `<div class="one">${k.sub}</div></div>`;
 }
+function drawDeck() { $('hStack').innerHTML = ''; layDeck(); }
 function layDeck(dx = 0) {
-  const C = [...$('hStack').children], n = C.length;
-  C.forEach((c, i) => { const q = (i - deckAt + n) % n, t = Math.min(q, 3), x = q ? 0 : dx;
-    c.style.cssText = `z-index:${n - q};transform:translate(${x}px,${8 * Math.min(t, 2)}px) rotate(${x / 34}deg) scale(${1 - .055 * t});opacity:${t === 3 ? 0 : 1};--in:${q === 0 ? 1 : q === 1 ? Math.min(1, Math.abs(dx) / 90) : 0};--lift:${t * 5}%`; });
+  const S = $('hStack'), n = deck.length + 1, top = [deckAt]; while (top.length < Math.min(4, n)) { const i = cardAfter(top[top.length - 1]); if (top.includes(i)) break; top.push(i); }
+  const C = new Map([...S.children].map(c => [+c.dataset.i, c]));
+  for (const [i, c] of C) if (!top.includes(i) && !c.classList.contains('fly')) { c.remove(); C.delete(i); }
+  for (const i of top) if (!C.has(i)) { const k = deck[i], c = document.createElement('div'); c.className = 'c' + (k ? tnCls(k.d == null ? 0 : dirOf(k.d, k.pb ? .05 : .5)) : ''); c.dataset.i = i; c.innerHTML = cardHtml(i); S.append(c); if (k) drawLadder(c.querySelector('.ladder'), k.h, k.best, false); C.set(i, c); }
+  for (const [i, c] of C) { const q = top.includes(i) ? top.indexOf(i) : 4, t = Math.min(q, 3), x = q ? 0 : dx;
+    c.style.cssText = `z-index:${5 - q};transform:translate(${x}px,${8 * Math.min(t, 2)}px) rotate(${x / 34}deg) scale(${1 - .055 * t});opacity:${t === 3 ? 0 : 1};--in:${q === 0 ? 1 : q === 1 ? Math.min(1, Math.abs(dx) / 90) : 0};--lift:${t * 5}%`; }
   const k = deck[deckAt];
-  $('hStack').setAttribute('aria-label', k ? [dayLong(k.t), `Bester ${nf(k.h)} cm`, k.best > k.h ? `Bestwert bis dahin ${nf(k.best)} cm` : '', k.dt, k.sub].filter(Boolean).join(', ') : deck.length ? 'Alle Trainings. Kalender, Liste und Serie' : 'Noch kein Training, Training starten');
+  S.setAttribute('aria-label', k ? [dayLong(k.t), `Bester ${nf(k.h)} cm`, k.best > k.h ? `Bestwert bis dahin ${nf(k.best)} cm` : '', k.dt, k.sub].filter(Boolean).join(', ') : deck.length ? 'Alle Trainings. Kalender, Liste und Serie' : 'Noch kein Training, Training starten');
 }
-function flip(to) { deckAt = (to + deck.length + 1) % (deck.length + 1); layDeck(); renderWeek(); }
+const topCard = () => $('hStack').querySelector(`[data-i="${deckAt}"]`);
+// Legt Karte i nach oben, ohne den Kalender zu bewegen. Nur die nächste rückt sichtbar nach, alles andere blendet über.
+function showCard(i) { if (i === deckAt) return; const next = i === cardAfter(deckAt); deckAt = i; layDeck(); if (!next) Nav.fade(topCard()); }
+function flip(to) { showCard((to + deck.length + 1) % (deck.length + 1)); hcFollow(); }
 function throwCard(r) {
-  const c = $('hStack').children[deckAt], from = c.style.transform;
-  haptic('light'); $('hStack').classList.remove('nomv'); flip(deckAt + 1); if (RM.matches) return;
-  c.classList.add('fly');   // liegt danach ganz hinten, bewegt wird nur das Bild
-  c.animate([{ transform: from, opacity: 1, zIndex: 100 }, { transform: `translateX(${r * Math.max(520, innerWidth * 1.2)}px) rotate(${r * 15}deg)`, opacity: 1, zIndex: 100 }], { duration: 320, easing: 'ease-out' }).onfinish = () => c.classList.remove('fly');
+  const c = topCard(), from = c.style.transform, to = cardAfter(deckAt);
+  haptic('light'); $('hStack').classList.remove('nomv'); if (to === deckAt) return layDeck(); if (!RM.matches) c.classList.add('fly');   // liegt danach ganz hinten, bewegt wird nur das Bild
+  flip(to); if (RM.matches) return;
+  c.animate([{ transform: from, opacity: 1, zIndex: 100 }, { transform: `translateX(${r * Math.max(520, innerWidth * 1.2)}px) rotate(${r * 15}deg)`, opacity: 1, zIndex: 100 }], { duration: 320, easing: 'ease-out' }).onfinish = () => { c.classList.remove('fly'); layDeck(); };
 }
 function openDeck() { haptic('light'); const k = deck[deckAt]; if (k) openSaved(saved.find(s => s.id === k.id)); else if (deck.length) openSheet('list'); else goTrain(); }
 
-// Trainings, Sprünge, Bester: Antippen wechselt alle drei gemeinsam
-let sumAt = loadLS('ft_kacheln', 0);
-function renderSums(L = realSessions()) {
-  const s = cardSums(L)[sumAt], g = weekGoal(), D = cardSumDirs(L, g)[sumAt], X = cardSumTexts(L, g)[sumAt], T = [[s.trainings, 0, X[0]], [s.jumps, 0, X[1]], [s.best, 1, X[2]]];
-  $('hSumT').textContent = SUM_T[sumAt];
-  [...$('hSums').children].forEach((b, i) => { roll(b.querySelector('.num'), T[i][0], T[i][1]); b.querySelector('small').textContent = T[i][2]; tint(b, D[i]); });
+// ---------- Kalender der Übersicht: Die Leiste ist seine zugeklappte Zeile ----------
+// p: 0 = Woche, 1 = Monat, 2 = Jahr. w = gezeigter Montag, k = gezeigter Monat, t = angetippter Tag. Ohne w und k gilt heute, auch nach Mitternacht.
+let hc = { p: 0 };
+const hcW = () => hc.w ?? startOfWeek(), hcK = () => hc.k ?? monthNo(hc.w ? hc.w + 3.5 * DAY : Date.now()), monthAt = k => new Date(Math.floor(k / 12), k % 12, 1).getTime();
+// Gezeigter Zeitraum: Anfang des davor, Anfang, Ende
+function hcSpan() {
+  const k = hcK(), y = Math.floor(k / 12) * 12;
+  return hc.p === 0 ? [weekAgo(1, hcW()), hcW(), weekAgo(-1, hcW())] : (hc.p === 1 ? [k - 1, k, k + 1] : [y - 12, y, y + 12]).map(monthAt);
+}
+const hcNow = () => hc.p ? hcK() === monthNo(Date.now()) : hcW() === startOfWeek();
+// Nächster Stand oder null: Vor dem ersten Training und nach heute ist nichts
+function hcTurn(dir) {
+  const t0 = deck.length ? deck[deck.length - 1].t : Date.now(), a = monthNo(t0), b = monthNo(Date.now()), k = hcK();
+  if (hc.p === 0) { const w = weekAgo(-dir, hcW()); return w > startOfWeek() || w < startOfWeek(t0) ? null : { p: 0, w }; }
+  if (hc.p === 1) return k + dir < a || k + dir > b ? null : { p: 1, k: k + dir };
+  const y = Math.floor(k / 12) + dir; return y < Math.floor(a / 12) || y > Math.floor(b / 12) ? null : { p: 2, k: Math.max(a, Math.min(b, k + 12 * dir)) };
+}
+// Der Stapel zeigt das neueste Training im gezeigten Zeitraum, ohne eins das letzte davor
+function hcDeck() { const e = hcSpan()[2], i = deck.findIndex(k => k.t < e); if (i >= 0) showCard(i); }
+function hcGo(neu, dir) { haptic('light'); hc = neu; hcDeck(); renderCal(); if (dir) Nav.step($('calM'), dir); }
+function hcStep(dir) { const neu = hcTurn(dir); if (neu) hcGo(neu, dir); }
+function hcOpen(p) {
+  const alt = hc.p, k = hcK(), c = deck[deckAt];
+  if (p !== alt) {
+    // zugeklappt: die Woche von vorhin oder die des gewählten Tages. Nach dem Blättern heute, sonst die der obersten Karte, wenn sie im Monat liegt
+    if (!p) { const t = hc.t ?? hc.w ?? (k === monthNo(Date.now()) ? Date.now() : c && monthNo(c.t) === k ? c.t : monthAt(k) + 3 * DAY); hc = startOfWeek(t) === startOfWeek() ? { p, t: hc.t } : { p, w: startOfWeek(t), k, t: hc.t }; }
+    else hc = { ...hc, p, k: hc.w || hc.k != null ? k : null };
+  }
+  renderCal(); if (!p !== !alt) Nav.fade($(p ? 'calT' : 'hHello'));
+}
+function hcPick(t) {
+  const i = deck.findIndex(k => startOfDay(k.t) === t); haptic('light'); hc = { p: hc.p, w: startOfWeek(t), k: monthNo(t), t };
+  if (i >= 0) showCard(i); hcOpen(1);
+}
+// Eine andere Karte liegt oben: Die Leiste zeigt ihren Tag
+function hcFollow() {
+  const c = deck[deckAt], p = hc.p, x = () => p ? hcK() : hcW(), alt = x();
+  hc = !c || !p && startOfWeek(c.t) === startOfWeek() ? { p } : { p, w: startOfWeek(c.t), k: monthNo(c.t) }; renderCal(); if (x() !== alt) Nav.step($('calM'), Math.sign(x() - alt));
+}
+const spanText = (a, b) => { const x = new Date(a), y = new Date(b - DAY / 2), M = MONTHS_L(); return `${x.getDate()}. ${x.getMonth() === y.getMonth() ? '' : M[x.getMonth()] + ' '}bis ${y.getDate()}. ${M[y.getMonth()]}`; };
+function renderCal(L = realSessions()) {
+  const p = hc.p, k = hcK(), y = Math.floor(k / 12), ML = MONTHS_L(), w = hcW(), today = startOfDay(), a = startOfWeek(monthAt(k)), g = histDays(L, L), c = deck[deckAt], sel = hc.t ?? (c ? startOfDay(c.t) : null), jetzt = hcNow();
+  const weeks = t => Math.round((t - a) / (7 * DAY)), rows = weeks(weekAgo(-1, monthAt(k + 1) - DAY / 2)), I = $('idle').style;
+  for (const [n, v] of [['--p', Math.min(1, p)], ['--j', Math.max(0, p - 1)], ['--rows', rows], ['--r', Math.max(0, Math.min(rows - 1, weeks(w)))]]) I.setProperty(n, v);
+  $('tabTrain').classList.toggle('cal', p > 0); $('calY').classList.toggle('da', p > 1); setHTML($('calT'), p > 1 ? String(y) : `${ML[k % 12]}<small>${y}</small>`);
+  for (const [id, d, t] of [['calL', -1, ['', 'Voriger Monat', 'Voriges Jahr']], ['calR', 1, ['', 'Nächster Monat', 'Nächstes Jahr']]]) { $(id).disabled = !hcTurn(d); $(id).setAttribute('aria-label', t[p]); }
+  // Tage: heller = mehr Sprünge, Ring = gewählt, dünner Ring = heute, Punkt = höchster Sprung des Monats. Zugeklappt liest die Vorlesefunktion nur die Woche vor.
+  const T = [...Array(rows * 7)].map((_, i) => startOfDay(a + i * DAY + 3 * 3600000)), off = ' tabindex="-1" aria-hidden="true"', max = Math.max(...T.filter(t => monthNo(t) === k).map(t => g.get(t)?.top ?? 0)), best = T.find(t => max && monthNo(t) === k && g.get(t)?.top === max);
+  setHTML($('calD'), T.map(t => { const d = g.get(t);
+    return `<button class="d${d ? ' v' + d.lvl : ''}${t === today ? ' now' : ''}${monthNo(t) === k ? '' : ' fern'}${t > today ? ' fut' : ''}${t === best ? ' best' : ''}" data-t="${t}" aria-pressed="${t === sel}"${p > 1 || !p && startOfWeek(t) !== w ? off : ''} aria-label="${dayLong(t)}, ${d ? `${nTr(d.L.length)}, ${nJ(d.n)}` : t > today ? 'kommt noch' : t === today ? 'noch kein Training' : 'Pause'}"><b>${new Date(t).getDate()}</b></button>`; }).join(''));
+  setHTML($('calY'), histYear(y, L, L).map((m, i) => `<button data-k="${y * 12 + i}"${m.n ? '' : ' disabled'}${p > 1 ? '' : off} aria-label="${ML[i]}: ${nTr(m.n)}"><span><b>${MONTHS_S()[i]}</b><small>${m.n || ''}</small></span><svg viewBox="0 0 70 60" aria-hidden="true">${m.lvls.map((l, d) => `<circle${l < 0 ? '' : ` class="v${l}"`} cx="${(m.lead + d) % 7 * 10 + 5}" cy="${Math.floor((m.lead + d) / 7) * 10 + 5}" r="4.2"/>`).join('')}</svg></button>`).join(''));
+  // Zeile darunter: der angetippte Tag ohne Sprung, sonst was die Helligkeit heißt, sonst der Satz über dein Training oder die Tage der Woche
+  const [v, von, bis] = hcSpan(), d = g.get(hc.t), leer = p < 2 && hc.t && !d?.n, motiv = !leer && !p && jetzt; $('hMotiv').classList.toggle('weg', !motiv); $('calS').hidden = motiv;
+  if (!motiv) setHTML($('calS'), leer ? `${dayLong(hc.t)}: ${d ? 'kein Sprung' : hc.t > today ? 'kommt noch' : hc.t === today ? 'noch kein Training' : 'Pause'}` : p > 1 ? 'Tippe auf einen Monat' : p ? '<span class="cleg"><span>wenig</span><i class="v0"></i><i class="v1"></i><i class="v2"></i><span>viele Sprünge</span></span>' : spanText(von, bis));
+  $('calH').hidden = jetzt; $('calJ').hidden = p !== 1; $('calX').setAttribute('aria-expanded', p > 0); $('calX').setAttribute('aria-label', p ? 'Kalender zuklappen' : 'Kalender aufklappen');
+  // Trainings, Sprünge und Bester für den gezeigten Zeitraum
+  const S = cardSpan(L, v, von, bis); $('hSumT').textContent = p > 1 ? y : p ? ML[k % 12] : jetzt ? 'Diese Woche' : spanText(von, bis);
+  [...$('hSums').children].forEach((b, i) => { roll(b.querySelector('.num'), S.n[i], i > 1 ? 1 : 0); b.querySelector('small').textContent = S.txt[i]; tint(b, S.dir[i]); });
+}
+function initCal() {
+  const W = $('hWeek'), M = $('calM'), I = $('idle'), far = (d, v, n) => Math.abs(d) > n || Math.abs(v) > .5 && Math.abs(d) > 16;
+  W.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; b.dataset.t ? hcPick(+b.dataset.t) : hcGo({ p: 1, k: +b.dataset.k }); };
+  // Ein Finger: seitlich blättert, nach unten klappt auf (Woche, Monat, Jahr), nach oben zu
+  Nav.drag(W, () => ({ axis: 'x', move(d) { M.style.transform = `translateX(${hcTurn(d < 0 ? 1 : -1) ? d : d / 4}px)`; },
+    end(d, v) { const from = M.style.transform, dir = d < 0 ? 1 : -1; M.style.transform = ''; if (far(d, v, 50) && hcTurn(dir)) hcStep(dir); else if (!RM.matches) M.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: EASE }); } }));
+  Nav.drag(W, () => ({ axis: 'y', start: () => I.classList.add('nomv'),
+    move(d) { const q = Math.max(0, Math.min(2, hc.p + d / (hc.p && d > 0 ? 260 : 190))); I.style.setProperty('--p', Math.min(1, q)); I.style.setProperty('--j', Math.max(0, q - 1)); },
+    end(d, v) { I.classList.remove('nomv'); void I.offsetWidth; const p = Math.max(0, Math.min(2, hc.p + (far(d, v, 44) ? Math.sign(d) : 0))); if (p !== hc.p) haptic('light'); hcOpen(p); } }));
+  const on = (id, fn) => { $(id).onclick = () => { haptic('light'); fn(); }; };
+  $('calL').onclick = () => hcStep(-1); $('calR').onclick = () => hcStep(1); $('calH').onclick = () => hcGo({ p: Math.min(1, hc.p) }, 1);
+  on('calJ', () => hcOpen(2)); on('calX', () => hcOpen(hc.p ? hc.p - 1 : 1)); on('hSums', () => hcOpen((hc.p + 1) % 3));   // Zahlen antippen: Woche, Monat, Jahr
 }
 function renderNext() {
   const n = labNext();
-  setHTML($('hNextL'), Array.from({ length: n.of }, (_, i) => `<i${n.of - i <= n.done ? ' class="on"' : ''}></i>`).join('')); $('hNextT').textContent = n.title; $('hNextM').textContent = n.min + ' min'; tint($('hNext'), n.full ? 1 : 0);
+  setHTML($('hNextL'), n.pic); $('hNextT').textContent = n.title; $('hNextM').textContent = n.min + ' min'; tint($('hNext'), n.full ? 1 : 0);
 }
 // Schnitt je Sprungart der letzten 30 Tage, sonst aller Zeiten. Der Balken zeigt, wie oft welche Art vorkommt
 let artAt = loadLS('ft_kachelArt', 0);
@@ -248,6 +306,7 @@ const SHEETS = {
   set: { t: 'Einstellungen', draw() { fillSettings(); renderBackupInfo(); } },
   plus: { t: 'JumpersLab Plus', draw: () => labSheet('plus') },
   hint: { t: 'Hinweise', draw: () => labSheet('hint') },
+  prog: { t: 'Programme', draw: () => labSheet('prog') },
   rplus: { t: 'Freunde und Teams', draw: () => drawRankPlus() },
   rback: { t: 'Ich war schon dabei', draw() {} }
 };
@@ -298,16 +357,15 @@ const openJump = j => { pickJump(j); $('shBox').scrollTo({ top: 0, behavior: RM.
 // ---------- Verdrahtung, einmal beim Start (app.js init) ----------
 function initCards() {
   const S = $('hStack'); let mx = null, md = 0;
-  $('hWeek').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const i = deck.findIndex(k => String(k.id) === b.dataset.id); if (i >= 0 && i !== deckAt) { haptic('light'); flip(i); } };
+  initCal();
   S.onclick = () => { if (Math.abs(md) < 6) openDeck(); };
-  S.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDeck(); } else if (deck.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); flip(deckAt + (e.key === 'ArrowRight' ? 1 : -1)); } };
+  S.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDeck(); } else if (deck.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); flip(e.key === 'ArrowRight' ? cardAfter(deckAt) : cardBefore(deckAt)); } };
   const letGo = (d, v) => { if (Math.abs(d) > 80 || Math.abs(v) > .5) return throwCard(d + v * 100 > 0 ? 1 : -1); S.classList.remove('nomv'); layDeck(); };
   Nav.drag(S, () => deck.length ? { axis: 'x', start: () => S.classList.add('nomv'), move: layDeck, end: letGo } : null);
   // Web-Demo am Rechner: ziehen mit der Maus
   S.onpointerdown = e => { md = 0; mx = e.pointerType === 'mouse' && deck.length ? e.clientX : null; };
   S.onpointermove = e => { if (mx == null) return; md = e.clientX - mx; if (Math.abs(md) < 6) return; S.setPointerCapture(e.pointerId); S.classList.add('nomv'); layDeck(md); };
   S.onpointerup = S.onpointercancel = () => { if (mx != null && Math.abs(md) >= 6) letGo(md, 0); mx = null; };
-  $('hSums').onclick = e => { if (!e.target.closest('button')) return; haptic('light'); sumAt = (sumAt + 1) % 3; saveLS('ft_kacheln', sumAt); renderSums(); };
   $('hNext').onclick = () => { haptic('light'); labOpenNext(); Nav.go(() => switchTab('lab')); };
   $('hArt').onclick = () => { if (!renderArt.n) return; haptic('light'); artAt = (artAt + 1) % renderArt.n; saveLS('ft_kachelArt', artAt); renderArt(); };
   finger($('pAvgC'), () => renderProgress.b.bars.length, i => { clearTimeout(avgBack); if (i === avgAt || renderProgress.b.bars[i].v == null) return; avgAt = i; haptic('light'); drawAvg(); }, () => { clearTimeout(avgBack); avgBack = setTimeout(() => { avgAt = null; drawAvg(); }, 1600); });

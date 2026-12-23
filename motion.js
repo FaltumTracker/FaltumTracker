@@ -76,7 +76,7 @@ const Nav = (() => {
   // Passt alles auf den Bildschirm oder ist man am Ende angekommen, dehnt sich die Seite vom Rand aus und federt zurück, wie auf Android.
   // So antwortet jede Seite auf den Finger, auch wenn es nichts zu scrollen gibt.
   drag(document, (e, t) => {
-    if (RM.matches || e.target.closest('.ruler, .tabbar, .runbar') || e.target === document.activeElement && e.target.matches('input, textarea')) return null;
+    if (RM.matches || e.target.closest('.ruler, .tabbar, .runbar, #hWeek') || e.target === document.activeElement && e.target.matches('input, textarea')) return null;
     const box = e.target.closest('.sheet, .asheet, .full, .rp-story'); if (!box && e.target.closest('.sheetbg')) return null;
     const el = !box ? page() : box.matches('.sheet.big') ? box.querySelector(':scope > section:not([hidden])') : box; if (!el) return null;
     const sc = box || document.scrollingElement, down = !(box && (box.matches('.rp-story') || box.closest('.sheetbg') && pulls(box, t)));   // dort schließt Herunterziehen

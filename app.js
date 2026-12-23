@@ -1696,6 +1696,7 @@ function switchTab(t) {
   for (const [k, id] of [['train', 'tabTrain'], ['prog', 'tabProg'], ['lab', 'tabLab'], ['rank', 'tabRank']]) $(id).hidden = k !== t;
   // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf daneben ist kein Tab
   document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (hc.p) hcOpen(0);   // der Kalender klappt beim Tabwechsel zu
   if (t === 'train' && !$('idle').hidden) renderToday();
   if (t === 'prog') renderProgress();
   if (t === 'lab') renderLab();
@@ -1836,6 +1837,7 @@ function trainNotice() {
 function renderAll(flash = false) {
   trainNotice();
   const rec = !!session, live = rec && liveOpen, paused = isPaused(session);
+  if (live && hc.p) hcOpen(0);
   $('idle').hidden = $('hHello').hidden = $('btnMe').hidden = live; $('live').hidden = $('liveClock').hidden = !live;
   setHTML($('btnMe'), esc(initials()));
   // Start-Knopf neben den Tabs. Im Training wird er so breit wie die Leiste: tippen = Pause bzw. weiter, halten = beenden
@@ -3251,6 +3253,7 @@ function handleBack() {
   if (tab === 'lab' && labBack()) return;   // aus einem Workout zurück
   if (session && liveOpen && tab === 'train') return minimizeLive();   // v0.34: Training läuft weiter, App bleibt benutzbar
   if (tab !== 'train') return Nav.go(() => switchTab('train'));
+  if (hc.p) return hcOpen(hc.p - 1);   // offener Kalender: eine Stufe zu
   FaltumNative.minimize();
 }
 
