@@ -2702,6 +2702,7 @@ function trendChart(c, best, avg, counts, labels) {
   }
   const pb = pts(best.map(x => x == null ? null : Y(x))), acc = dir > 0 ? v('--up') : v('--acc2');   // fällt: weiß bleiben, grau ist schon die Schnitt-Linie
   const lg = c.parentElement.querySelector('.lg-best'); if (lg) lg.style.background = acc;   // Legende in derselben Farbe
+  tint(c.parentElement, dir);
   g.beginPath(); smoothPath(g, pb); g.strokeStyle = acc; g.lineWidth = 2; g.stroke();
   if (pb.length) {   // letzter Wert als Punkt
     const [lx, ly] = pb[pb.length - 1];
@@ -2965,10 +2966,10 @@ function rankLadder(all) {
   const i = rows.indexOf(me), o = rows.filter(r => !r.me), p = me && (o.find(r => r.id === rankWho) || rows[i ? i - 1 : 1]);
   $('rankGapV').hidden = !p; $('rankGapS').textContent = p ? 'Antippen: nächste Person' : all.length < 2 ? 'Teil den Team-Code. Antippen: Code zeigen' : 'Mach ein Training mit den Sensoren.';
   gap.dataset.next = p ? o[(o.indexOf(p) - 1 + o.length) % o.length].id : '';   // die Leiter hinauf, oben geht es unten weiter
-  if (!p) { $('rankGapT').textContent = all.length < 2 ? 'Noch bist du allein im Team' : me ? 'Noch niemand sonst mit Werten' : 'Noch kein Wert von dir'; if (me && all.length > 1) $('rankGapS').textContent = 'Sobald die anderen trainieren, siehst du den Abstand.'; return; }
+  if (!p) { tint(gap, 0); $('rankGapT').textContent = all.length < 2 ? 'Noch bist du allein im Team' : me ? 'Noch niemand sonst mit Werten' : 'Noch kein Wert von dir'; if (me && all.length > 1) $('rankGapS').textContent = 'Sobald die anderen trainieren, siehst du den Abstand.'; return; }
   const d = p[rankMetric] - me[rankMetric];
   $('rankGapT').textContent = d > 0 ? `Bis zu ${p.name}` : d < 0 ? `Vorsprung auf ${p.name}` : `Gleichauf mit ${p.name}`;
-  roll($('rankGapN'), Math.abs(d), M.d); $('rankGapU').textContent = M.unit || 'Sprünge';
+  tint(gap, d < 0 ? 1 : 0); roll($('rankGapN'), Math.abs(d), M.d); $('rankGapU').textContent = M.unit || 'Sprünge';
 }
 function renderRank() {
   if (!profile) return;

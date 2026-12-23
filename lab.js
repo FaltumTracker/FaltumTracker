@@ -109,11 +109,11 @@
 
   function home() {
     const p = pick === 'frei' ? null : PROG.find(x => x.id === pick) || nextUp().p;
-    const card = (id, on, t, sub, foot, icon, lock) => `<button class="pc${on ? ' on' : ''}" ${id === 'plus' ? 'data-open="plus"' : `data-prog="${id}" aria-pressed="${on}"`}><span class="pi">${icon}${lock ? LOCK + '<span class="vh">gesperrt</span>' : ''}</span><b>${esc(t)}</b><small>${sub}</small><small>${foot}</small></button>`;
-    return `<section class="otile lcard">${p ? unitCard(p) : freeCard()}</section>` +
+    const card = (id, on, t, sub, foot, icon, lock, full) => `<button class="pc${on ? ' on' : ''}${full ? ' tn up' : ''}" ${id === 'plus' ? 'data-open="plus"' : `data-prog="${id}" aria-pressed="${on}"`}><span class="pi">${icon}${lock ? LOCK + '<span class="vh">gesperrt</span>' : ''}</span><b>${esc(t)}</b><small>${sub}</small><small>${foot}</small></button>`;
+    return `<section class="otile lcard${p && total(p) && doneN(p) >= total(p) ? ' tn up' : ''}">${p ? unitCard(p) : freeCard()}</section>` +
       (plus() ? '<div class="otile plusrow"><span class="grow"><b>Plus aktiv</b><small>In der Demo wird nichts abgerechnet.</small></span><button class="tinted small" data-act="unplus">Beenden</button></div>' : '') +
       `<h3>Programme</h3><div class="car pcs">` + PROG.filter(x => payDemo() || x.free).map(x => { const n = total(x), d = Math.min(doneN(x), n), k = Math.max(1, Math.min(4, n)), zu = locked(x);
-        return card(x.id, p === x, x.t, x.w ? `${x.w} Wochen` : `${x.s[0].min} min`, n && !zu ? `${d} von ${n}` : !x.free ? 'Plus' : payDemo() ? 'frei' : '', rungs(n ? Math.ceil(d * k / n) : 0, k), zu); }).join('') +
+        return card(x.id, p === x, x.t, x.w ? `${x.w} Wochen` : `${x.s[0].min} min`, n && !zu ? `${d} von ${n}` : !x.free ? 'Plus' : payDemo() ? 'frei' : '', rungs(n ? Math.ceil(d * k / n) : 0, k), zu, n && d >= n); }).join('') +
       card('frei', !p, 'Freies Workout', 'eine Übung', payDemo() ? 'frei' : '', rungs(0, 1)) + (plus() || !payDemo() ? '' : card('plus', false, 'JumpersLab Plus', 'Alle Programme', 'Messen bleibt kostenlos', PLUS)) + '</div>' +
       '<p class="labnote one">Allgemeine Beispielübungen, nicht auf dich abgestimmt</p>';
   }
@@ -198,7 +198,7 @@
   window.labSaveWorkout = w => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); save(); };
   window.labWorkoutClosed = () => { view = 'home'; Nav.go(render); };
   window.labWorkouts = () => (st.wo || []).slice();
-  window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, min: nx.s.min, done: doneN(nx.p), of: Math.max(1, Math.min(8, total(nx.p))) }; };
+  window.labNext = () => { const nx = nextUp(); return { title: nx.s.t, min: nx.s.min, done: doneN(nx.p), full: total(nx.p) > 0 && doneN(nx.p) >= total(nx.p), of: Math.max(1, Math.min(8, total(nx.p))) }; };
   window.labOpenNext = () => { if (view !== 'run') { pick = unit = null; exAt = 0; } };
   document.addEventListener('DOMContentLoaded', () => { for (const id of ['labBody', 'labNav', 'plusBody']) $(id).addEventListener('click', onClick); });
 })();

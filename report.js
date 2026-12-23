@@ -256,7 +256,7 @@ function renderReportPage() {
   const durTxt = d.dur >= 3600000 ? `${Math.floor(d.dur / 3600000)} Std. ${Math.floor(d.dur / 60000) % 60} Min.` : `${Math.max(1, Math.round(d.dur / 60000))} Min.`;
   const top = [[`<span data-n="${d.n}">${d.n}</span>`, 'Sprünge']];
   if (r.steps) top.push([r.steps.toLocaleString(LOC), 'Schritte'], [`${nf(r.dist / 1000)}<span class="u">km</span>`, 'gelaufen']);
-  const card = (title, right, inner) => `<section class="rp-card"><div class="eb"><span>${title}</span>${right ? `<span>${right}</span>` : ''}</div>${inner}</section>`;
+  const card = (title, right, inner, cls = '') => `<section class="rp-card${cls}"><div class="eb"><span>${title}</span>${right ? `<span>${right}</span>` : ''}</div>${inner}</section>`;
   const kv = (k, v) => `<div class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   let h = `<div class="top"><span class="spacer"></span><button class="navbtn" data-rp="done" style="font-weight:600">Fertig</button></div>
     <div class="eb">${esc(date)} · ${t0}–${t1}</div>
@@ -266,7 +266,7 @@ function renderReportPage() {
     `<div class="row3">${top.map(([v, l]) => `<div><div class="big">${v}</div><div class="lb">${l}</div></div>`).join('')}</div>
      ${d.airAvg ? `<div class="hair"></div><div class="row3"><div><div class="big">${nf(d.sumH)}<span class="u">m</span></div><div class="lb">alle Sprunghöhen zusammen</div></div>
      <div><div class="big">${nf(d.air, d.air < 10 ? 1 : 0)}<span class="u">s</span></div><div class="lb">in der Luft, insgesamt</div></div></div>` : ''}`);
-  if (d.ms.length) h += card('Geschafft', '', d.ms.map(m => `<div class="ms"><div class="ic">${m.ic}</div><div><b>${esc(m.t)}</b>${m.s ? `<small>${esc(m.s)}</small>` : ''}</div></div>`).join(''));
+  if (d.ms.length) h += card('Geschafft', '', d.ms.map(m => `<div class="ms"><div class="ic">${m.ic}</div><div><b>${esc(m.t)}</b>${m.s ? `<small>${esc(m.s)}</small>` : ''}</div></div>`).join(''), ' tn up');
   const bi = d.J.indexOf(d.bestJ), typ = TYPES.includes(d.bestType) ? `${d.bestType}, ` : '';
   h += card('Sprunghöhe', `Ø ${nf(r.avg)} cm`,
     `<div class="big xl"><span data-n="${r.best}" data-d="1">${nf(r.best)}</span><span class="u">cm</span></div><div class="lb">höchster Sprung · ${typ}${hm(d.bestJ.at)}</div>

@@ -244,7 +244,7 @@
     if (r.ct != null) rows.push(['Bodenkontakt', 'Ø ' + num(r.ct) + ' ms']);
     if (r.drop != null) rows.push(['Höhe am Ende', r.drop <= 0 ? num(-r.drop * 100) + ' % niedriger' : num(r.drop * 100) + ' % höher']);
     rows.push(['Belastung', num(r.load)]);
-    return head + `<section class="otile"><div class="ohead"><span class="lbl">Geschafft</span></div><div class="wores">` +
+    return head + `<section class="otile tn up"><div class="ohead"><span class="lbl">Geschafft</span></div><div class="wores">` +
       rows.map(([k, v]) => `<div class="wor"><span>${k}</span><b>${v}</b></div>`).join('') + `</div>` +
       `<div class="wosets">${wo.sets.map((s, i) => `<span>Satz ${i + 1}: <b>${s.n}${wo.mode === 'time' ? ' s' : ''}</b></span>`).join('')}</div></section>` +
       `<p class="labnote">Belastung ist die Summe aller Aufpralle in g, die die Sensoren in den Sätzen gemessen haben. Sie hilft, Wochen zu vergleichen.</p>` +

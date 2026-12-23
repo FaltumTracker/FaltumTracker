@@ -1060,6 +1060,11 @@
   .rgs { display: flex; flex-direction: column; gap: 5px; flex: none; width: 24px; } .rgs i { height: 3px; border-radius: 2px; background: var(--c3); } .rgs i.on { background: var(--fg); } .rgs.many { gap: 2.5px; }
   .tall .num { font: 200 38px/1 var(--font); } #hArtP { width: 8px; height: 8px; border-radius: 4px; flex: none; }
   .shr { display: flex; gap: 3px; width: 100%; height: 7px; margin-top: auto; } .shr i { border-radius: 4px; opacity: .3; transition: opacity .2s; } .shr i.on { opacity: 1; }
+  /* 23.12.2026 (Wunsch Max): Karten farbig wie die Trends in der Einführung, oben ein Hauch Farbe. Grün = höher, Rot = niedriger, eine Sprungart hat ihre Farbe (--tn).
+     Neutral bleibt, was gleich ist, keinen Vergleich hat oder nicht bewertet wird (Belastung). */
+  .tn { background-image: linear-gradient(180deg, color-mix(in srgb, var(--tn) 20%, transparent), transparent) !important; } .tn.up { --tn: var(--up); } .tn.down { --tn: var(--down); }
+  .tl.down .num, .otile.down #pAvgN { color: var(--down); } .otile.up #pAvgN { color: var(--up); }
+  .up.arr .tlb::before, .up > .osub.arr::before { content: "↑ "; color: var(--up); } .down.arr .tlb::before, .down > .osub.arr::before { content: "↓ "; color: var(--down); }
   /* Woche */
   .wkd { display: grid; grid-template-columns: repeat(7, 1fr); margin: 4px 0 8px; }
   .wkd > * { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0; min-height: 0; background: none; border: 0; color: var(--t2); font: 400 14px var(--font); }
@@ -1084,6 +1089,7 @@
   .dots .l2 { background: var(--fg); } .dots .l1 { background: rgba(255,255,255,.5); } .dots .l0 { background: rgba(255,255,255,.2); } :root.light .dots .l1 { background: rgba(0,0,0,.42); } :root.light .dots .l0 { background: rgba(0,0,0,.2); }
   .w4 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 12px; } .w4 i { height: 14px; border-radius: 7px; background: var(--c2); } .w4 .on { background: var(--fg); } .w4 .fut { opacity: .45; } .w4 .now { outline: 1px solid var(--t2); outline-offset: 1.5px; }
   .osub { color: var(--t2); font-size: 13px; } .osub b { color: var(--fg); font-weight: 600; }
+  @media (max-width: 380px) { #pCards .otile { padding-top: 8px; padding-bottom: 9px; } .ladder.tall { height: 240px; } }   /* Galaxy S20 FE (360 × 800, drei Tasten unten): Fortschritt und Training waren 30 px zu hoch */
   #pRecN { font-size: 50px; } .lin { width: 100%; height: 44px; margin-top: 10px; display: block; }
   .chips { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; } .chips button { flex: none; min-height: 34px; padding: 0 13px; border: 0; border-radius: 17px; background: var(--c2); color: var(--fg); font: 500 13px var(--font); } .chips button[aria-selected="true"] { background: var(--fg); color: var(--ink); }
   .ohead .lbl { font: 600 15px var(--font) !important; white-space: nowrap; } #pAvgT { font-size: 15px; }
@@ -1174,6 +1180,15 @@
   button.pc { width: 138px; height: 114px; padding: 12px 14px; border-radius: 18px; background: var(--c1); } button.pc.on { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } button.pc b { margin-top: auto; font-weight: 600; font-size: 14px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; } .pi { display: flex; width: 100%; justify-content: space-between; color: var(--t2); } .pi .rgs { gap: 4px; }
   #labBody > h3 { margin: 16px 2px 0; font: 600 17px var(--font); } #labBody .labnote.one { border: 0; padding: 0; margin: 10px 2px 0; font-size: 12px; } .plusrow { display: flex; align-items: center; gap: 12px; padding: 10px 16px; } .plusrow b, .plusrow small { display: block; } .plusrow small { color: var(--t2); font-size: 13px; }
   @media (max-height: 700px) { .stk { height: 204px; } .lcard { min-height: 0; } }
+  /* 23.12.2026: Ältere Android-Handys ohne Update der WebView (gesehen: Galaxy S20 FE, Version 96) kennen color-mix (ab 111), dvh (ab 108) und translate (ab 104) nicht.
+     Ein Wert mit var() fällt dort nicht auf die Zeile davor zurück, darum eigene Regeln. Karten einer Sprungart bleiben dort grau. */
+  @supports not (color: color-mix(in srgb, red 20%, blue)) {
+    .tn { background-image: none !important; } .tn.up { background-image: linear-gradient(180deg, var(--up-bg), transparent) !important; } .tn.down { background-image: linear-gradient(180deg, var(--down-bg), transparent) !important; }
+    .stk .c { background: var(--c1); } .sn .ladder i:not(.on, .at), .dots i { background: var(--hair); } .hcal { --mid: var(--t2); }
+    .hyr circle { fill: var(--hair); } .hyr .v0 { fill: var(--c3); } .hyr .v1 { fill: var(--t3); }
+  }
+  @supports not (height: 1dvh) { :root { --free: calc(100vh - var(--sat, env(safe-area-inset-top)) - var(--sab, env(safe-area-inset-bottom))); } .sheet.big { height: calc(100vh - 12px - var(--sat, env(safe-area-inset-top))); } }
+  @supports not (translate: 1px) { #toast { left: 0; right: 0; margin: 0 auto; } }
 </style>
 </head>
 <body>
@@ -1194,9 +1209,9 @@
     <p id="hMotiv" class="mot" hidden><span id="hMotivT"></span><span id="hMotivB" class="vh"></span></p>
     <div id="hStack" class="stk" role="button" tabindex="0"></div>
     <div id="hSums" class="row3">
-      <button class="tl"><span class="tlb">Trainings</span><span class="num">–</span><small></small></button>
-      <button class="tl"><span class="tlb">Sprünge</span><span class="num">–</span><small></small></button>
-      <button class="tl"><span class="tlb">Bester</span><span class="num">–</span><small></small></button>
+      <button class="tl arr"><span class="tlb">Trainings</span><span class="num">–</span><small></small></button>
+      <button class="tl arr"><span class="tlb">Sprünge</span><span class="num">–</span><small></small></button>
+      <button class="tl arr"><span class="tlb">Bester</span><span class="num">–</span><small></small></button>
     </div>
     <div class="row2">
       <button id="hNext" class="tl tall"><span class="tlb">Als Nächstes</span><span class="nx"><span id="hNextL" class="rgs" aria-hidden="true"></span><span><b id="hNextT"></b><small id="hNextM"></small></span></span></button>
@@ -1234,7 +1249,7 @@
   <div class="nav"><h1 class="large">Fortschritt</h1><span class="grow"></span><div id="pRange" class="seg sm rng" role="tablist" aria-label="Zeitraum"><button data-r="7" role="tab" aria-label="7 Tage">7 T</button><button data-r="30" role="tab" aria-label="30 Tage">30 T</button><button data-r="0" role="tab">Alles</button></div></div>
   <div id="pEmpty" class="otile" hidden><div class="lbl">Noch keine Trainings</div><p class="hint">Nach deinem ersten Training stehen hier deine Entwicklung, deine Belastung und deine Rekorde.</p></div>
   <div id="pCards">
-    <section class="otile">
+    <section id="pAvg" class="otile">
       <div class="ohead"><span id="pAvgT" class="lbl">Schnitt</span><button class="oarrow" data-open="dev" aria-label="Sprunghöhe im Einzelnen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
       <div class="cmn"><span id="pAvgN" class="num">–</span><small>cm</small><span id="pAvgD"></span></div>
       <div id="pAvgS" class="osub one"></div>
@@ -1243,10 +1258,10 @@
     <div class="row2">
       <section class="otile"><div class="ohead"><span class="lbl">Belastung</span><button class="oarrow" data-open="load" aria-label="Belastung und Wochen ansehen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
         <div id="pLoadS" class="osub one"></div><div id="pLoadD" class="dots" role="img"></div></section>
-      <section class="otile"><div class="ohead"><span class="lbl">4 Wochen</span><button class="oarrow" data-open="list" aria-label="Kalender und alle Trainings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
+      <section id="pGrid" class="otile"><div class="ohead"><span class="lbl">4 Wochen</span><button class="oarrow" data-open="list" aria-label="Kalender und alle Trainings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
         <div id="pGridS" class="osub one"></div><div id="pGridD" class="w4" aria-hidden="true"></div></section>
     </div>
-    <section class="otile">
+    <section id="pRec" class="otile">
       <div class="ohead"><span class="lbl">Rekord</span><button class="oarrow" data-open="rec" aria-label="Alle Rekorde ansehen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg></button></div>
       <div class="cmn"><span id="pRecN" class="num">–</span><small>cm</small><span id="pRecS" class="osub one"></span></div>
       <canvas id="pRecL" class="lin" aria-hidden="true"></canvas>
@@ -1361,7 +1376,7 @@
       <div id="rChips" class="chips" role="tablist" aria-label="Sprungart"><button data-a="" role="tab">Alle</button><button data-a="Angriff" role="tab">Angriff</button><button data-a="Block" role="tab">Block</button><button data-a="Aufschlag" role="tab">Aufschlag</button></div>
       <div id="rHero" class="hero"><div class="heronum"><span id="rNum" class="num xl">–</span><span class="unit">cm</span></div><div id="rLadder" class="ladder" aria-hidden="true"></div></div>
       <button id="rSub" class="rsub"></button><p id="rNo" class="hint" hidden>Von dieser Sprungart gibt es noch keinen Sprung.</p>
-      <div id="rGrow" class="otile"><div class="vch"><b>So ist er gewachsen</b><span id="rPlus"></span></div><div id="rLine" class="rline" role="slider" tabindex="0" aria-label="Verlauf des Rekords" aria-valuemin="1"></div></div>
+      <div id="rGrow" class="otile tn up"><div class="vch"><b>So ist er gewachsen</b><span id="rPlus"></span></div><div id="rLine" class="rline" role="slider" tabindex="0" aria-label="Verlauf des Rekords" aria-valuemin="1"></div></div>
       <div id="rTopT"><h3>Die drei höchsten</h3><div id="rTop" class="row3"></div></div>
       <h3>Weitere Rekorde</h3><div id="rTiles" class="row2"></div>
       <div class="vch"><h3>Nach Sprungart</h3><div class="seg sm rng" role="tablist" aria-label="Zeitraum"><button data-r="7" role="tab" aria-label="7 Tage">7 T</button><button data-r="30" role="tab" aria-label="30 Tage">30 T</button><button data-r="0" role="tab">Alles</button></div></div>

@@ -94,6 +94,7 @@ function calStep(dir) {
 }
 const histTime = ses => { const m = Math.round(durOf(ses) / 60000); return !ses.end ? '' : m < 60 ? `${Math.max(1, m)} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`; };
 const histPill = x => !x || x.d == null ? '' : x.pb ? '<span class="hpb">Bestwert</span>' : Math.abs(x.d) < .05 ? '<span class="dp eq">gleich</span>' : dpill(x.d, { u: '' });
+const histDir = x => !x || x.d == null ? 0 : x.pb ? 1 : dirOf(x.d);
 const histBarsHtml = (J, n) => { const B = histBars(J, n), top = B.indexOf(1); return `<span class="hbar" aria-hidden="true">${B.map((v, i) => `<i${i === top ? ' class="t"' : ''} style="height:${Math.max(8, v * 100).toFixed(0)}%"></i>`).join('')}</span>`; };
 const bestOf = ses => jumpsOf(ses).reduce((a, j) => Math.max(a ?? 0, j.h), null);
 // Zeile eines Trainings: Tag, alle Sprünge als Säulen, bester Wert und der Unterschied zum Training davor
@@ -109,7 +110,7 @@ const histCells = (L, D = histDelta(realSessions())) => L.map(s => `<button clas
 function histDayHtml(t, L, D) {
   const lang = new Date(t).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
   if (L.length) return L.map(s => { const J = jumpsOf(s), h = bestOf(s);
-    return `<button class="otile hbig" data-pgses="${s.id}"><span class="htop"><span>${lang}${L.length > 1 || s.demo ? ` · ${s.demo ? 'Demo' : hhmm(s.start)}` : ''}</span>${histPill(D.get(s.id))}</span><span class="cmn"><span class="num">${nf(h)}</span><small>cm</small></span>` +
+    return `<button class="otile hbig${tnCls(histDir(D.get(s.id)))}" data-pgses="${s.id}"><span class="htop"><span>${lang}${L.length > 1 || s.demo ? ` · ${s.demo ? 'Demo' : hhmm(s.start)}` : ''}</span>${histPill(D.get(s.id))}</span><span class="cmn"><span class="num">${nf(h)}</span><small>cm</small></span>` +
       `${J.length ? histBarsHtml(J, 80) : ''}<span class="hst"><span><b>${J.length}</b> ${J.length === 1 ? 'Sprung' : 'Sprünge'}</span>${J.length ? `<span><b>${nf(mean(J.map(j => j.h)))}</b> Schnitt</span>` : ''}${s.end ? `<span><b>${histTime(s)}</b></span>` : ''}${CHEV}</span></button>`; }).join('');
   const v = saved.filter(s => s.start < t).sort((a, b) => b.start - a.start)[0];
   return `<div class="hnone" role="status"><b>${lang}: ${t === startOfDay() ? 'noch kein Training' : 'Pause'}</b><span>${v ? `Davor trainiert am ${new Date(v.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' })}, ${nJ(jumpsOf(v).length)}` : 'Davor gibt es kein Training.'}</span></div>`;
@@ -159,7 +160,7 @@ function renderRec() {
   $('rSub').hidden = !s; if (s) { setHTML($('rSub'), `<span class="grow">${last ? 'Dein höchster Sprung' : 'Rekord bis dahin'} · ${day(s.at)}${recType || s.art === '?' ? '' : ' · ' + s.art}</span>${CHEV}`); $('rSub').dataset.ses = s.id; $('rSub').dataset.at = s.at; }
   $('rNo').hidden = !!s; $('rGrow').hidden = S.length < 2; if (S.length > 1) drawSteps(S, s);
   const T = recTop(L, recType); $('rTopT').hidden = !T.length;
-  setHTML($('rTop'), T.map((j, i) => `<button class="tl" data-ses="${j.id}" data-at="${j.at}"><span class="rno">${i + 1}</span><span class="num">${nf(j.h)}</span><small>${new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'short' })}</small></button>`).join(''));
+  setHTML($('rTop'), T.map((j, i) => `<button class="tl tn" style="--tn:${TYPE_COL[j.art]}" data-ses="${j.id}" data-at="${j.at}"><span class="rno">${i + 1}</span><span class="num">${nf(j.h)}</span><small>${new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'short' })}</small></button>`).join(''));
   setHTML($('rTiles'), recTiles(L).map(x => `<button class="tl"${x.ses ? ` data-ses="${x.ses}"${x.at ? ` data-at="${x.at}"` : ''}` : x.week ? ` data-week="${x.week}"` : ` data-month="${x.month}"`}><span class="tlb">${x.t}</span><span class="cmn"><span class="num">${x.v}</span>${x.u ? `<small>${x.u}</small>` : ''}</span><small>${x.i}</small></button>`).join(''));
   setHTML($('rTotal'), recTotals(L).map(t => `<span>${t}</span>`).join('')); renderTypes();
 }

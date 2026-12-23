@@ -2,6 +2,8 @@
 // v0.40: Bewegung und Wischen. Seit v0.41 gibt es nur vier Seiten und ein Blatt: Seiten blenden über, Blätter lassen sich herunterziehen.
 // Grundsatz: Die Seite wechselt sofort, bewegt wird nur das Bild davon. Ein zweiter Tipp wartet also nie auf eine Animation.
 const EASE = 'cubic-bezier(.22,1,.36,1)';
+// WebView vor 99 kennt roundRect nicht: eckige Striche statt Abbruch, sonst fehlt das ganze Lineal
+CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.rect(x, y, w, h); };
 
 const Nav = (() => {
   const page = () => document.querySelector('body > .page:not([hidden])');
