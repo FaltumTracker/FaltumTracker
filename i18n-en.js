@@ -276,7 +276,7 @@ self.I18N_EN = { exact: {
 'Im Training zeigt Android Zeit, Sprünge und Höhe auf dem Sperrbildschirm. Abschalten kannst du das in den Android-Einstellungen unter Benachrichtigungen.': 'During a session, Android shows time, jumps and height on the lock screen. You can turn this off in the Android settings under Notifications.', 'Anlauf': 'Approach',
 'Schr.': 'steps', 'cm Schnitt': 'cm avg', 'Rhythmus': 'Rhythm', 'ms Kontakt': 'ms contact', 'Sprungart': 'Jump type',
 'noch keine Daten': 'no data yet', '· Demo': '· Demo', 'Noch keine Trainings. Nach dem ersten Training steht es hier.': 'No sessions yet. After your first session it shows up here.',
-'Training löschen': 'Delete session', 'Löschen': 'Delete', 'Sprungtraining starten': 'Start jump training', 'Sensoren da': 'Sensors ready',
+'Training löschen': 'Delete session', 'Training gelöscht': 'Session deleted', 'Letzte Einheit zurücknehmen': 'Undo last session', 'Löschen fehlgeschlagen. Versuch es noch einmal.': 'Could not delete. Please try again.', 'Löschen': 'Delete', 'Sprungtraining starten': 'Start jump training', 'Sensoren da': 'Sensors ready',
 '1 von 2 Sensoren': '1 of 2 sensors', 'Training beenden? Ohne Sprünge wird nichts gespeichert.': 'End session? Without jumps nothing is saved.',
 'Speichern und beenden': 'Save and end', 'Dauer': 'Duration', 'pro Woche': 'per week',
 'Die Seite muss über https geöffnet werden, sonst gibt es kein Bluetooth.': 'The page must be opened over https, otherwise there is no Bluetooth.',

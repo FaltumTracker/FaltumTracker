@@ -550,11 +550,12 @@
     background: rgba(28, 58, 38, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 0 0 1px rgba(48, 209, 88, .35), 0 8px 24px rgba(0,0,0,.5); }
   .runbar[hidden] { display: none; }
   .runopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; background: none !important; padding: 4px 10px !important; min-height: 44px; text-align: left; color: var(--fg); }
-  .rdot { width: 10px; height: 10px; border-radius: 50%; background: var(--up); flex: none; animation: rpulse 1.6s ease-in-out infinite; }
-  .runbar.paused .rdot { animation: none; background: #8e8e93; }
+  .rdot { width: 10px; height: 10px; border-radius: 50%; background: var(--up); flex: none; position: relative; }
+  .rdot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--up); animation: rpulse 1.6s ease-out infinite; }   /* nur transform und opacity: das zeichnet die Grafikkarte allein */
+  .runbar.paused .rdot { background: #8e8e93; } .runbar.paused .rdot::after { display: none; }
   .runbar.paused { background: rgba(44, 44, 46, .94); box-shadow: 0 0 0 1px var(--line2), 0 8px 24px rgba(0,0,0,.5); }
-  @keyframes rpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(48,209,88,.6); } 50% { box-shadow: 0 0 0 6px rgba(48,209,88,0); } }
-  @media (prefers-reduced-motion: reduce) { .rdot { animation: none; } }
+  @keyframes rpulse { from { transform: none; opacity: .6; } to { transform: scale(2.4); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .rdot::after { display: none; } }
   .rtx { display: flex; flex-direction: column; min-width: 0; }
   .rtx b { font: 600 15px/1.2 var(--font); }
   .rtx span { font: 500 13px/1.2 var(--font); color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1206,6 +1207,8 @@
     #calD .v1 b, .cleg .v1 { background: var(--t3); } #calD .v2 b, .cleg .v2 { background: var(--fg); }
   }
   @supports not (height: 1dvh) { :root { --free: calc(100vh - var(--sat, env(safe-area-inset-top)) - var(--sab, env(safe-area-inset-bottom))); } .sheet.big { height: calc(100vh - 12px - var(--sat, env(safe-area-inset-top))); } }
+  [data-sh="ses"] .del { color: var(--down); }
+  #toast.mitk { display: flex; align-items: center; gap: 6px; padding-top: 4px; padding-bottom: 4px; padding-right: 6px; } #toast button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
   @supports not (translate: 1px) { #toast { left: 0; right: 0; margin: 0 auto; } }
 </style>
 </head>
@@ -1371,6 +1374,7 @@
       </div>
       <button id="vShare" class="wide">Als Bild teilen</button>
       <button id="btnCsv" class="tinted wide">Als CSV-Datei sichern</button>
+      <button id="vDel" class="tinted wide del">Training löschen</button>
       <p id="vProto" class="hint"></p>
     </section>
 

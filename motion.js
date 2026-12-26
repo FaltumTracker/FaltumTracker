@@ -60,15 +60,14 @@ const Nav = (() => {
         settle(el, el.style.transform, ok ? 'translateX(100%)' : 'none', v, () => { if (ok) { haptic('light'); handleBack(); } el.style.transform = ''; void el.offsetWidth; el.classList.remove('nomv'); }); } };
   });
 
-  // Blätter lassen sich herunterziehen und schließen wie beim Antippen der Fläche dahinter. Lange Blätter: nur oben anfassen
-  const pulls = (s, t) => s.scrollTop <= 0 && (s.scrollHeight <= s.clientHeight + 1 || t.clientY - s.getBoundingClientRect().top <= 72);
+  // Blätter lassen sich überall herunterziehen und schließen wie beim Antippen der Fläche dahinter. Heruntergescrollt führt der Finger erst zum Anfang zurück
+  const pulls = s => s.scrollTop <= 0;
   document.querySelectorAll('.sheetbg').forEach(bg => drag(bg, (e, t) => {
-    const s = e.target.closest('.sheet, .asheet'); if (!s || e.target.closest('input, textarea, select, canvas')) return null;
-    if (!pulls(s, t)) return null;
+    const s = e.target.closest('.sheet, .asheet'); if (!s || !pulls(s) || e.target.closest('input, textarea, select')) return null;
     return { axis: 'y', sign: 1, start: () => bg.classList.add('nomv'), move: d => { s.style.transform = `translateY(${d}px)`; bg.style.backgroundColor = `color-mix(in srgb, var(--scrim) ${Math.round(100 - Math.min(90, d / s.offsetHeight * 100))}%, transparent)`; },
       end(d, v) { const ok = d > Math.min(140, s.offsetHeight * .4) || (v > .6 && d > 24);
         settle(s, s.style.transform, ok ? 'translateY(100%)' : 'none', v, () => {
-          if (ok) bg.click();
+          if (ok) { haptic('light'); bg.click(); }
           s.style.transform = bg.style.backgroundColor = ''; void bg.offsetWidth; bg.classList.remove('nomv'); }); } };
   }));
 
@@ -79,8 +78,8 @@ const Nav = (() => {
     if (RM.matches || e.target.closest('.ruler, .tabbar, .runbar, #hWeek') || e.target === document.activeElement && e.target.matches('input, textarea')) return null;
     const box = e.target.closest('.sheet, .asheet, .full, .rp-story'); if (!box && e.target.closest('.sheetbg')) return null;
     const el = !box ? page() : box.matches('.sheet.big') ? box.querySelector(':scope > section:not([hidden])') : box; if (!el) return null;
-    const sc = box || document.scrollingElement, down = !(box && (box.matches('.rp-story') || box.closest('.sheetbg') && pulls(box, t)));   // dort schließt Herunterziehen
-    const edge = s => s > 0 ? down && sc.scrollTop <= 0 : sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1;
+    const sc = box || document.scrollingElement, down = !(box && (box.matches('.rp-story') || box.closest('.sheetbg') && pulls(box)));   // dort schließt Herunterziehen
+    const edge = s => s > 0 ? down && sc.scrollTop <= 0 : !hcShuts(box) && sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1;
     let on = 0, from = 0, last = 0;
     return { axis: 'y', move(d) {
         const s = Math.sign(d - last); if (!on && s && edge(s)) { on = s; from = last; el.style.transformOrigin = s > 0 ? '50% 0' : '50% 100%'; }

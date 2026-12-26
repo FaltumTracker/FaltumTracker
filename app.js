@@ -50,6 +50,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const setHTML = (el, html) => { if (el && el._html !== html) { el._html = html; el.innerHTML = html; } };
 
 const haptic = kind => FaltumNative.haptic && FaltumNative.haptic(kind);
+// Jeder Knopf ist zu spüren. Hat er schon selbst einen Impuls gegeben, kommt kein zweiter dazu. Der Start-Knopf hat beim Halten seinen eigenen Ablauf
+{ const gib = FaltumNative.haptic; let zuletzt = -1e9; FaltumNative.haptic = kind => { zuletzt = performance.now(); gib(kind); };
+  document.addEventListener('click', e => { if (performance.now() - zuletzt > 80 && !e.target.closest('#tabStart') && e.target.closest('button, summary, a[href], [role="button"]')) haptic('light'); }); }
 // Zahlen in [data-n] von 0 hochzählen (Home, Zusammenfassung, Statistik). Am Ende steht wieder genau der alte Text.
 function countUp(root) {
   if (!root || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -65,8 +68,10 @@ function countUp(root) {
   });
 }
 
-function toast(msg, ms = 3000) {
-  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+// knopf: [Text, Funktion], z. B. „Rückgängig“
+function toast(msg, ms = 3000, knopf = null) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block'; t.classList.toggle('mitk', !!knopf);
+  if (knopf) { const b = document.createElement('button'); b.textContent = knopf[0]; b.onclick = () => { t.style.display = 'none'; knopf[1](); }; t.append(b); }
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', ms);
 }
 function loadLS(key, fb) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fb; } catch { return fb; } }
@@ -1078,13 +1083,16 @@ async function saveCurrent() {
   try { await dbSetKV(curKey(), session); } catch { toast('Speichern fehlgeschlagen. Ist der Speicher des Handys voll?', 6000); }
 }
 
+// Im Training und im Workout, solange es vorne ist (Satz oder Pause)
+const stayAwake = () => !!session || tab === 'lab' && ['set', 'rest'].includes(window.FaltumWorkout?.phase());
+const keepAwake = () => { if (stayAwake()) { if (NATIVE || !wakeLock || wakeLock.released) requestWakeLock(); } else releaseWakeLock(); };
 async function requestWakeLock() {
-  if (NATIVE) { if (session) FaltumNative.keepScreenOn(true); return; }
-  try { if ('wakeLock' in navigator && session) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  if (NATIVE) { if (stayAwake()) FaltumNative.keepScreenOn(true); return; }
+  try { if ('wakeLock' in navigator && stayAwake()) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
 }
 function releaseWakeLock() { if (NATIVE) FaltumNative.keepScreenOn(false); try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && session) requestWakeLock();
+  if (document.visibilityState === 'visible') requestWakeLock();
   if (document.visibilityState === 'hidden') { dirty = true; saveCurrent(); }
 });
 
@@ -1660,7 +1668,15 @@ function histLine(ses) {
            sub: `${fmtDur(durOf(ses))} · ${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'} · Ø\u00a0${nf(r.avg)}\u00a0cm`, best: r.best };
 }
 async function deleteSaved(ses) {
-  await dbDelSession(ses.id); saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
+  try { await dbDelSession(ses.id); } catch { return toast('Löschen fehlgeschlagen. Versuch es noch einmal.', 5000); }
+  saved = saved.filter(s => s !== ses); allSaved = allSaved.filter(s => s !== ses);
+  trainCache = null; renderAll();
+  toast('Training gelöscht', 6000, ['Rückgängig', () => undelete(ses)]);
+}
+async function undelete(ses) {
+  try { await dbPutSession(ses); } catch { return toast('Speichern fehlgeschlagen. Ist der Speicher des Handys voll?', 6000); }
+  const neu = (a, b) => b.start - a.start; allSaved = [...allSaved, ses].sort(neu);
+  if (ses.profileId === profile?.id) saved = [...saved, ses].sort(neu);
   trainCache = null; renderAll();
 }
 
@@ -1696,6 +1712,7 @@ function switchTab(t) {
   for (const [k, id] of [['train', 'tabTrain'], ['prog', 'tabProg'], ['lab', 'tabLab'], ['rank', 'tabRank']]) $(id).hidden = k !== t;
   // v0.32: Tab-Leiste ist Navigation (aria-current), keine tablist: der Start-Knopf daneben ist kein Tab
   document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  keepAwake();
   if (hc.p) hcOpen(0);   // der Kalender klappt beim Tabwechsel zu
   if (t === 'train' && !$('idle').hidden) renderToday();
   if (t === 'prog') renderProgress();
@@ -1703,6 +1720,13 @@ function switchTab(t) {
   if (t === 'rank') { renderRank(); rankSync(); }
   if (session) { document.querySelector('.tabbar').classList.toggle('running', liveOpen && t === 'train'); renderRunBar(); }
   window.scrollTo(0, 0);
+}
+
+// Den offenen Tab noch einmal antippen: zurück an den Anfang
+function tabHome() {
+  if (tab === 'train') { if (deckAt) showCard(0); hc = { p: hc.p }; hcOpen(0); }
+  if (tab === 'lab') { labOpenNext(); renderLab(); }
+  window.scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' });
 }
 
 // ---------- Training beenden ----------
@@ -1834,7 +1858,9 @@ function trainNotice() {
   if (session) { o.ms = durOf(session); o.ask = !loadLS('ft_notice', false); saveLS('ft_notice', true); }
   FaltumNative.training(o);
 }
+let dayShown = null;   // Tag, für den die Seiten gezeichnet sind
 function renderAll(flash = false) {
+  dayShown = startOfDay();
   trainNotice();
   const rec = !!session, live = rec && liveOpen, paused = isPaused(session);
   if (live && hc.p) hcOpen(0);
@@ -3332,7 +3358,8 @@ function checkSupport() {
 
 async function init() {
   measureTextZoom(); checkSupport(); initSettings(); initOverlayFocus();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { measureTextZoom(); if (tab === 'rank') rankSync(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { measureTextZoom(); if (tab === 'rank') rankSync();
+    if (db && dayShown !== startOfDay()) { renderAll(); if (tab === 'lab') renderLab(); } } });   // am nächsten Tag wieder geöffnet: „Heute“ und „Diese Woche“ stimmen
   $('btnConnect').onclick = connectNew;
   for (const id of ['btnDemo', 'lBtnDemo', 'oDemo']) $(id).hidden = !DEMO;
   $('legalRank').hidden = !RANK_LIVE; $('legalRankWeb').hidden = RANK_LIVE;
@@ -3353,8 +3380,9 @@ async function init() {
   $('endNo').onclick = () => { $('endBg').hidden = true; };
   $('endBg').addEventListener('click', e => { if (e.target === $('endBg')) $('endBg').hidden = true; });
   $('btnCsv').onclick = () => viewed && exportCsv(viewed);
+  $('vDel').onclick = () => { const s = viewed; if (!s) return; sheetBack(); deleteSaved(s); };
   document.querySelectorAll('.tabbar button[data-tab]').forEach(b => b.onclick = () => { haptic('light');
-    if (b.dataset.tab === tab) { if (session && tab === 'train' && liveOpen) minimizeLive(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (b.dataset.tab === tab) { if (session && tab === 'train' && liveOpen) minimizeLive(); else tabHome(); return; }
     Nav.go(() => { if (session && b.dataset.tab === 'train') { liveOpen = false; renderAll(); } switchTab(b.dataset.tab); }); });
   $('runOpen').onclick = () => { haptic('light'); openLive(); };
   $('runPause').onclick = () => { haptic('medium'); if (!session) return; if (isPaused(session)) resumeSession(); else pauseSession(); renderAll(); };

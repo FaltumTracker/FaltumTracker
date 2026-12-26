@@ -223,15 +223,22 @@ function renderCal(L = realSessions()) {
   const S = cardSpan(L, v, von, bis); $('hSumT').textContent = p > 1 ? y : p ? ML[k % 12] : jetzt ? 'Diese Woche' : spanText(von, bis);
   [...$('hSums').children].forEach((b, i) => { roll(b.querySelector('.num'), S.n[i], i > 1 ? 1 : 0); b.querySelector('small').textContent = S.txt[i]; tint(b, S.dir[i]); });
 }
+// Muss die Seite selbst scrollen (große Schrift), bleibt der Finger beim Scrollen
+const hcShuts = box => !box && tab === 'train' && hc.p > 0 && document.documentElement.scrollHeight <= innerHeight + 1;
 function initCal() {
   const W = $('hWeek'), M = $('calM'), I = $('idle'), far = (d, v, n) => Math.abs(d) > n || Math.abs(v) > .5 && Math.abs(d) > 16;
   W.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; b.dataset.t ? hcPick(+b.dataset.t) : hcGo({ p: 1, k: +b.dataset.k }); };
   // Ein Finger: seitlich blättert, nach unten klappt auf (Woche, Monat, Jahr), nach oben zu
   Nav.drag(W, () => ({ axis: 'x', move(d) { M.style.transform = `translateX(${hcTurn(d < 0 ? 1 : -1) ? d : d / 4}px)`; },
     end(d, v) { const from = M.style.transform, dir = d < 0 ? 1 : -1; M.style.transform = ''; if (far(d, v, 50) && hcTurn(dir)) hcStep(dir); else if (!RM.matches) M.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: EASE }); } }));
-  Nav.drag(W, () => ({ axis: 'y', start: () => I.classList.add('nomv'),
-    move(d) { const q = Math.max(0, Math.min(2, hc.p + d / (hc.p && d > 0 ? 260 : 190))); I.style.setProperty('--p', Math.min(1, q)); I.style.setProperty('--j', Math.max(0, q - 1)); },
-    end(d, v) { I.classList.remove('nomv'); void I.offsetWidth; const p = Math.max(0, Math.min(2, hc.p + (far(d, v, 44) ? Math.sign(d) : 0))); if (p !== hc.p) haptic('light'); hcOpen(p); } }));
+  const at = d => Math.max(0, Math.min(2, hc.p + d / (hc.p && d > 0 ? 260 : 190)));   // so weit ist er bei diesem Weg offen
+  const fold = { axis: 'y', start: () => I.classList.add('nomv'),
+    move(d) { const q = at(d); I.style.setProperty('--p', Math.min(1, q)); I.style.setProperty('--j', Math.max(0, q - 1)); },
+    // weit genug: mindestens eine Stufe, sonst die, bei der der Finger losließ
+    end(d, v) { I.classList.remove('nomv'); void I.offsetWidth; const q = Math.round(at(d)), p = !far(d, v, 44) ? hc.p : d > 0 ? Math.min(2, Math.max(hc.p + 1, q)) : Math.max(0, Math.min(hc.p - 1, q)); if (p !== hc.p) haptic('light'); hcOpen(p); } };
+  Nav.drag(W, () => fold);
+  // Offen klappt er zu, sobald man irgendwo auf der Seite nach unten scrollt
+  Nav.drag($('tabTrain'), e => hcShuts() && !e.target.closest('#hWeek') ? { ...fold, sign: -1, move: d => fold.move(-d) } : null);
   const on = (id, fn) => { $(id).onclick = () => { haptic('light'); fn(); }; };
   $('calL').onclick = () => hcStep(-1); $('calR').onclick = () => hcStep(1); $('calH').onclick = () => hcGo({ p: Math.min(1, hc.p) }, 1);
   on('calJ', () => hcOpen(2)); on('calX', () => hcOpen(hc.p ? hc.p - 1 : 1)); on('hSums', () => hcOpen((hc.p + 1) % 3));   // Zahlen antippen: Woche, Monat, Jahr
@@ -333,13 +340,14 @@ function closeSheet() {
 function openSaved(ses, j = null) { viewed = ses; jumpSel = j; document.querySelectorAll('[data-sh="ses"] details').forEach(d => { d.open = false; }); openSheet('ses', !!sheet); }
 
 // Ein Training: ohne Auswahl der beste Sprung, sonst der gewählte mit Flugkurve und Sprungart
-function drawSession() {
+// nurSprung: Ein anderer Sprung ist gewählt, Vergleich und Klappen bleiben, wie sie sind
+function drawSession(nurSprung) {
   const s = viewed, J = jumpsOf(s), B = J.slice(-80), top = J.reduce((a, j) => !a || j.h > a.h ? j : a, null); if (!J.includes(jumpSel)) jumpSel = null;
   const j = jumpSel || top, t = jumpSel && typeOf(jumpSel), mx = Math.max(1, top ? top.h : 1);
   $('shT').textContent = new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }); $('shS').textContent = hhmm(s.start) + (s.end ? ' – ' + hhmm(s.end) : '') + (s.demo ? ' · Demo' : '');
   roll($('jdNum'), j ? j.h : null, 1, 300); drawLadder($('vLadder'), j ? j.h : null, top ? top.h : null, true);
   $('vSub').textContent = !j ? 'Keine Sprünge' : jumpSel ? `Sprung ${J.indexOf(j) + 1} von ${J.length}${t === '?' ? '' : ' · ' + t}` : J.length === 1 ? 'Der einzige Sprung' : `Bester von ${J.length} Sprüngen`;
-  const cmp = cardList().find(k => k.id === s.id); $('vCmp').hidden = !cmp || cmp.d == null; $('vCmp').style.visibility = jumpSel ? 'hidden' : '';   // Platz bleibt, sonst rutschen die Säulen unter dem Finger weg
+  const cmp = !nurSprung && cardList().find(k => k.id === s.id); if (!nurSprung) $('vCmp').hidden = !cmp || cmp.d == null; $('vCmp').style.visibility = jumpSel ? 'hidden' : '';   // Platz bleibt, sonst rutschen die Säulen unter dem Finger weg
   if (cmp && cmp.d != null) setHTML($('vCmp'), dpill(cmp.d, { pb: cmp.pb, tol: cmp.pb ? .05 : .5 }) + `<span class="one">${cmp.dt}</span>`);
   $('vCard').hidden = !J.length; $('vJump').hidden = !jumpSel; $('vShare').hidden = !j; $('vProto').hidden = !j;
   $('vColT').textContent = jumpSel ? `${nf(j.flight, 0)} ms in der Luft` : 'Alle Sprünge'; $('vColH').hidden = !!jumpSel;
@@ -349,9 +357,10 @@ function drawSession() {
   for (const [a, v] of [['valuemin', 1], ['valuemax', B.length], ['valuenow', k + 1 || B.indexOf(top) + 1], ['valuetext', j ? nf(j.h) + ' cm' : '']]) c.setAttribute('aria-' + a, v);
   setHTML($('legend'), [...TYPES, '?'].filter(t => B.some(x => typeOf(x) === t)).map(t => `<span><i style="background:${TYPE_COL[t]}"></i>${t === '?' ? 'unbekannt' : t}</span>`).join(''));
   if (jumpSel) renderJump(jumpSel);
+  if (nurSprung) return;
   renderStats(s); renderTypeTable(s); renderInsight(s); renderCharts(s); renderJumpRows(s);
 }
-function pickJump(j) { if (j === jumpSel) return; jumpSel = j; haptic('light'); drawSession(); }
+function pickJump(j) { if (j === jumpSel) return; jumpSel = j; haptic('light'); drawSession(true); }
 const openJump = j => { pickJump(j); $('shBox').scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' }); };
 
 // ---------- Verdrahtung, einmal beim Start (app.js init) ----------

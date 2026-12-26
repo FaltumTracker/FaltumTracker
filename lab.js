@@ -165,7 +165,7 @@
     const p = prog(), n = p ? total(p) : 0, d = p ? doneN(p) : 0;
     const row = (id, k, t, sub, right) => `<button class="lp${(p ? p.id : 'frei') === id ? ' on' : ''}" data-prog="${id}" aria-pressed="${(p ? p.id : 'frei') === id}"><span class="lpi">${move(k)}</span><span class="grow"><b>${esc(t)}</b><small>${sub}</small></span><small>${right}</small></button>`;
     const week = w => `<div class="lwk"><span${Math.floor(d / p.pw) === w ? ' class="on"' : ''}>Woche ${w + 1}</span>${Array.from({ length: p.pw }, (_, j) => { const i = w * p.pw + j, u = i % p.s.length; return `<button data-unit="${u}" class="${i < d ? 'ok' : i === d ? 'on' : ''}">${i < d ? OK + '<span class="vh">erledigt</span>' : ''}<span>${esc(p.s[u].t)}</span></button>`; }).join('')}</div>`;
-    return (n && !locked(p) ? `<h3>${esc(p.t)}</h3><section class="otile lplan">${Array.from({ length: p.w }, (_, w) => week(w)).join('')}${d < n ? '<button class="wide tinted" data-act="done">Einheit als erledigt eintragen</button>' : ''}</section><h3>Programm wechseln</h3>` : '') +
+    return (n && !locked(p) ? `<h3>${esc(p.t)}</h3><section class="otile lplan">${Array.from({ length: p.w }, (_, w) => week(w)).join('')}${d < n ? '<button class="wide tinted" data-act="done">Einheit als erledigt eintragen</button>' : ''}${d ? '<button class="wide tinted" data-act="undone">Letzte Einheit zurücknehmen</button>' : ''}</section><h3>Programm wechseln</h3>` : '') +
       `<div class="group">${PROG.filter(x => payDemo() || x.free).map(x => { const n = total(x), d = Math.min(doneN(x), n); return row(x.id, x.x, x.t, x.w ? `<span>${x.w} Wochen</span>, <span>${x.pw}× pro Woche</span>` : `${x.s[0].min} min`, locked(x) ? `Plus${LOCK}<span class="vh">gesperrt</span>` : d ? `${d} von ${n}` : ''); }).join('')}${row('frei', 'box', 'Freies Workout', 'Einzelne Übungen ohne Plan', '')}</div>` +
       (plus() ? '<div class="otile plusrow"><span class="grow"><b>Plus aktiv</b><small>In der Demo wird nichts abgerechnet.</small></span><button class="tinted small" data-act="unplus">Beenden</button></div>' : '');
   }
@@ -217,6 +217,7 @@
     else if (d.act === 'unplus') { st.plus = false; save(); }
     else if (d.act === 'restore') { alert(plus() ? 'Plus ist schon aktiv (Demo).' : 'In der Demo gibt es keine Käufe zum Wiederherstellen.'); return; }
     else if (d.act === 'done') { if (st.ab) delete st.ab[abKey(p)]; (st.done[p.id] = st.done[p.id] || []).push(Date.now()); st.last = pick = p.id; unit = exAt = null; save(); hap('success'); }
+    else if (d.act === 'undone') { if (st.ab) delete st.ab[abKey(p)]; st.done[p.id].pop(); st.last = pick = p.id; unit = exAt = null; save(); }
     else return;
     if (d.act !== 'done' && d.act !== 'buy') hap('light');
     if (sheet) closeSheet();
@@ -226,11 +227,11 @@
   // Inhalt der Blätter „JumpersLab Plus“ und „Hinweise“
   window.labSheet = k => { const el = $(k + 'Body'); el.innerHTML = k === 'plus' ? pay() : k === 'prog' ? programs() : notes(); };
   // Zurück-Taste: im Satz passiert nichts, sonst schließt sie das Workout. true = erledigt
-  window.labBack = () => { if (view !== 'run') return false; if (W() && W().phase() === 'set') return true; W() && W().close(); view = 'home'; Nav.go(render); return true; };
+  window.labBack = () => { if (view !== 'run') return false; if (W() && W().phase() === 'set') { hap('medium'); return true; } W() && W().close(); view = 'home'; Nav.go(render); return true; };
   window.renderLab = render;
   // Workout (workout.js): Anzeige neu bauen, Ergebnis speichern, nach „Fertig“ zurück
   window.renderLabWorkout = () => { if (view === 'run') render(); };
-  window.labSaveWorkout = w => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); const p = PROG.find(x => x.id === w.ctx); if (p) check(p, w.ex, true); else save(); };   // alle Sätze gemacht: abgehakt
+  window.labSaveWorkout = (w, ganz = true) => { (st.wo = st.wo || []).push(w); if (st.wo.length > 500) st.wo = st.wo.slice(-500); const p = ganz && PROG.find(x => x.id === w.ctx); if (p) check(p, w.ex, true); else save(); };   // alle Sätze gemacht: abgehakt
   window.labWorkoutClosed = () => { view = 'home'; Nav.go(render); };
   window.labWorkouts = () => (st.wo || []).slice();
   window.labNext = () => { const nx = nextUp(), v = full(nx.p), f = v && folge(nx.p);

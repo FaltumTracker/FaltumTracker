@@ -61,7 +61,7 @@
     if (wo.mode === 'tilt') { stream(true); keepT = setInterval(keepStream, 2000); }
     if (liveSensors().some(s => s.demo)) demoSet();
     clearInterval(tickT); tickT = setInterval(tick, 250);
-    hap('medium'); draw();
+    wach(); hap('medium'); draw();
   }
 
   // Firmware schaltet den Strom bei Verbindungsabbruch aus: nach dem Wiederverbinden neu anschalten
@@ -87,19 +87,25 @@
 
   function finish() {
     clearInterval(tickT); tickT = null;
-    wo.phase = 'done';
-    const r = result(wo);
-    wo.res = r;
+    wo.phase = 'done'; wach();
+    wo.res = result(wo);
+    speichere(true);
+  }
+  // ganz: alle Sätze gemacht, die Übung gilt als erledigt
+  function speichere(ganz) {
+    const r = wo.res || result(wo);
     window.labSaveWorkout && window.labSaveWorkout({ at: wo.at, ex: wo.key, ctx: wo.ctx && wo.ctx.prog || null, mode: wo.mode,
       sets: wo.sets.map(s => ({ n: s.n, dur: s.t1 - s.t0, load: Math.round(s.load), reps: s.reps.map(x => [x.t - s.t0, x.h ?? null, x.ct ?? null]) })),
-      load: Math.round(r.load) });
+      load: Math.round(r.load) }, ganz);
   }
+  const wach = () => { if (typeof keepAwake === 'function') keepAwake(); };   // Bildschirm bleibt in Satz und Pause an
 
   function close(silent) {
     clearInterval(tickT); clearInterval(keepT); tickT = keepT = null;
     demoStop();
     if (wo && wo.phase === 'set' && wo.mode === 'tilt') stream(false);
-    wo = null;
+    if (wo && wo.phase !== 'done' && wo.sets.length) speichere(false);   // früher aufgehört: die gemachten Sätze zählen trotzdem
+    wo = null; wach();
     if (!silent) draw();
   }
 

@@ -152,13 +152,15 @@ function openDayOf(t) {
 
 // ---------- Blatt Rekorde ----------
 let recAt = null;   // gewählte Stufe im Verlauf, null = der Rekord von heute
-function renderRec() {
+// nurStufe: nur im Verlauf weitergefahren, Kacheln und Summen bleiben
+function renderRec(nurStufe) {
   const L = realSessions(), none = !pgJumps(L).length; $('recNone').hidden = !none; $('recAll').hidden = none; if (none) return;
   const S = recSteps(L, recType), s = S[recAt] || S[S.length - 1], last = !s || s === S[S.length - 1], day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
   document.querySelectorAll('#rChips button').forEach(b => b.setAttribute('aria-selected', String((b.dataset.a || null) === recType)));
   roll($('rNum'), s ? s.h : null, 1, 300); drawLadder($('rLadder'), s ? s.h : null, s ? S[S.length - 1].h : null, true);
   $('rSub').hidden = !s; if (s) { setHTML($('rSub'), `<span class="grow">${last ? 'Dein höchster Sprung' : 'Rekord bis dahin'} · ${day(s.at)}${recType || s.art === '?' ? '' : ' · ' + s.art}</span>${CHEV}`); $('rSub').dataset.ses = s.id; $('rSub').dataset.at = s.at; }
   $('rNo').hidden = !!s; $('rGrow').hidden = S.length < 2; if (S.length > 1) drawSteps(S, s);
+  if (nurStufe) return;
   const T = recTop(L, recType); $('rTopT').hidden = !T.length;
   setHTML($('rTop'), T.map((j, i) => `<button class="tl tn" style="--tn:${TYPE_COL[j.art]}" data-ses="${j.id}" data-at="${j.at}"><span class="rno">${i + 1}</span><span class="num">${nf(j.h)}</span><small>${new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'short' })}</small></button>`).join(''));
   setHTML($('rTiles'), recTiles(L).map(x => `<button class="tl"${x.ses ? ` data-ses="${x.ses}"${x.at ? ` data-at="${x.at}"` : ''}` : x.week ? ` data-week="${x.week}"` : ` data-month="${x.month}"`}><span class="tlb">${x.t}</span><span class="cmn"><span class="num">${x.v}</span>${x.u ? `<small>${x.u}</small>` : ''}</span><small>${x.i}</small></button>`).join(''));
@@ -172,7 +174,7 @@ function drawSteps(S, s) {
   el.setAttribute('aria-valuemax', S.length); el.setAttribute('aria-valuenow', S.indexOf(s) + 1); el.setAttribute('aria-valuetext', `${nf(s.h)} cm, ${new Date(s.at).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' })}`);
   setHTML(el, `<svg width="${W}" height="${H}" aria-hidden="true"><path d="M${S.map((q, i) => (i ? `H${q.x.toFixed(1)}V${Y(q.h).toFixed(1)}` : `${q.x.toFixed(1)} ${Y(q.h).toFixed(1)}`)).join('')}H${W - 6}"/>${S.map(q => `<circle cx="${q.x.toFixed(1)}" cy="${Y(q.h).toFixed(1)}" r="${q === s ? 6 : S.length > 12 ? 1.5 : 3.5}"${q === s ? ' class="on"' : ''}/>`).join('')}<text x="6" y="${H - 3}">${new Date(t0).toLocaleDateString(LOC, { month: 'short', year: 'numeric' })}</text><text x="${W - 6}" y="${H - 3}" text-anchor="end">heute</text></svg>`);
 }
-function pickStep(i) { const S = $('rLine')._S; if (!S || !S[i] || i === (recAt ?? S.length - 1)) return; recAt = i; haptic('light'); renderRec(); }
+function pickStep(i) { const S = $('rLine')._S; if (!S || !S[i] || i === (recAt ?? S.length - 1)) return; recAt = i; haptic('light'); renderRec(true); }
 
 // ---------- Verdrahtung, einmal beim Start (app.js init) ----------
 function initHist() {

@@ -192,5 +192,4 @@ function feelHtml(ses) {
 async function feelSet(ses, k, v) {
   ses.feel = Object.assign({}, ses.feel, { [k]: v, at: Date.now() });
   try { await dbPutSession(ses); } catch {}
-  haptic('light');
 }
