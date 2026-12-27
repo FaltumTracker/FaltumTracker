@@ -98,7 +98,8 @@
   N.shareText = (text, title) => share({ title: title || 'Faltum', text, dialogTitle: title || 'Teilen' });
 
   // ---------------- Zurück-Taste ----------------
-  N.onBack = handler => call('App', 'addListener', 'backButton', handler).catch(() => {});
+  // Nur Android: MainActivity ruft faltumBack(0 bis 1) während der Geste, null beim Abbruch, 'los' zum Zurückgehen
+  N.onBack = (peek, back) => { window.faltumBack = x => x === 'los' ? back() : peek(x); };
   N.minimize = () => call('App', 'minimizeApp').catch(() => {});
 
   // ---------------- Bluetooth ----------------

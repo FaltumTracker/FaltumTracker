@@ -3,18 +3,31 @@
 // Braucht app.js und progress.js.
 
 // ---------- Rechnen ----------
-// Eine Karte je Training, neuestes zuerst. Verglichen wird mit dem Bestwert davor, sonst mit dem Training davor.
+// Unterschied zweier Höhen, wie sie dastehen: 45,7 und 47,3 ergeben 1,6, auch wenn es ungerundet 1,54 sind
+const cmDiff = (a, b) => (Math.round(a * 10) - Math.round(b * 10)) / 10;
+// Eine Karte je Training, neuestes zuerst. Verglichen wird mit dem Bestwert davor, sonst mit dem letzten Training der gleichen Art, sonst mit dem Training davor.
+// mit: das Training, mit dem verglichen wird
 function cardList(list = realSessions()) {
   const L = list.filter(s => jumpsOf(s).length).sort((a, b) => b.start - a.start), top = L.map(s => Math.max(...jumpsOf(s).map(j => j.h)));
   const max = []; for (let i = L.length - 1; i >= 0; i--) max[i] = Math.max(top[i], max[i + 1] ?? 0);   // Bestwert von diesem Training an rückwärts
   return L.map((s, i) => {
     let v = i + 1; while (v < L.length && L[v].start === s.start) v++;   // das Training davor
-    const J = jumpsOf(s), h = top[i], alt = max[v] ?? null, pt = top[v] ?? null;
+    const J = jumpsOf(s), h = top[i], alt = max[v] ?? null, art = KIND_ZU[s.kind] ? L.findIndex((x, n) => n >= v && x.kind === s.kind) : -1, q = art < 0 ? v : art, pt = top[q] ?? null;
     const min = Math.round(durOf(s) / 60000), time = !s.end ? '' : min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} h`;
     const pb = alt != null && h > alt;
-    return { id: s.id, t: s.start, h, best: Math.max(h, alt ?? 0), sub: [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, `Schnitt ${nf(mean(J.map(j => j.h)))} cm`, time].filter(Boolean).join(' · '),
-      d: alt == null ? null : pb ? h - alt : h - pt, pb, dt: alt == null ? '' : pb ? `neuer Bestwert · vorher ${nf(alt)} cm` : `zum Training davor (${nf(pt)} cm)` };
+    return { id: s.id, t: s.start, kind: s.kind || '', h, best: Math.max(h, alt ?? 0), sub: [`${J.length} ${J.length === 1 ? 'Sprung' : 'Sprünge'}`, `Schnitt ${nf(mean(J.map(j => j.h)))} cm`, time].filter(Boolean).join(' · '),
+      d: alt == null ? null : cmDiff(h, pb ? alt : pt), pb, dt: alt == null ? '' : pb ? `neuer Bestwert · vorher ${nf(alt)} cm` : `${art < 0 ? 'zum Training' : KIND_ZU[s.kind]} davor (${nf(pt)} cm)`, mit: alt == null ? null : L[pb ? top.indexOf(alt, v) : q].id };
   });
+}
+
+// Zwei Trainings nebeneinander: Wert in a, Wert in b, Unterschied. Farbe nur, wo mehr eindeutig besser ist.
+function sesCompare(a, b) {
+  const A = analyze(a), B = analyze(b), min = s => Math.max(1, Math.round(durOf(s) / 60000));
+  const rund = (v, d) => Math.round(v * 10 ** d) / 10 ** d;   // aus den gerundeten Werten, sonst passt der Unterschied nicht zu dem, was dasteht
+  const row = (l, u, x, y, d, tol) => { const z = !Number.isFinite(x) || !Number.isFinite(y) ? null : rund(rund(x, d) - rund(y, d), d);
+    return { l, u, a: nf(x, d), b: nf(y, d), t: z == null ? '' : z ? (z > 0 ? '+' : '−') + nf(Math.abs(z), d) : 'gleich', dir: tol && z != null ? dirOf(z, tol) : 0 }; };
+  return [row('Bester', 'cm', A.best, B.best, 1, .5), row('Schnitt', 'cm', A.avg, B.avg, 1, .5), row('Explosivität', 'RSI', A.rsi, B.rsi, 2, .05), row('Bodenkontakt', 'ms', A.contact, B.contact, 0),
+    row('Sprünge', '', A.n, B.n, 0), row('Dauer', 'min', min(a), min(b), 0), row('Belastung', 'g', A.load, B.load, 0)];
 }
 
 // Zeitraum a bis b im Kalender gegen den davor (ab v): Zahlen, kleine Zeile, Richtung von Trainings, Sprüngen und Bester.
@@ -120,7 +133,7 @@ function renderToday() {
   $('hHello').textContent = greeting();
   renderMotiv(L);
   deck = cardList(L); deckAt = Math.min(deckAt, deck.length); deckN = Math.min(deck.length, Math.max(8, deck.filter(k => k.t >= startOfWeek()).length));
-  const key = JSON.stringify([deck, L.length]); if (key !== deckKey) { if (!deckKey || deck[0]?.id !== JSON.parse(deckKey)[0][0]?.id) { deckAt = 0; hc = { p: hc.p }; } deckKey = key; drawDeck(L.length); }
+  const key = JSON.stringify([deck, L.length, jumpGoal()]); if (key !== deckKey) { if (!deckKey || deck[0]?.id !== JSON.parse(deckKey)[0][0]?.id) { deckAt = 0; hc = { p: hc.p }; } deckKey = key; drawDeck(L.length); }
   renderCal(L); renderNext(); renderArt(L);
   // Ist eine Sicherung fällig: Punkt an den Initialen und ein Wort in der Zeile „Daten und Sicherung“
   const b = backupState(), due = !!(L.length && b.due);
@@ -138,25 +151,31 @@ function cardHtml(i) {
   const k = deck[i], total = realSessions().length;
   if (!k) return total ? `<div class="sn mid"><span class="num">${total}</span><b>Alle Trainings</b><span>Kalender, Liste und Serie</span></div>`
     : `<div class="sn mid"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 12C9 8 9 5 10.5 2.2M12 12c5 .2 8-1.200 9.500-3.700M12 12c-2 4.500-5 6.300-8 6.200M3 8.200C7 6.500 11 7.200 14 9.800M15.600 21.300c.6-4.200-.5-7.600-3.600-9.300M20.700 16.300c-3.200 2.600-7.200 3-10.600 1.300"/></svg><b>Noch kein Training</b><span>Tippe auf die Karte oder unten rechts auf den Start-Knopf.</span></div>`;
-  return `<div class="sn"><b>${dayLong(k.t)}</b><span class="one bl">${bestLine(k)}</span><div class="sm"><span class="cmn"><span class="num">${nf(k.h)}</span><small>cm</small></span><div class="ladder" aria-hidden="true"></div></div>` +
+  return `<div class="sn"><b class="one">${dayLong(k.t)}${k.kind ? `<i> · ${k.kind}</i>` : ''}</b><span class="one bl">${bestLine(k)}</span><div class="sm"><span class="cmn"><span class="num">${nf(k.h)}</span><small>cm</small></span><div class="ladder" aria-hidden="true"></div></div>` +
     (k.d == null ? '' : `<div class="sd1">${dpill(k.d, { pb: k.pb, tol: k.pb ? .05 : .5 })}<span class="one">${k.dt}</span></div>`) + `<div class="one">${k.sub}</div></div>`;
 }
 function drawDeck() { $('hStack').innerHTML = ''; layDeck(); }
+// dx < 0: Die oberste Karte folgt dem Finger, darunter liegt die ältere. dx > 0: Die neuere kommt von links zurück und legt sich darauf.
 function layDeck(dx = 0) {
+  const rein = dx > 0 && deckAt ? cardBefore(deckAt) : -1; if (dx > 0) dx = rein < 0 ? dx / 4 : dx;
   const S = $('hStack'), n = deck.length + 1, top = [deckAt]; while (top.length < Math.min(4, n)) { const i = cardAfter(top[top.length - 1]); if (top.includes(i)) break; top.push(i); }
+  if (rein >= 0 && !top.includes(rein)) top.push(rein);
   const C = new Map([...S.children].map(c => [+c.dataset.i, c]));
   for (const [i, c] of C) if (!top.includes(i) && !c.classList.contains('fly')) { c.remove(); C.delete(i); }
   for (const i of top) if (!C.has(i)) { const k = deck[i], c = document.createElement('div'); c.className = 'c' + (k ? tnCls(k.d == null ? 0 : dirOf(k.d, k.pb ? .05 : .5)) : ''); c.dataset.i = i; c.innerHTML = cardHtml(i); S.append(c); if (k) drawLadder(c.querySelector('.ladder'), k.h, k.best, false); C.set(i, c); }
-  for (const [i, c] of C) { const q = top.includes(i) ? top.indexOf(i) : 4, t = Math.min(q, 3), x = q ? 0 : dx;
-    c.style.cssText = `z-index:${5 - q};transform:translate(${x}px,${8 * Math.min(t, 2)}px) rotate(${x / 34}deg) scale(${1 - .055 * t});opacity:${t === 3 ? 0 : 1};--in:${q === 0 ? 1 : q === 1 ? Math.min(1, Math.abs(dx) / 90) : 0};--lift:${t * 5}%`; }
+  for (const [i, c] of C) { const r = i === rein, q = r ? 0 : top.includes(i) ? top.indexOf(i) : 4, t = Math.min(q, 3), x = r ? Math.min(0, dx - S.clientWidth - 24) : q || rein >= 0 ? 0 : dx;
+    if (r && c.classList.contains('fly')) { c.getAnimations().forEach(a => a.cancel()); c.classList.remove('fly'); }   // gerade weggewischt und schon zurückgeholt
+    c.style.cssText = `z-index:${r ? 6 : 5 - q};transform:translate(${x}px,${8 * Math.min(t, 2)}px) rotate(${x / 34}deg) scale(${1 - .055 * t});opacity:${t === 3 ? 0 : 1};--in:${q === 0 ? 1 : q === 1 && rein < 0 ? Math.min(1, Math.abs(dx) / 90) : 0};--lift:${t * 5}%`; }
   const k = deck[deckAt];
-  S.setAttribute('aria-label', k ? [dayLong(k.t), `Bester ${nf(k.h)} cm`, k.best > k.h ? `Bestwert bis dahin ${nf(k.best)} cm` : '', k.dt, k.sub].filter(Boolean).join(', ') : deck.length ? 'Alle Trainings. Kalender, Liste und Serie' : 'Noch kein Training, Training starten');
+  S.setAttribute('aria-label', k ? [dayLong(k.t), k.kind, `Bester ${nf(k.h)} cm`, k.best > k.h ? `Bestwert bis dahin ${nf(k.best)} cm` : '', k.dt, k.sub].filter(Boolean).join(', ') : deck.length ? 'Alle Trainings. Kalender, Liste und Serie' : 'Noch kein Training, Training starten');
 }
 const topCard = () => $('hStack').querySelector(`[data-i="${deckAt}"]`);
 // Legt Karte i nach oben, ohne den Kalender zu bewegen. Nur die nächste rückt sichtbar nach, alles andere blendet über.
-function showCard(i) { if (i === deckAt) return; const next = i === cardAfter(deckAt); deckAt = i; layDeck(); if (!next) Nav.fade(topCard()); }
+function showCard(i) { if (i === deckAt) return; const next = i === cardAfter(deckAt) || i === cardBefore(deckAt) && $('hStack').querySelector(`[data-i="${i}"]`); deckAt = i; layDeck(); if (!next) Nav.fade(topCard()); }
 function flip(to) { showCard((to + deck.length + 1) % (deck.length + 1)); hcFollow(); }
+// r < 0: weiter zur älteren Karte, r > 0: zurück zur neueren
 function throwCard(r) {
+  if (r > 0) { haptic('light'); $('hStack').classList.remove('nomv'); return flip(cardBefore(deckAt)); }
   const c = topCard(), from = c.style.transform, to = cardAfter(deckAt);
   haptic('light'); $('hStack').classList.remove('nomv'); if (to === deckAt) return layDeck(); if (!RM.matches) c.classList.add('fly');   // liegt danach ganz hinten, bewegt wird nur das Bild
   flip(to); if (RM.matches) return;
@@ -306,6 +325,7 @@ const markRange = () => document.querySelectorAll('.rng button').forEach(b => b.
 let sheet = null, sheetFrom = [], jumpSel = null;
 const SHEETS = {
   ses: { draw: drawSession },
+  cmp: { t: 'Vergleich', draw: drawCompare },
   list: { t: 'Trainings', draw() { renderHist(); } },
   dev: { t: 'Sprunghöhe', draw() { const L = realSessions(); setHTML($('devSay'), pgSay(L)); renderTrend(); renderTrends(); setHTML($('devMon'), pgMonthTable(L)); } },
   load: { t: 'Belastung', draw() { setHTML($('loadBody'), pgLoadPage(realSessions())); } },
@@ -320,7 +340,7 @@ const SHEETS = {
 function drawSheet() { markRange(); if (SHEETS[sheet].t) { $('shT').textContent = SHEETS[sheet].t; $('shS').textContent = ''; } SHEETS[sheet].draw(); }
 function openSheet(name, deeper = false) {
   const box = $('shBox');
-  if (deeper && sheet) sheetFrom.push({ name: sheet, y: box.scrollTop }); else sheetFrom = [];
+  if (deeper && sheet) sheetFrom.push({ name: sheet, y: box.scrollTop, ses: viewed, j: jumpSel }); else sheetFrom = [];
   if (name === 'list') resetHist(); if (name === 'rec') recAt = null;
   if (name === 'load') pgWeekOff = pgJumps(realSessions().filter(s => s.start >= startOfWeek())).length ? 0 : 1;   // ohne Sprung in dieser Woche die letzte, wie auf der Karte
   showSheet(name); box.scrollTop = 0; Nav.grow(box);
@@ -331,7 +351,7 @@ function showSheet(name) {
   document.querySelectorAll('#shBox > section').forEach(s => { s.hidden = s.dataset.sh !== name; if (was && !s.hidden) Nav.fade(s); });
   drawSheet();
 }
-function sheetBack() { const f = sheetFrom.pop(); if (!f) return closeSheet(); showSheet(f.name); $('shBox').scrollTop = f.y; }
+function sheetBack() { const f = sheetFrom.pop(); if (!f) return closeSheet(); if (f.name === 'ses') { viewed = f.ses; jumpSel = f.j; } showSheet(f.name); $('shBox').scrollTop = f.y; }
 function closeSheet() {
   if (!sheet) return;
   if ($('sh').contains(document.activeElement)) document.activeElement.blur();   // ein offenes Eingabefeld speichert beim Verlassen
@@ -344,11 +364,12 @@ function openSaved(ses, j = null) { viewed = ses; jumpSel = j; document.querySel
 function drawSession(nurSprung) {
   const s = viewed, J = jumpsOf(s), B = J.slice(-80), top = J.reduce((a, j) => !a || j.h > a.h ? j : a, null); if (!J.includes(jumpSel)) jumpSel = null;
   const j = jumpSel || top, t = jumpSel && typeOf(jumpSel), mx = Math.max(1, top ? top.h : 1);
-  $('shT').textContent = new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }); $('shS').textContent = hhmm(s.start) + (s.end ? ' – ' + hhmm(s.end) : '') + (s.demo ? ' · Demo' : '');
+  $('shT').textContent = new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }); $('shS').textContent = hhmm(s.start) + (s.end ? ' – ' + hhmm(s.end) : '') + (s.demo ? ' · Demo' : '') + (s.kind ? ' · ' + s.kind : '');
   roll($('jdNum'), j ? j.h : null, 1, 300); drawLadder($('vLadder'), j ? j.h : null, top ? top.h : null, true);
   $('vSub').textContent = !j ? 'Keine Sprünge' : jumpSel ? `Sprung ${J.indexOf(j) + 1} von ${J.length}${t === '?' ? '' : ' · ' + t}` : J.length === 1 ? 'Der einzige Sprung' : `Bester von ${J.length} Sprüngen`;
   const cmp = !nurSprung && cardList().find(k => k.id === s.id); if (!nurSprung) $('vCmp').hidden = !cmp || cmp.d == null; $('vCmp').style.visibility = jumpSel ? 'hidden' : '';   // Platz bleibt, sonst rutschen die Säulen unter dem Finger weg
-  if (cmp && cmp.d != null) setHTML($('vCmp'), dpill(cmp.d, { pb: cmp.pb, tol: cmp.pb ? .05 : .5 }) + `<span class="one">${cmp.dt}</span>`);
+  if (cmp && cmp.d != null) setHTML($('vCmp'), dpill(cmp.d, { pb: cmp.pb, tol: cmp.pb ? .05 : .5 }) + `<span class="one">${cmp.dt}</span>${CHEV}`); if (!nurSprung) drawSession.mit = cmp && cmp.mit;
+  $('vShare').textContent = jumpSel ? 'Sprung als Bild teilen' : 'Training als Bild teilen';
   $('vCard').hidden = !J.length; $('vJump').hidden = !jumpSel; $('vShare').hidden = !j; $('vProto').hidden = !j;
   $('vColT').textContent = jumpSel ? `${nf(j.flight, 0)} ms in der Luft` : 'Alle Sprünge'; $('vColH').hidden = !!jumpSel;
   const c = $('vCols'), k = B.indexOf(jumpSel);
@@ -358,10 +379,24 @@ function drawSession(nurSprung) {
   setHTML($('legend'), [...TYPES, '?'].filter(t => B.some(x => typeOf(x) === t)).map(t => `<span><i style="background:${TYPE_COL[t]}"></i>${t === '?' ? 'unbekannt' : t}</span>`).join(''));
   if (jumpSel) renderJump(jumpSel);
   if (nurSprung) return;
+  setHTML($('vKind'), KINDS.map(k => `<button data-k="${k}" aria-pressed="${s.kind === k}">${k}</button>`).join('')); if (document.activeElement !== $('vNote')) $('vNote').value = s.note || '';
   renderStats(s); renderTypeTable(s); renderInsight(s); renderCharts(s); renderJumpRows(s);
 }
 function pickJump(j) { if (j === jumpSel) return; jumpSel = j; haptic('light'); drawSession(true); }
 const openJump = j => { pickJump(j); $('shBox').scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' }); };
+
+// Zwei Trainings nebeneinander. Links das geöffnete, rechts wählt man ein anderes.
+let cmpA = null, cmpB = null;
+function openCompare(a, b) { if (!b) return; cmpA = a; cmpB = b; haptic('light'); openSheet('cmp', true); }
+function drawCompare() {
+  const day = s => new Date(s.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }), a = cmpA, b = cmpB, best = Math.max(bestOf(a), bestOf(b));
+  const kopf = (s, id, wahl) => `<${wahl ? 'label' : 'div'} class="otile"><span class="tlb">${day(s)}${wahl ? '<i class="car"></i>' : ''}</span><small>${s.kind || (s.demo ? 'Demo' : hhmm(s.start))}</small><span class="cmn"><b class="num">${nf(bestOf(s))}</b><small>cm</small></span><span id="${id}" class="ladder" aria-hidden="true"></span>${wahl || ''}</${wahl ? 'label' : 'div'}>`;
+  const L = saved.filter(s => s !== a && jumpsOf(s).length).map(s => `<option value="${s.id}"${s === b ? ' selected' : ''}>${day(s)}${s.kind ? ' · ' + s.kind : ''} · ${nf(bestOf(s))} cm</option>`).join('');
+  $('cmpBody').innerHTML = `<div class="row2 cmps">${kopf(a, 'cLa')}${kopf(b, 'cLb', `<select id="cmpSel" aria-label="Vergleichen mit">${L}</select>`)}</div><div class="otile ctab">` +
+    sesCompare(a, b).map(r => `<div><span>${r.l}${r.u ? ` <small>${r.u}</small>` : ''}</span><b>${r.a}</b><b>${r.b}</b><span class="${trCls(r.dir)}">${r.t}</span></div>`).join('') + '</div><p class="hint">Rechts steht der Unterschied. Bei Kontakt, Umfang und Belastung gibt es keine Farbe, weil mehr nicht automatisch besser ist.</p>';
+  drawLadder($('cLa'), bestOf(a), best, false); drawLadder($('cLb'), bestOf(b), best, false);
+  $('cmpSel').onchange = e => { cmpB = saved.find(s => s.id === +e.target.value) || cmpB; haptic('light'); drawCompare(); };
+}
 
 // ---------- Verdrahtung, einmal beim Start (app.js init) ----------
 function initCards() {
@@ -369,7 +404,7 @@ function initCards() {
   initCal();
   S.onclick = () => { if (Math.abs(md) < 6) openDeck(); };
   S.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDeck(); } else if (deck.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); flip(e.key === 'ArrowRight' ? cardAfter(deckAt) : cardBefore(deckAt)); } };
-  const letGo = (d, v) => { if (Math.abs(d) > 80 || Math.abs(v) > .5) return throwCard(d + v * 100 > 0 ? 1 : -1); S.classList.remove('nomv'); layDeck(); };
+  const letGo = (d, v) => { const r = d + v * 100 > 0 ? 1 : -1; if ((Math.abs(d) > 80 || Math.abs(v) > .5) && r * d > 0 && (r < 0 || deckAt)) return throwCard(r); S.classList.remove('nomv'); layDeck(d > 0 ? .01 : 0); };   // .01: Die halb hereingezogene Karte gleitet wieder hinaus
   Nav.drag(S, () => deck.length ? { axis: 'x', start: () => S.classList.add('nomv'), move: layDeck, end: letGo } : null);
   // Web-Demo am Rechner: ziehen mit der Maus
   S.onpointerdown = e => { md = 0; mx = e.pointerType === 'mouse' && deck.length ? e.clientX : null; };
@@ -385,7 +420,10 @@ function initCards() {
   V.onkeydown = e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key], B = shown(), i = B.indexOf(jumpSel); if (!d) return; e.preventDefault(); const j = B[i < 0 && d < 0 ? B.length - 1 : i + d]; if (j) pickJump(j); };
   $('vHero').onclick = () => { if (jumpSel) pickJump(null); };
   $('vArt').onchange = e => setLabel(viewed, jumpSel, e.target.value);
-  $('vShare').onclick = () => openShare(jumpSel || jumpsOf(viewed).reduce((a, j) => !a || j.h > a.h ? j : a, null));
+  $('vShare').onclick = () => jumpSel ? openShare(jumpSel) : shareSession(viewed);
+  $('vCmp').onclick = () => openCompare(viewed, saved.find(s => s.id === drawSession.mit));
+  $('vKind').onclick = e => { const b = e.target.closest('button'); if (b) { haptic('light'); setKind(viewed, b.dataset.k); } };
+  let noteT; $('vNote').oninput = e => { const s = viewed, v = e.target.value.trim(); if (!s) return; if (v) s.note = v; else delete s.note; clearTimeout(noteT); noteT = setTimeout(() => sesSet(s, 'note', v), 400); };
   $('shX').onclick = closeSheet; $('shBack').onclick = () => { haptic('light'); sheetBack(); };
   $('sh').addEventListener('click', e => { if (e.target === $('sh')) return closeSheet(); const b = e.target.closest('.tile[data-k]'); if (b) toggleInfo(b); });
   $('sh').addEventListener('toggle', e => { if (!viewed) return; if (e.target.id === 'fdFive') renderCharts(viewed); if (e.target.id === 'fdRows') renderJumpRows(viewed); }, true);
@@ -399,5 +437,5 @@ function initCards() {
   $('setVals').onclick = e => { const b = e.target.closest('[data-rul]'); if (!b) return; const on = b.getAttribute('aria-expanded') !== 'true', i = $(b.dataset.rul); haptic('light');
     document.querySelectorAll('#setVals button').forEach(x => x.setAttribute('aria-expanded', String(on && x === b))); $('setRul').hidden = !on;
     document.querySelectorAll('#setRul .ruler').forEach(r => { r.hidden = r !== i.parentNode; }); if (!on) return;
-    $('setRulH').textContent = { inHeight: 'Daraus schätzt die App deine Schrittlänge.', inMass: 'Für Absprungkraft und Leistung.', inWeekGoal: 'Trainings pro Woche, steht auf der Übersicht.' }[i.id]; showRuler(i); fillSettings(); };
+    $('setRulH').textContent = { inHeight: 'Daraus schätzt die App deine Schrittlänge.', inMass: 'Für Absprungkraft und Leistung.', inWeekGoal: 'Trainings pro Woche, steht auf der Übersicht.', inJumpGoal: 'Marke an der Höhenleiter, grün ab dem Ziel.' }[i.id]; showRuler(i); fillSettings(); };
 }

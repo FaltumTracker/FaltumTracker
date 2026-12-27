@@ -26,6 +26,9 @@ function readTypeCols() {
 }
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const FAKE = '__fake';
+const KINDS = ['Halle', 'Beach', 'Spiel', 'Kraft'];   // Art der Einheit (ses.kind), dazu eine Notiz (ses.note)
+const KIND_ZU = { Halle: 'zum Hallentraining', Beach: 'zum Beachtraining', Spiel: 'zum Spiel', Kraft: 'zum Krafttraining' };
+const NOTE_MAX = 200;
 const FEET_TXT = { L: 'links', R: 'rechts', B: 'beide', '?': '?' };
 
 // Schritt (kompakt gespeichert): [zeit, seite(0=L,1=R,2=?), aufprall_g, schwung_ms, gyroX, gyroY, gyroZ, accX, accY, accZ, anschlag]
@@ -1224,6 +1227,7 @@ function buildExport() {
   L.push('ÜBER MICH');
   L.push(`Körpergewicht ${nf(p.mass, 0)} kg` + (p.height ? `, Größe ${p.height} cm` : '') + (p.pos ? `, Position: ${p.pos}` : ''));
   if (p.goal) L.push('Ziel: ' + p.goal);
+  if (p.jumpGoal) L.push(`Sprungziel: ${p.jumpGoal} cm`);
   if (p.days) L.push('Trainings und Spiele: ' + p.days);
   L.push('');
   L.push('SO SIND DIE WERTE ZU LESEN');
@@ -1241,7 +1245,7 @@ function buildExport() {
     const types = {};
     for (const j of J) { const t = typeOf(j); (types[t] ||= []).push(j.h); }
     const tt = Object.entries(types).map(([t, hs]) => `${t === '?' ? 'unbekannt' : t} ${hs.length} (Ø ${nf(mean(hs))} cm)`).join(', ');
-    L.push(`${d.toLocaleDateString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${fmtDur(durOf(ses))}: ` +
+    L.push(`${d.toLocaleDateString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit' })}${ses.kind ? ', ' + ses.kind : ''}, ${fmtDur(durOf(ses))}: ` +
       `${r.n} ${r.n === 1 ? 'Sprung' : 'Sprünge'}` + (r.jpm ? `, ${nf(r.jpm)}/min` : '') + `, bester ${nf(r.best)} cm, Ø ${nf(r.avg)} cm` +
       (r.fatigue != null ? `, Ermüdung ${nf(r.fatigue, 0)} %` : '') +
       (r.rsi ? `, RSI Ø ${nf(r.rsi, 2)}` : '') + (r.contact ? `, Kontakt Ø ${nf(r.contact, 0)} ms` : '') +
@@ -1901,18 +1905,20 @@ const easeOut = x => 1 - Math.pow(1 - x, 5);   // entspricht cubic-bezier(.22,1,
 // Unter der Höhe weiß, auf der Höhe dicker (orange, wenn acc), darüber --s2. Bestwert gestrichelt, wenn höher.
 // pb = { old, mark(), done() }: neuer Bestwert (v0.40). Die Leiter füllt sich bis zur alten Marke, hält kurz und geht dann darüber.
 function drawLadder(el, h, best, acc, pb = null) {
-  const lo = 30, hi = Math.max(70, Math.ceil(Math.max(h || 0, best || 0) / 10) * 10), n = hi - lo + 1;
-  const key = [h, best, acc, n].join('|');
+  const ziel = el.id === 'oLadder' ? null : jumpGoal();   // nicht in der Einführung
+  const lo = 30, hi = Math.max(70, Math.ceil(Math.max(h || 0, best || 0, ziel || 0) / 10) * 10), n = hi - lo + 1;
+  const key = [h, best, acc, n, ziel].join('|');
   if (el._key === key) return;   // unverändert: laufende Füllung nicht abbrechen
   el._key = key;
   if (el._n !== n) {
-    el.innerHTML = Array.from({ length: n }, (_, k) => `<i${(lo + k) % 10 ? '' : ' class="maj"'}></i>`).join('') + '<b class="bestline" hidden></b>';
+    el.innerHTML = Array.from({ length: n }, (_, k) => `<i${(lo + k) % 10 ? '' : ' class="maj"'}></i>`).join('') + '<b class="bestline" hidden></b><b class="goal" hidden></b>';
     el._n = n;
   }
   const ticks = el.querySelectorAll('i'), at = h == null ? -1 : Math.round(h) - lo;
   const bl = el.querySelector('.bestline'), kb = pb ? Math.round(pb.old) - lo : best == null ? -1 : Math.round(best) - lo;
   bl.hidden = pb ? kb < 0 || RM.matches : !(kb > at && kb >= 0);
   if (!bl.hidden) bl.style.bottom = `calc(${kb / (n - 1)} * (100% - 3px))`;
+  const gl = el.querySelector('.goal'); gl.hidden = !ziel; if (ziel) { gl.style.bottom = `calc(${(ziel - lo) / (n - 1)} * (100% - 3px))`; gl.classList.toggle('hit', Math.max(h || 0, best || 0) >= ziel); }
   const paint = upto => ticks.forEach((t, k) => {
     const on = k === at && upto > at;
     t.classList.toggle('on', k < at && k < upto); t.classList.toggle('at', on); t.classList.toggle('acc', on && acc);
@@ -2104,53 +2110,92 @@ function drawCurve(c, j) {
 // ---------- Teilen-Karte: 1080 × 1920, schwarz, Leiter links, Zahl rechts ----------
 const STEMPEL = DEMO ? 'Testwert · Prototyp' : 'Aus der Flugzeit berechnet';   // steht auf der Karte
 const ZUM_STEMPEL = DEMO ? 'Mit Prototyp-Sensor gemessen, deshalb steht „Testwert“ auf dem Bild.' : 'Die Höhe ist aus der Flugzeit berechnet und nicht mit einer Referenzmessung geprüft.';
-let shareBlob = null;
-async function openShare(j) {
-  if (!j) return;
+let shareBlob = null, shareName = '';
+// Gemeinsamer Rahmen: Zeichen oben, Stempel und Adresse unten. draw zeichnet dazwischen, txt schreibt weißen Text (a = Deckkraft)
+async function shareCard(name, alt, draw) {
   await document.fonts.load('200 100px Inter').catch(() => {});
   const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), F = 'Inter, -apple-system, system-ui, sans-serif', sp = px => { if ('letterSpacing' in g) g.letterSpacing = px + 'px'; };
+  const g = c.getContext('2d'), F = 'Inter, -apple-system, system-ui, sans-serif';
+  const txt = (s, x, y, px, w, { a = 1, r = false, sp = 0, c = `rgba(255,255,255,${a})`, m = false } = {}) => { if ('letterSpacing' in g) g.letterSpacing = sp + 'px'; g.font = `${w} ${px}px ${F}`; g.fillStyle = c; g.textAlign = r ? 'right' : m ? 'center' : 'left'; g.fillText(s, x, y); };
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(680, 1120, 0, 680, 1120, 640);
   glow.addColorStop(0, 'rgba(255,255,255,.07)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
   g.save(); g.translate(96, 110); g.scale(1.05, 1.05); g.translate(-12.97, 1); g.fillStyle = '#fff'; MARK_D.forEach(d => g.fill(new Path2D(d))); g.restore();
-  g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; sp(-1);
-  g.font = `300 76px ${F}`; g.fillText('How high do you', 96, 400); g.fillText('really jump?', 96, 490);
-  // Leiter: 30–70 cm (oder höher), der Strich auf der Höhe orange
-  const lo = 30, hi = Math.max(70, Math.ceil(j.h / 10) * 10), y0 = 1540, y1 = 700, at = Math.round(j.h) - lo;
-  for (let k = 0; k <= hi - lo; k++) {
-    const yy = y0 - k * (y0 - y1) / (hi - lo), maj = (lo + k) % 10 === 0;
-    g.fillStyle = k === at ? '#ff6a2b' : k < at ? '#fff' : '#1a1a1a';
-    g.fillRect(96, Math.round(yy) - (k === at ? 4 : 2), k === at || maj ? 150 : 90, k === at ? 8 : 4);
-  }
-  g.textAlign = 'right'; sp(-10); g.fillStyle = '#fff';
-  g.font = `200 520px ${F}`; g.fillText(String(Math.round(j.h)), 1000, 1360);
-  sp(0); g.font = `500 52px ${F}`; g.fillStyle = 'rgba(255,255,255,.62)'; g.fillText('cm', 1000, 1450);
-  g.font = `600 30px ${F}`; sp(4); g.fillStyle = 'rgba(255,255,255,.5)';
-  g.fillText(new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(), 1000, 860);
-  g.textAlign = 'left';
-  g.fillText(STEMPEL.toUpperCase(), 96, 1660);
-  sp(0); g.fillStyle = '#fff'; g.font = `500 48px ${F}`; g.fillText('Faltum', 96, 1810);
-  g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.62)'; g.font = `400 40px ${F}`; g.fillText('faltumtracker.de', 984, 1810);
-  shareBlob = await new Promise(r => c.toBlob(r, 'image/png'));
+  g.textBaseline = 'alphabetic'; draw(g, txt);
+  txt(STEMPEL.toUpperCase(), 96, 1660, 30, 600, { a: .5, sp: 4 });
+  txt('Faltum', 96, 1810, 48, 500); txt('faltumtracker.de', 984, 1810, 40, 400, { a: .62, r: true });
+  shareBlob = await new Promise(r => c.toBlob(r, 'image/png')); shareName = name;
   if (!shareBlob) return toast('Das Bild ließ sich nicht erstellen. Noch einmal versuchen.', 4000);
   const img = $('shImg'); if (img.src) URL.revokeObjectURL(img.src);
-  img.src = URL.createObjectURL(shareBlob);
-  const f = new File([shareBlob], 'faltum-sprung.png', { type: 'image/png' });
+  img.src = URL.createObjectURL(shareBlob); img.alt = alt;
+  const f = new File([shareBlob], name, { type: 'image/png' });
   const canFile = NATIVE || (navigator.canShare && navigator.canShare({ files: [f] }));
   $('shGo').textContent = canFile ? 'Teilen' : 'Bild speichern';
   $('shHint').textContent = ZUM_STEMPEL;
   $('shareBg').hidden = false;
 }
+function openShare(j) {
+  if (!j) return;
+  return shareCard('faltum-sprung.png', 'Teilen-Karte mit der Sprunghöhe', (g, txt) => {
+    txt('How high do you', 96, 400, 76, 300, { sp: -1 }); txt('really jump?', 96, 490, 76, 300, { sp: -1 });
+    // Leiter: 30–70 cm (oder höher), der Strich auf der Höhe orange
+    const lo = 30, hi = Math.max(70, Math.ceil(j.h / 10) * 10), y0 = 1540, y1 = 700, at = Math.round(j.h) - lo;
+    for (let k = 0; k <= hi - lo; k++) {
+      const yy = y0 - k * (y0 - y1) / (hi - lo), maj = (lo + k) % 10 === 0;
+      g.fillStyle = k === at ? '#ff6a2b' : k < at ? '#fff' : '#1a1a1a';
+      g.fillRect(96, Math.round(yy) - (k === at ? 4 : 2), k === at || maj ? 150 : 90, k === at ? 8 : 4);
+    }
+    txt(String(Math.round(j.h)), 1000, 1360, 520, 200, { r: true, sp: -10 }); txt('cm', 1000, 1450, 52, 500, { a: .62, r: true });
+    txt(new Date(j.at).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(), 1000, 860, 30, 600, { a: .5, r: true, sp: 4 });
+  });
+}
+// Drei Zahlen unter dem Bild
+const shareRow = (txt, V) => V.forEach(([v, l], i) => { txt(v, 96 + i * 306, 1500, 84, 300, { sp: -2 }); txt(l, 96 + i * 306, 1556, 36, 400, { a: .62 }); });
+// Das ganze Training: Tag, bester Sprung, alle Sprünge als Säulen in der Farbe ihrer Art
+const SHARE_COL = { Angriff: '#ffffff', Block: '#0a84ff', Aufschlag: '#ffd60a', Andere: 'rgba(255,255,255,.4)', '?': 'rgba(255,255,255,.2)' };
+function shareSession(ses) {
+  const J = jumpsOf(ses), B = J.slice(-80), top = Math.max(...J.map(j => j.h)), d = new Date(ses.start); if (!J.length) return;
+  return shareCard('faltum-training.png', `Training vom ${d.toLocaleDateString(LOC, { day: 'numeric', month: 'long' })}, bester Sprung ${nf(top)} cm`, (g, txt) => {
+    txt(d.toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }), 96, 400, 76, 300, { sp: -1 });
+    txt([d.toLocaleDateString(LOC, { weekday: 'long' }), ses.kind].filter(Boolean).join(' · '), 96, 480, 48, 400, { a: .62 });
+    txt(nf(top), 84, 850, 330, 200, { sp: -12 }); txt('cm, bester Sprung', 96, 930, 44, 400, { a: .62 });
+    const gap = B.length > 40 ? 3 : 8, w = Math.min(90, (888 - gap * (B.length - 1)) / B.length);
+    B.forEach((j, i) => { const h = Math.max(6, j.h / top * 300); g.fillStyle = SHARE_COL[typeOf(j)]; g.beginPath(); g.roundRect(96 + i * (w + gap), 1310 - h, w, h, Math.min(8, w / 3)); g.fill(); });
+    let x = 96; for (const t of [...TYPES, '?']) if (B.some(j => typeOf(j) === t)) { g.fillStyle = SHARE_COL[t]; g.beginPath(); g.arc(x + 10, 1362, 10, 0, 7); g.fill(); const n = t === '?' ? 'ohne Art' : t; txt(n, x + 32, 1373, 32, 400, { a: .62 }); x += 72 + g.measureText(n).width; }
+    shareRow(txt, [[String(J.length), J.length === 1 ? 'Sprung' : 'Sprünge'], [nf(mean(J.map(j => j.h))), 'cm im Schnitt'], [histTime(ses).replace(/ .*/, '') || '–', durOf(ses) < 3570000 ? 'Minuten' : 'Stunden']]);
+  });
+}
+// Rückblick: der Kalender als Punkte, je heller, desto mehr Sprünge. Ohne Demo-Trainings, sonst passen Punkte und Zahlen nicht zusammen. Der Punkt am besten Tag ist orange.
+const SHARE_LVL = l => `rgba(255,255,255,${[.09, .36, .64, 1][l + 1]})`;
+const shareSum = (txt, S) => shareRow(txt, [[String(S.trainings), S.trainings === 1 ? 'Training' : 'Trainings'], [nf(S.jumps, 0), S.jumps === 1 ? 'Sprung' : 'Sprünge'], [nf(S.best), 'Bester, cm']]);
+function shareMonth(k) {
+  const L = realSessions(), M = histMonth(k, L, L), name = `${MONTHS_L()[k % 12]} ${Math.floor(k / 12)}`;
+  return shareCard('faltum-monat.png', `${name}: ${nTr(M.trainings)}, ${nJ(M.jumps)}`, (g, txt) => {
+    txt(name, 96, 400, 76, 300, { sp: -1 }); txt('Mein Monat', 96, 480, 48, 400, { a: .62 });
+    M.days.forEach((d, i) => { const n = M.lead + i, x = 150 + n % 7 * 130, y = 620 + Math.floor(n / 7) * 136;
+      g.fillStyle = SHARE_LVL(d.lvl); g.beginPath(); g.arc(x, y, 50, 0, 7); g.fill(); txt(String(d.d), x, y + 13, 36, 500, { m: true, c: d.lvl > 0 ? '#000' : d.lvl ? 'rgba(255,255,255,.4)' : '#fff' });
+      if (d.best) { g.fillStyle = '#000'; g.beginPath(); g.arc(x, y + 50, 18, 0, 7); g.fill(); g.fillStyle = '#ff6a2b'; g.beginPath(); g.arc(x, y + 50, 12, 0, 7); g.fill(); } });
+    shareSum(txt, M);
+  });
+}
+function shareYear(y) {
+  const L = realSessions(), S = sumRange(L, monthAt(y * 12), monthAt(y * 12 + 12));
+  return shareCard('faltum-jahr.png', `${y}: ${nTr(S.trainings)}, ${nJ(S.jumps)}`, (g, txt) => {
+    txt(String(y), 96, 400, 76, 300, { sp: -1 }); txt('Mein Jahr', 96, 480, 48, 400, { a: .62 });
+    histYear(y, L, L).forEach((m, i) => { const x = 96 + i % 3 * 306, Y = 590 + Math.floor(i / 3) * 212; txt(MONTHS_S()[i], x, Y, 30, 600, { a: m.n ? 1 : .4 });
+      m.lvls.forEach((l, d) => { const n = m.lead + d; g.fillStyle = SHARE_LVL(l); g.beginPath(); g.arc(x + 11 + n % 7 * 32, Y + 28 + Math.floor(n / 7) * 26, 11, 0, 7); g.fill(); }); });
+    shareSum(txt, S);
+  });
+}
 function closeShare() { $('shareBg').hidden = true; }
 async function doShare() {
   if (!shareBlob) return;
-  const name = 'faltum-sprung.png', f = new File([shareBlob], name, { type: 'image/png' });
+  const name = shareName, f = new File([shareBlob], name, { type: 'image/png' });
   try {
     if (NATIVE) {
       const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(shareBlob); });
-      return await FaltumNative.shareImage(name, b64, 'Sprung teilen');
+      return await FaltumNative.shareImage(name, b64, 'Bild teilen');
     }
     if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f] });
     const a = document.createElement('a'); a.href = $('shImg').src; a.download = name; a.click();
@@ -2437,6 +2482,7 @@ function fillSettings() {
   $('inHeight').value = profile && profile.height || 175;
   $('inWeekGoal').value = weekGoal();
   $('vHeight').textContent = profile && profile.height ? nf(profile.height, 0) : '–'; $('vMass').textContent = fmtIn(settings.mass); $('vGoal').textContent = weekGoal();
+  $('inJumpGoal').value = jumpGoal() || Math.min(120, Math.max(30, Math.ceil((pgBest(realSessions()) || 47) + 3))); $('vJumpGoal').textContent = jumpGoal() || '–'; $('btnNoGoal').hidden = !jumpGoal() || $('inJumpGoal').parentNode.hidden;
   $('inPos').value = profile && profile.pos || ''; $('inGoal').value = profile && profile.goal || ''; $('inDays').value = profile && profile.days || '';
 }
 
@@ -2449,6 +2495,8 @@ function initSettings() {
   };
   $('inPos').onchange = e => { if (profile) { profile.pos = e.target.value; saveProfiles(); } };
   $('inWeekGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 1 && v <= 14) { profile.weekGoal = v; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
+  $('inJumpGoal').onchange = e => { const v = Math.round(numIn(e.target.value)); if (profile && v >= 30 && v <= 120) { profile.jumpGoal = v; saveProfiles(); fillSettings(); renderAll(); } else fillSettings(); };
+  $('btnNoGoal').onclick = () => { delete profile.jumpGoal; haptic('light'); saveProfiles(); fillSettings(); showRuler($('inJumpGoal')); fillSettings(); renderAll(); };   // der Regler schreibt seinen Wert in die Kachel, danach steht wieder der Strich
   $('inGoal').onchange = e => { if (profile) { profile.goal = e.target.value.trim(); saveProfiles(); } };
   $('inDays').onchange = e => { if (profile) { profile.days = e.target.value.trim(); saveProfiles(); } };
   $('inName').onchange = e => {
@@ -2645,6 +2693,7 @@ function sumRange(list, from, to = Infinity) {
 }
 
 const weekGoal = () => (profile && profile.weekGoal) || 3;
+const jumpGoal = () => (profile && profile.jumpGoal) || null;   // Sprungziel in cm, Marke an der Höhenleiter
 // Wochen in Folge mit mindestens einem Training. Die laufende Woche ohne Training bricht die Serie noch nicht.
 function weekStreak(list) {
   let n = 0, w = startOfWeek();
@@ -2810,7 +2859,8 @@ async function importBackup(file) {
     const fl = s.feel && typeof s.feel === 'object' ? s.feel : null;
     const feel = fl && ((Number.isInteger(fl.mood) && fl.mood >= 1 && fl.mood <= 5) || (Number.isInteger(fl.rpe) && fl.rpe >= 1 && fl.rpe <= 10))
       ? { mood: Number.isInteger(fl.mood) && fl.mood >= 1 && fl.mood <= 5 ? fl.mood : null, rpe: Number.isInteger(fl.rpe) && fl.rpe >= 1 && fl.rpe <= 10 ? fl.rpe : null, at: num(fl.at) ? fl.at : s.start } : undefined;
-    fresh.push({ ...plainFields(s), ...(feel ? { feel } : {}), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: zeit(s.end) && s.end >= s.start ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0,
+    const note = typeof s.note === 'string' && s.note.trim() ? [...s.note].slice(0, NOTE_MAX).join('') : undefined;   // steht nur in einem Textfeld, nie im HTML
+    fresh.push({ ...plainFields(s), kind: KINDS.includes(s.kind) ? s.kind : undefined, note, ...(feel ? { feel } : {}), id: num(s.id) ? s.id : s.start, profileId: profile.id, end: zeit(s.end) && s.end >= s.start ? s.end : s.start, jumps, steps: plainSteps(s.steps), clsVer: 0,
                  pauses: Array.isArray(s.pauses) ? s.pauses.slice(0, 500).filter(q => Array.isArray(q) && num(q[0]) && num(q[1]) && q[1] >= q[0]).map(q => [q[0], q[1]]) : [] });
     have.add(s.start);
   }
@@ -3367,7 +3417,7 @@ async function init() {
   if (NATIVE && DEMO) document.querySelector('.ver').textContent += ' · Demo';
   $('btnDemo').onclick = startDemo;
   $('btnSyncTest').onclick = startSyncTest; $('btnSyncApply').onclick = applySyncBias;
-  initCards(); initHist(); ['inHeight', 'inMass', 'inWeekGoal'].forEach(id => ruler($(id), document.querySelector(`[data-rul="${id}"] b`)));
+  initCards(); initHist(); ['inHeight', 'inMass', 'inWeekGoal', 'inJumpGoal'].forEach(id => ruler($(id), document.querySelector(`[data-rul="${id}"] b`)));
   $('btnMe').onclick = () => { haptic('light'); openSheet('set'); };
   // Nur eine Klappe offen: name="…" an details kennt die WebView erst ab 120
   if (!('name' in $('fdProf'))) document.addEventListener('toggle', e => { const n = e.target.open && e.target.getAttribute('name'); if (n) document.querySelectorAll(`details[name="${n}"]`).forEach(d => { if (d !== e.target) d.open = false; }); }, true);
@@ -3421,7 +3471,7 @@ async function init() {
   $('legalNotice').hidden = !(NATIVE && FaltumNative.training);
   initRank();
   if (NATIVE) {
-    FaltumNative.onBack(handleBack);
+    FaltumNative.onBack(Nav.peek, () => Nav.back(handleBack));
     $('oBtHow').textContent = FaltumNative.ios
       ? 'Die App findet beide Sensoren von selbst. Das iPhone fragt einmal nach Bluetooth: Tipp auf „Erlauben“.'
       : 'Die App findet beide Sensoren von selbst. Android fragt einmal nach Geräten in der Nähe: Tipp auf „Zulassen“.';

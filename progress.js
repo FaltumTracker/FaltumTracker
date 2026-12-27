@@ -187,8 +187,15 @@ function feelHtml(ses) {
     <div class="fq-q">Wie war dein Training?</div><div class="fq-faces">${faces}</div>
     <div class="fq-q">Wie anstrengend war es?</div><div class="fq-rpe">${rpe}</div>
     <div class="fq-l"><span>sehr leicht</span><span>${f.rpe ? `${f.rpe}: ${PG.RPE[f.rpe]}` : ''}</span><span>Maximum</span></div>
+    <div class="fq-q">Was war es?</div><div class="fq-kind">${KINDS.map(k => `<button class="fq-n${ses.kind === k ? ' on' : ''}" data-rp="kind" data-v="${k}" aria-pressed="${ses.kind === k}">${k}</button>`).join('')}</div>
   </div>`;
 }
+// Art der Einheit und Notiz: noch einmal antippen nimmt die Art wieder weg
+async function sesSet(ses, k, v) {
+  if (v) ses[k] = v; else delete ses[k];
+  try { await dbPutSession(ses); } catch { toast('Speichern fehlgeschlagen. Ist der Speicher des Handys voll?', 6000); }
+}
+function setKind(ses, k) { sesSet(ses, 'kind', ses.kind === k ? null : k); renderAll(); }
 async function feelSet(ses, k, v) {
   ses.feel = Object.assign({}, ses.feel, { [k]: v, at: Date.now() });
   try { await dbPutSession(ses); } catch {}

@@ -728,6 +728,8 @@
   .ladder i.on { background: var(--fg); }
   .ladder i.at { background: var(--fg); height: 3px; width: 100%; }
   .ladder i.at.acc { background: var(--acc-o); }
+  /* Sprungziel: Dreieck an der Seite, an der die Striche anliegen */
+  .ladder .goal { position: absolute; right: -11px; margin-bottom: -4px; border: 5px solid transparent; border-right-color: var(--t2); border-left: 0; } .ladder .goal.hit { border-right-color: var(--up); } .hero.rev .ladder .goal, .rp-lad .ladder .goal { right: auto; left: -11px; border: 5px solid transparent; border-left-color: var(--t2); border-right: 0; } .hero.rev .ladder .goal.hit, .rp-lad .ladder .goal.hit { border-left-color: var(--up); }
   .ladder .bestline { position: absolute; left: -8px; right: 0; border-top: 1px dashed var(--t2); }
   .hero.rev .ladder i { margin-left: 0; margin-right: auto; }
   .hero.rev .heronum { align-items: flex-end; text-align: right; }
@@ -1093,6 +1095,16 @@
   .osub { color: var(--t2); font-size: 13px; } .osub b { color: var(--fg); font-weight: 600; } .osub i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 3px; }
   @media (max-width: 380px) { #vTop .tile.tl .lbl, #stats .tile.tl .lbl { font-size: 12px; } #stats .tile.tl { padding-left: 6px; padding-right: 4px; } #stats .tile.tl .lbl { letter-spacing: -.02em; } #hArtU, #pRecS { font-size: 12px; letter-spacing: -.01em; } #vCmp { font-size: 14px; } #pCards .otile { padding-top: 8px; padding-bottom: 9px; } .ladder.tall { height: 240px; } }   /* Galaxy S20 FE (360 × 800, drei Tasten unten): Fortschritt und Training waren 30 px zu hoch */
   #pRecN { font-size: 50px; } .lin { width: 100%; height: 44px; margin-top: 10px; display: block; }
+  #vCmp { width: 100%; min-height: 44px; margin: 0; padding: 0 2px; border: 0; background: none; color: inherit; font: 400 14px var(--font); text-align: left; } #vCmp[hidden] { display: none; } #vCmp .chev { width: 8px; height: 14px; margin-left: auto; flex: none; stroke: var(--dim); }
+  .vart { padding: 12px 16px 6px !important; } .vart .chips { margin: 0; } .vart .chips button { flex: 1; min-height: 38px; padding: 0 6px; } .chips button[aria-pressed="true"] { background: var(--fg); color: var(--ink); } #vNote { display: block; width: 100%; margin-top: 4px; padding: 10px 0; border: 0; outline: 0; background: none; color: var(--fg); font: 400 16px/1.35 var(--font); resize: none; field-sizing: content; }
+  .sn > b i { font-style: normal; font-weight: 400; color: var(--t2); } .fq-kind { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .row4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; } #setVals.row4 .tl { padding: 8px 8px 6px 10px; } #setVals.row4 .tlb { font-size: 12px; letter-spacing: -.02em; } #setVals.row4 .cmn { display: block; } #setVals.row4 .cmn b { line-height: 1.1; } #setVals.row4 .cmn small { display: block; margin: 0; }
+  @media (max-width: 380px) { #setVals.row4 { gap: 6px; } #setVals.row4 .tl { padding: 8px 4px 8px 8px; } #setVals.row4 .tlb { font-size: 11.5px; } #setVals.row4 .cmn b { font-size: 21px; } }
+  /* Vergleich */
+  .cmps .otile { display: flex; flex-direction: column; min-height: 156px; padding: 14px 16px !important; } .cmps .otile > small { color: var(--t2); font-size: 13px; } .cmps .tlb { font-size: 15px; font-weight: 600; } .cmps select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; } .cmps .cmn { margin-top: auto; } .cmps .num { font: 200 44px/1 var(--font); letter-spacing: -.03em; } .cmps .ladder { position: absolute; right: 18px; bottom: 14px; width: 34px; height: 76px; } .cmps .ladder i { height: 1px; } .cmps .ladder i.at { height: 2px; } .car { display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 8px; border-right: 2px solid var(--t2); border-bottom: 2px solid var(--t2); transform: rotate(45deg); }
+  .cmps label:focus-within { outline: 1.5px solid var(--fg); outline-offset: -1.5px; } .ctab { margin-top: 10px; padding: 4px 16px !important; } .ctab > div { display: grid; grid-template-columns: 1fr 58px 58px 58px; gap: 6px; align-items: center; min-height: 44px; font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; } .ctab > div + div { border-top: 1px solid var(--hair); } .ctab span:first-child { text-align: left; white-space: nowrap; } .ctab small { color: var(--t2); font-size: 12px; } .ctab b { font-weight: 500; } .ctab span:last-child { color: var(--t2); font-size: 14px; } .ctab .up { color: var(--up) !important; } .ctab .down { color: var(--down) !important; }
+  @media (max-width: 380px) { .cmps .otile { padding: 12px !important; } .cmps .num { font-size: 38px; } .cmps .ladder { width: 26px; right: 16px; } .ctab > div { grid-template-columns: 1fr 46px 46px 50px; font-size: 14px; } }
+  .hshare { margin: 12px 0 4px; min-height: 48px !important; }
   .chips { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; } .chips button { flex: none; min-height: 34px; padding: 0 13px; border: 0; border-radius: 17px; background: var(--c2); color: var(--fg); font: 500 13px var(--font); } .chips button[aria-selected="true"] { background: var(--fg); color: var(--ink); }
   .ohead .lbl { font: 600 15px var(--font) !important; white-space: nowrap; } #pAvgT { font-size: 15px; }
   .seg.rng { margin: 0; flex: none; } .seg.sm.rng button { min-height: 36px; padding: 0 10px; text-decoration: none; border-radius: 12px; color: var(--t2); } .seg.sm.rng button[aria-selected="true"] { color: var(--fg); text-decoration: none; }
@@ -1355,12 +1367,13 @@
     <!-- Ein Training. Die Säulen sind die Sprünge: Antippen oder Darüberfahren ändert Zahl, Leiter und Einzelheiten -->
     <section data-sh="ses" hidden>
       <div id="vHero" class="hero"><div><div class="heronum"><span id="jdNum" class="num xl">–</span><span class="unit">cm</span></div><div id="vSub" class="hsub"></div></div><div id="vLadder" class="ladder" aria-hidden="true"></div></div>
-      <div id="vCmp" class="sd1" hidden></div>
+      <button id="vCmp" class="sd1" hidden></button>
       <div id="vCard" class="otile"><div class="vch"><b id="vColT"></b><small id="vColH">Säule antippen</small></div>
         <div id="vCols" class="cols" role="slider" tabindex="0" aria-label="Sprunghöhen in diesem Training"></div><div id="legend" class="legend"></div></div>
       <div id="vJump" class="otile" hidden><label class="field"><span>Sprungart</span><select id="vArt"></select></label>
         <canvas id="jdCurve" role="img" aria-label="Flugkurve"></canvas><div id="jdTrio" class="trio"></div><p id="jdNote" class="hint"></p></div>
       <div id="vTop" class="tiles three"></div>
+      <div class="otile vart"><div id="vKind" class="chips" role="group" aria-label="Art der Einheit"></div><textarea id="vNote" rows="1" maxlength="200" placeholder="Notiz" aria-label="Notiz"></textarea></div>
       <div class="group fds">
 <details id="fdStats" class="fd"><summary><span><b>Weitere Werte</b><small>Absprung, Laufen und Landung</small></span></summary><div class="fdb">
 <div id="stats"></div></div></details>
@@ -1372,11 +1385,14 @@
 <canvas id="chartF" data-scrub role="img" data-title="Sprünge pro 5 Minuten" style="height:120px"></canvas></div></details>
 <details id="fdRows" class="fd"><summary><span><b>Alle Sprünge</b><small id="pvRows"></small></span></summary><div id="jumpRows" class="fdb tlist"></div></details>
       </div>
-      <button id="vShare" class="wide">Als Bild teilen</button>
+      <button id="vShare" class="wide"></button>
       <button id="btnCsv" class="tinted wide">Als CSV-Datei sichern</button>
       <button id="vDel" class="tinted wide del">Training löschen</button>
       <p id="vProto" class="hint"></p>
     </section>
+
+    <!-- Zwei Trainings nebeneinander -->
+    <section data-sh="cmp" hidden><div id="cmpBody"></div></section>
 
     <section data-sh="list" hidden>
       <div id="histNone" class="empty">Noch keine Trainings. Nach dem ersten Training steht es hier.</div>
@@ -1427,12 +1443,13 @@
 <p class="hint">Jedes Profil hat eigene Trainings, eigene Einstellungen und eine eigene Sprungerkennung. Nichts wird zwischen Profilen gemischt.</p>
       </div>
       <div id="pCard">
-      <div id="setVals" class="row3">
+      <div id="setVals" class="row4">
         <button class="tl" data-rul="inHeight" aria-expanded="false"><span class="tlb">Größe</span><span class="cmn"><b id="vHeight"></b><small>cm</small></span></button>
         <button class="tl" data-rul="inMass" aria-expanded="false"><span class="tlb">Gewicht</span><span class="cmn"><b id="vMass"></b><small>kg</small></span></button>
         <button class="tl" data-rul="inWeekGoal" aria-expanded="false"><span class="tlb">Wochenziel</span><span class="cmn"><b id="vGoal"></b><small>Trainings</small></span></button>
+        <button class="tl" data-rul="inJumpGoal" aria-expanded="false"><span class="tlb">Sprungziel</span><span class="cmn"><b id="vJumpGoal"></b><small>cm</small></span></button>
       </div>
-      <div id="setRul" class="otile" hidden><div class="ruler" hidden><input id="inHeight" type="range" min="120" max="230" aria-label="Körpergröße"></div><div class="ruler" hidden><input id="inMass" type="range" min="30" max="200" aria-label="Körpergewicht"></div><div class="ruler" hidden><input id="inWeekGoal" type="range" min="1" max="14" aria-label="Wochenziel"></div><p id="setRulH" class="hint"></p></div>
+      <div id="setRul" class="otile" hidden><div class="ruler" hidden><input id="inHeight" type="range" min="120" max="230" aria-label="Körpergröße"></div><div class="ruler" hidden><input id="inMass" type="range" min="30" max="200" aria-label="Körpergewicht"></div><div class="ruler" hidden><input id="inWeekGoal" type="range" min="1" max="14" aria-label="Wochenziel"></div><div class="ruler" hidden><input id="inJumpGoal" type="range" min="30" max="120" aria-label="Sprungziel"></div><p id="setRulH" class="hint"></p><button id="btnNoGoal" class="cell tint" hidden>Sprungziel entfernen</button></div>
       <div class="group fds">
 <details name="set" id="fdProf" class="fd"><summary><span class="grow">Name, Position, Ziel</span></summary><div class="fdb">
 <label class="field"><span>Name</span><input id="inName" class="wide" type="text" maxlength="30"></label>

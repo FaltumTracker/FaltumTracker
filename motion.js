@@ -60,6 +60,17 @@ const Nav = (() => {
         settle(el, el.style.transform, ok ? 'translateX(100%)' : 'none', v, () => { if (ok) { haptic('light'); handleBack(); } el.style.transform = ''; void el.offsetWidth; el.classList.remove('nomv'); }); } };
   });
 
+  // Android ab 14: Beim Zurückwischen folgt das, was gleich zugeht, ein Stück dem Finger. p = 0 bis 1, null = abgebrochen
+  let pk = null;
+  const pkEnd = q => { q.el.style.transform = ''; void q.el.offsetWidth; (q.bg || q.el).classList.remove('nomv'); };
+  function peek(p) {
+    if (p == null) { const q = pk; pk = null; if (q) settle(q.el, q.el.style.transform, 'none', 0, () => pkEnd(q)); return; }
+    if (!pk) { const bg = [...document.querySelectorAll('.sheetbg:not([hidden]):not(#sh)')][0] || $('sh'), el = !bg.hidden && (bg.id !== 'sh' || !sheetFrom.length && !backLayer()) ? bg.querySelector('.sheet, .asheet') : backLayer();
+      if (!el || RM.matches) return; pk = { el, bg: el.matches('.sheet, .asheet') && bg }; (pk.bg || el).classList.add('nomv'); }
+    pk.el.style.transform = pk.bg ? `translateY(${(p * 22).toFixed(1)}%)` : `translateX(${(p * 28).toFixed(1)}%)`;
+  }
+  function back(fn) { const q = pk; pk = null; if (!q) return fn(); settle(q.el, q.el.style.transform, q.bg ? 'translateY(100%)' : 'translateX(100%)', 1, () => { fn(); pkEnd(q); }); }
+
   // Blätter lassen sich überall herunterziehen und schließen wie beim Antippen der Fläche dahinter. Heruntergescrollt führt der Finger erst zum Anfang zurück
   const pulls = s => s.scrollTop <= 0;
   document.querySelectorAll('.sheetbg').forEach(bg => drag(bg, (e, t) => {
@@ -114,7 +125,7 @@ const Nav = (() => {
     const c = e.target.closest('.otile'); if (!c || e.target.closest('button, a, input, select, summary')) return;
     const a = c.querySelector(':scope > .ohead > .oarrow'); if (a) a.click();
   });
-  return { go, step, grow, fade, drag, settle };
+  return { go, step, grow, fade, drag, settle, peek, back };
 })();
 
 // ---------- Regler im Bild der Höhenleiter ----------

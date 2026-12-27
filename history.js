@@ -31,12 +31,12 @@ function histYear(y, list, real) {
   const g = histDays(list, real);
   return [...Array(12)].map((_, m) => { const { lead, T } = monthDays(y * 12 + m), lvls = T.map(t => g.has(t) ? g.get(t).lvl : -1); return { lead, lvls, n: T.reduce((a, t) => a + (g.has(t) ? g.get(t).L.length : 0), 0) }; });
 }
-// Unterschied des besten Sprungs zum Training davor, bei einem neuen Bestwert zum alten Bestwert
+// Unterschied des besten Sprungs zum letzten Training der gleichen Art, sonst zum Training davor, bei einem neuen Bestwert zum alten Bestwert
 function histDelta(real) {
-  const out = new Map(); let mx = null, last = null;
+  const out = new Map(), art = new Map(); let mx = null, last = null;   // art: letzter Wert je Art der Einheit
   for (const s of real.filter(s => jumpsOf(s).length).sort((a, b) => a.start - b.start)) {
-    const h = Math.max(...jumpsOf(s).map(j => j.h)), pb = mx != null && h > mx; out.set(s.id, { d: mx == null ? null : pb ? h - mx : h - last, pb });
-    mx = Math.max(mx ?? h, h); last = h;
+    const h = Math.max(...jumpsOf(s).map(j => j.h)), pb = mx != null && h > mx; out.set(s.id, { d: mx == null ? null : cmDiff(h, pb ? mx : (s.kind && art.get(s.kind)) ?? last), pb });
+    mx = Math.max(mx ?? h, h); last = h; if (s.kind) art.set(s.kind, h);
   }
   return out;
 }
@@ -101,16 +101,16 @@ const bestOf = ses => jumpsOf(ses).reduce((a, j) => Math.max(a ?? 0, j.h), null)
 function histRow(ses, D) {
   const d = new Date(ses.start), J = jumpsOf(ses), h = bestOf(ses);
   return `<span class="hday"><small>${d.toLocaleDateString(LOC, { weekday: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b></span>` +
-    `<span class="grow">${J.length ? histBarsHtml(J, 40) : ''}<span class="info one">${[ses.demo ? 'Demo' : hhmm(ses.start), nJ(J.length), histTime(ses)].filter(Boolean).join(' · ')}</span></span>` +
+    `<span class="grow">${J.length ? histBarsHtml(J, 40) : ''}<span class="info one">${[ses.demo ? 'Demo' : hhmm(ses.start), ses.kind, nJ(J.length), histTime(ses)].filter(Boolean).join(' · ')}</span></span>` +
     `<span class="hb">${nf(h)}<small> cm</small>${histPill(D.get(ses.id))}</span>`;
 }
-const histName = ses => { const h = histLine(ses); return esc(`${h.title}, ${h.sub}, Bester ${nf(h.best)} cm`); };
+const histName = ses => { const h = histLine(ses); return esc(`${h.title}, ${ses.kind ? ses.kind + ', ' : ''}${h.sub}, Bester ${nf(h.best)} cm`); };
 const histCells = (L, D = histDelta(realSessions())) => L.map(s => `<button class="cell hrow" data-pgses="${s.id}" aria-label="${histName(s)}">${histRow(s, D)}</button>`).join('');
 // Der gewählte Tag als Karte. Mehrere Trainings: mehrere Karten. Ohne Training sagt sie, wann das letzte davor war.
 function histDayHtml(t, L, D) {
   const lang = new Date(t).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
   if (L.length) return L.map(s => { const J = jumpsOf(s), h = bestOf(s);
-    return `<button class="otile hbig${tnCls(histDir(D.get(s.id)))}" data-pgses="${s.id}"><span class="htop"><span>${lang}${L.length > 1 || s.demo ? ` · ${s.demo ? 'Demo' : hhmm(s.start)}` : ''}</span>${histPill(D.get(s.id))}</span><span class="cmn"><span class="num">${nf(h)}</span><small>cm</small></span>` +
+    return `<button class="otile hbig${tnCls(histDir(D.get(s.id)))}" data-pgses="${s.id}"><span class="htop"><span>${lang}${L.length > 1 || s.demo ? ` · ${s.demo ? 'Demo' : hhmm(s.start)}` : ''}${s.kind ? ' · ' + s.kind : ''}</span>${histPill(D.get(s.id))}</span><span class="cmn"><span class="num">${nf(h)}</span><small>cm</small></span>` +
       `${J.length ? histBarsHtml(J, 80) : ''}<span class="hst"><span><b>${J.length}</b> ${J.length === 1 ? 'Sprung' : 'Sprünge'}</span>${J.length ? `<span><b>${nf(mean(J.map(j => j.h)))}</b> Schnitt</span>` : ''}${s.end ? `<span><b>${histTime(s)}</b></span>` : ''}${CHEV}</span></button>`; }).join('');
   const v = saved.filter(s => s.start < t).sort((a, b) => b.start - a.start)[0];
   return `<div class="hnone" role="status"><b>${lang}: ${t === startOfDay() ? 'noch kein Training' : 'Pause'}</b><span>${v ? `Davor trainiert am ${new Date(v.start).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' })}, ${nJ(jumpsOf(v).length)}` : 'Davor gibt es kein Training.'}</span></div>`;
@@ -130,11 +130,12 @@ function renderHist() {
       '<div class="hleg" aria-hidden="true"><span><i class="v0"></i>wenig</span><span><i class="v1"></i>mittel</span><span><i class="v2"></i>viele Sprünge</span><span><i class="o"></i>höchster</span></div>';
   setHTML($('histCal'), `<div class="hhd">${arrow(-1, calYear ? 'Voriges Jahr' : 'Voriger Monat')}<button data-cy aria-expanded="${calYear}" aria-label="${name}, ${calYear ? 'Monat zeigen' : 'ganzes Jahr zeigen'}">${name}<i></i></button>${arrow(1, calYear ? 'Nächstes Jahr' : 'Nächster Monat')}</div>${grid}`);
   // Darunter der gewählte Tag oder die Summe des Monats, dann die Wochen. Nur bei einer Änderung neu bauen, sonst klappt ein aufgewischtes „Löschen“ zu.
-  const by = new Map(list.map(s => [s.id, s])), D = histDelta(real), key = JSON.stringify([calK, calSel, calYear, startOfDay(), M.weeks, M.weeks.flatMap(w => w.ids.map(i => [i, by.get(i).end, D.get(i)]))]); if (key === histKey) return; histKey = key;
-  const box = $('histBody'); box.innerHTML = ''; $('histFoot').hidden = calYear || !M.weeks.length; if (calYear) return;
+  const Y = calYear && sumRange(real, monthAt(y * 12), monthAt(y * 12 + 12)), by = new Map(list.map(s => [s.id, s])), D = histDelta(real), key = JSON.stringify([calK, calSel, Y, calYear, startOfDay(), M.weeks, M.weeks.flatMap(w => w.ids.map(i => [i, by.get(i).end, by.get(i).kind, D.get(i)]))]); if (key === histKey) return; histKey = key;
+  const box = $('histBody'); box.innerHTML = ''; $('histFoot').hidden = calYear || !M.weeks.length; const summe = (S, t) => `<div class="hsum"><span><b class="num">${S.trainings}</b>${S.trainings === 1 ? 'Training' : 'Trainings'}</span><span><b class="num">${S.jumps.toLocaleString(LOC)}</b>${S.jumps === 1 ? 'Sprung' : 'Sprünge'}</span><span><b class="num">${nf(S.best)}</b>Bester, cm</span></div>${S.jumps ? `<button class="tinted wide hshare">${t} als Bild teilen</button>` : ''}`;
+  if (calYear) { box.innerHTML = summe({ ...Y, list: null }, 'Jahr'); return; }
   const sel = M.days.find(d => d.t === calSel);
   box.innerHTML = sel ? histDayHtml(sel.t, sel.ids.map(i => by.get(i)), D) : !M.weeks.length ? '<div class="hnone"><b>In diesem Monat kein Training</b></div>'
-    : `<div class="hsum"><span><b class="num">${M.trainings}</b>${M.trainings === 1 ? 'Training' : 'Trainings'}</span><span><b class="num">${M.jumps.toLocaleString(LOC)}</b>${M.jumps === 1 ? 'Sprung' : 'Sprünge'}</span><span><b class="num">${nf(M.best)}</b>Bester, cm</span></div>`;
+    : summe(M, 'Monat');
   for (const w of M.weeks) {
     const h = document.createElement('h3'), g = document.createElement('div'); h.innerHTML = `<span>${pgWeekTitle(Math.round((startOfWeek() - w.a) / (7 * DAY)))}</span><small>${nJ(w.jumps)}</small>`; g.className = 'group'; box.append(h, g);
     for (const id of w.ids) {
@@ -186,6 +187,7 @@ function initHist() {
   // Wischen wechselt den Monat. Links am Rand gehört das Wischen dem Zurück.
   Nav.drag(C, (e, t) => t.clientX <= 28 ? null : { axis: 'x', move: d => { $('calG').style.transform = `translateX(${d * (calCan(d < 0 ? 1 : -1) ? 1 : .25)}px)`; },
     end(d, v) { const g = $('calG'), from = g.style.transform, dir = d < 0 ? 1 : -1; g.style.transform = ''; if ((Math.abs(d) > 60 || Math.abs(v) > .5) && calCan(dir)) calStep(dir); else if (!RM.matches) g.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: EASE }); } });
+  $('histBody').addEventListener('click', e => { if (e.target.closest('.hshare')) { haptic('light'); calYear ? shareYear(Math.floor(calK / 12)) : shareMonth(calK); } });
   $('rChips').onclick = e => { const b = e.target.closest('button'); if (!b) return; haptic('light'); recType = b.dataset.a || null; recAt = null; renderRec(); if (tab === 'prog') drawRec(); };
   const R = $('rLine'), near = x => R._S.reduce((a, q, i) => Math.abs(q.x - x) < Math.abs(R._S[a].x - x) ? i : a, 0);
   finger(R, () => 1000, i => pickStep(near(i / 1000 * R.clientWidth)));

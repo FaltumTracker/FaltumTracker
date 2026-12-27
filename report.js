@@ -39,6 +39,7 @@ function reportData(ses) {
     let ob = null; for (const s of prev) for (const j of jumpsOf(s)) if (typeOf(j) === t && (ob == null || j.h > ob)) ob = j.h;
     if (ok && ob != null && d.bestJ.h > ob) ms.push({ ic: RP_STAR, t: `Neuer Bestwert beim ${t}`, s: `${nf(d.bestJ.h)} cm · vorher ${nf(ob)} cm`, chip: `Bestwert ${t}` });
   }
+  const ziel = jumpGoal(); if (ziel && d.bestJ && d.bestJ.h >= ziel && (d.old == null || d.old < ziel)) ms.push({ ic: RP_FLAG, t: 'Sprungziel erreicht', s: `${ziel} cm · heute ${nf(d.bestJ.h)} cm`, chip: `Ziel ${ziel} cm erreicht` });
   const before = sumOf(prev.map(s => jumpsOf(s).length)), total = before + d.n;
   const m = RP_MILESTONES.filter(x => before < x && x <= total).pop();
   if (m && prev.length) {
@@ -127,7 +128,7 @@ function closeReport() {
   if (restartBuf.length) offerRestart(restartBuf.pop());
 }
 function reportAllValues() { const s = rpData && rpData.ses; closeReport(); if (s) openSaved(s); }
-function reportShare() { if (rpData && rpData.bestJ) openShare(rpData.bestJ); }
+function reportShare() { if (rpData && rpData.bestJ) shareSession(rpData.ses); }
 
 // ---------- Story (Entwurf B) ----------
 const RP_PAGES = 6;   // v0.39: Seite 6 = Fragen nach dem Training
@@ -307,6 +308,7 @@ function pageClick(e) {
 // v0.39: Antworten auf die Fragen nach dem Training. Gesicht und Anstrengung werden am Training gespeichert.
 function rpFeel(b, redraw) {
   const a = b.dataset.rp, v = +b.dataset.v;
+  if (rpData && a === 'kind') { setKind(rpData.ses, b.dataset.v); return redraw(); }
   if (!rpData || !['mood', 'rpe'].includes(a)) return;
   feelSet(rpData.ses, a, v);
   redraw();
